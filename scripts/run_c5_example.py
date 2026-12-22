@@ -25,6 +25,7 @@ def main() -> int:
                         help="Use today's loads, clamp size and failure modes instead of the saved ones")
     args = parser.parse_args()
     project = load_project().without_locator_gate()
+    args.concept = project.spec.saved_reference.reference_concept
     return run(parser, args, project if args.present_inputs else project.with_saved_inputs())
 
 

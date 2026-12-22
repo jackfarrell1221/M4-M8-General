@@ -117,7 +117,7 @@ class TestWorkingLoadInputs(unittest.TestCase):
     def test_thickness_and_coupon_validation_hold_for_assembly_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp)
-            concept = load_project().reference_concept()
+            concept = load_project().with_saved_inputs().reference_concept()
             (run / "m8_cae").mkdir()
             (run / "m8_cae" / "mesh_report.json").write_text(json.dumps({"concept_id": concept.concept_id}))
             (run / "m4_concepts").mkdir()

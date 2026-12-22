@@ -35,7 +35,7 @@ material_model:
 # Minimum thickness comes from the selected sheet specification, not the nominal range.
 working_load_verification:
   thickness:
-    nominal_mm: 2.8  # Current C5 selection. Recheck this basis after changing concepts.
+    nominal_mm: 3.2  # Current C7 selection. Recheck this basis after changing concepts.
     minimum_mm: null
     tolerance_reference: null
   material:

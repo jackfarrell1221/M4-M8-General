@@ -347,7 +347,7 @@ Jack asked for all five changes on 22 December 2026. They are built on `phase2-a
 **Verified, without solving**
 
 - A rebuild with the old inputs (`with_saved_inputs`) gives the saved C5 and C6 results. Only the note about the priority table differs, and that is recorded in `decisions.json`.
-- With today's inputs, C1 to C6 all fail M4 or M5. C7 (`C7_located_L_3p2`, **proposed, not approved**) passes: 290.8 g, first mode 22.8 Hz, stiffness 9.0 and 5.5 kN/mm. It is C6 in 3.2 mm sheet, 42 mm wide, with a longer top flange and the locators moved clear of the washer. At 2.92 mm the screen gives 20.03 Hz, which leaves no real margin.
+- With today's inputs, C1 to C6 all fail M4 or M5. C7 (`C7_located_L_3p2`, made the main concept in section 15) passes: 290.8 g, first mode 22.8 Hz, stiffness 9.0 and 5.5 kN/mm. It is C6 in 3.2 mm sheet, 42 mm wide, with a longer top flange and the locators moved clear of the washer. At 2.92 mm the screen gives 20.03 Hz, which leaves no real margin.
 - C7 runs M4 to M8. All 8 decks pass preflight.
 
 **Correction:** section 13 used to give 2.94 kN as the seat's part of LC4. That is the whole seat. One foot's share is 736 N forward and 1,104 N up, with the rigid-body rule of assumption A5 that LC1 already uses.
@@ -360,6 +360,33 @@ Jack asked for all five changes on 22 December 2026. They are built on `phase2-a
 
 **Checks:** `python -m scripts.run_c5_example` and `run_project seat_riser --all-concepts --saved-inputs` were rebuilt and compared with the references. The full suite has 288 tests.
 
-**Not run:** CalculiX for C7, or for any concept with the new clamp and LC4. The saved C5 and C6 results describe the old inputs.
+**CalculiX:** only C7 has been solved with the new clamp and LC4. See section 15. The saved C5 and C6 results describe the old inputs.
 
 **Research library:** `knowledge/library/` lists every source found so far, for seat brackets and other vehicle brackets. The papers and 1,433 US recalls are in `Desktop\VAIPER Research Library` on Jack's laptop. Search it with `python -m scripts.library find "<words>"`. Most sources are leads that nobody has read yet, and each one says so.
+
+## 15. C7 is the main concept, solved in CalculiX
+
+Jack made C7 the main concept on 23 December 2026 and asked for its 8 load cases. `reference_concept` in the project file is now C7. The saved checks keep C5 (`saved_reference`). Run `c7-full`: all 8 decks completed on the current model.
+
+| Check | C7 at 3.2 mm | Limit | Outcome |
+|---|---|---|---|
+| Vertical stiffness | 8.47 kN/mm | 5 or more | Pass |
+| Fore-aft stiffness | 5.26 kN/mm | 2 or more | Pass |
+| First mode | 22.36 Hz | 20 or more | Pass, single-foot screening |
+| Working-load peak stress | 50.8 MPa | below 355 | Pass, but the number depends on the mesh |
+| Permanent set | Not evaluated | 0.1 mm or less | **Open**, needs a plastic curve |
+| LC1, LC2, LC4, LC7 | Completed | None | **Screening only**, not strength results |
+
+**Mesh check** (`python -m scripts.mesh_check runs/<name> --size <mm>`, linear and modal cases only)
+
+| Element size | Nodes | Vertical | Fore-aft | First mode | Working-load peak |
+|---|---|---|---|---|---|
+| 2.1 mm | 100,112 | 8.56 | 5.30 | 22.40 Hz | 44.6 MPa |
+| 1.6 mm, the standard deck | 176,394 | 8.47 | 5.26 | 22.36 Hz | 50.8 MPa |
+| 1.35 mm | 244,838 | 8.48 | 5.26 | 22.32 Hz | 55.6 MPa |
+
+Stiffness and first mode change by about 1% at most, so they do not depend on the mesh. The peak stress still rises, so it is not a settled value. It stays about six times under the limit.
+
+**Thin sheet: fails.** At an assumed minimum thickness of 2.92 mm the first mode is 19.71 Hz against 20 Hz (run `c7-thin`, this one case only). The coarse screen had given 20.03 Hz. By straight-line estimate the limit is reached at about 2.95 mm. The ordered tolerance is not known, and the 20 Hz applies to the whole seat, by assumption A15.
+
+**Settings:** CalculiX 2.24 with PARDISO, 8 threads, and the whole load in one increment, because the model is elastic without contact. Bolt preload, slip and contact are not modelled.

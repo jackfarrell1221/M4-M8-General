@@ -54,7 +54,7 @@ class TestProjectLoader(unittest.TestCase):
         self.assertEqual(project.id, "seat_riser")
         self.assertEqual([item.model_dump() for item in project.concepts()[:5]], reference)
         self.assertEqual([list(item.model_dump()) for item in project.concepts()[:5]], [list(item) for item in reference])
-        self.assertEqual(project.reference_concept().concept_id, "C5_gusseted_L_2p8")
+        self.assertEqual(project.with_saved_inputs().reference_concept().concept_id, "C5_gusseted_L_2p8")
 
     def test_out_of_range_dimension_names_the_parameter_and_its_range(self):
         values = load_project().reference_concept().model_dump()

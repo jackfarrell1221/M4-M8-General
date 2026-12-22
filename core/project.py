@@ -134,6 +134,7 @@ class DeckText(Strict):
 
 class SavedReference(Strict):
     """Inputs as they were when the results in baseline/ were saved. Only a check of the software uses them."""
+    reference_concept: str = ""
     clamp_radius_mm: dict[str, float] = {}
     load_cases: dict[str, dict] = {}
     leave_out_rules: tuple[str, ...] = ()
@@ -447,6 +448,7 @@ class Project:
         other.saved_inputs = True
         dfm = self.spec.dfm
         other.spec = self.spec.model_copy(update={
+            "reference_concept": old.reference_concept or self.spec.reference_concept,
             "interfaces": tuple(item.model_copy(update={"clamp_radius_mm": old.clamp_radius_mm[item.id]})
                                 if item.id in old.clamp_radius_mm else item for item in self.spec.interfaces),
             "dfm": dfm.model_copy(update={"rules": {k: v for k, v in dfm.rules.items() if k not in old.leave_out_rules}}),

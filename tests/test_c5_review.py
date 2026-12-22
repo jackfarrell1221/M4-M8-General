@@ -12,7 +12,7 @@ class TestC5Review(unittest.TestCase):
     def test_locator_draft_cuts_both_features_without_editing_saved_cad(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            concept = load_project().reference_concept()
+            concept = load_project().with_saved_inputs().reference_concept()
             nominal, saved_dfm = generate_concept(concept, folder)
             step = Path(nominal.step_path)
             before = step.read_bytes()

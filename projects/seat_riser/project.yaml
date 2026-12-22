@@ -130,10 +130,11 @@ workbench:
   assembly_confirmation: I reviewed the lower-gauge geometry, coupon material, bolt and weld-nut joints, fixture, retained clamp and seated measurement reference.
   assistant_facts: [assumptions.A4, assumptions.A17, assumptions.A19, assumptions.A23]
 
-reference_concept: C5_gusseted_L_2p8
+reference_concept: C7_located_L_3p2   # Jack Farrell made it the main concept on 23 December 2026
 # baseline/c5, baseline/c6 and baseline/general were saved on 22 December 2026 with these inputs.
 # A rebuild with them checks the software. It is not a result for the present design.
 saved_reference:
+  reference_concept: C5_gusseted_L_2p8
   clamp_radius_mm: {track: 12.0, floor: 12.0}
   leave_out_rules: [weld_nut_to_edge]
   leave_out_modes: [DFMEA-11]
@@ -208,7 +209,7 @@ concepts:
     bolt_from_web_mm: 20.5
     locator_from_web_mm: 31.0
     locator_offset_mm: 13.0
-  # PROPOSED, not approved. C6 in 3.2 mm sheet and 42 mm wide, because C6 falls below 20 Hz with a real washer size.
+  # The main concept, chosen by Jack on 23 December 2026. C6 in 3.2 mm sheet and 42 mm wide, because C6 falls below 20 Hz with a real washer size.
   # The top flange is longer so that the weld nut clears the edge, and the locators sit clear of the washer.
   - concept_id: C7_located_L_3p2
     template_name: gusseted_L_located

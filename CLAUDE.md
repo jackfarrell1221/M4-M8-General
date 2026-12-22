@@ -7,6 +7,7 @@ General version of the M4 to M8 bracket pipeline. Part data lives in `projects/<
 - Scope is M4 to M8. Another team owns M9 to M13. Change M9 only to read results by probe name.
 - Phase 1 (`docs/general/PHASE1_BUILD_PLAN.md`) is built on branch `phase1-build-plan`. Phase 2 (`docs/general/PHASE2_BUILD_PLAN.md`) is approved and built on branch `phase2-ai-drafts`, but no local model has passed its trial. Later phases are not approved.
 - Only a person approves a drafted line or accepts a recall record. Do not lower the trial marks in `scripts/try_models.py` or tune its answer key.
+- C7 is the main seat concept (HANDOFF section 15). C5 stays only for the saved checks.
 - New shapes are described as sheets in `family.yaml`, not coded: `docs/general/ADD_A_BRACKET.md`. C1 to C5 keep their own code.
 - C5 must keep giving the results in `baseline/c5`, and C1 to C5 those in `baseline/general`, when built with the saved inputs (`run_c5_example`, or `run_project ... --saved-inputs`). Today's inputs give other results (HANDOFF section 14). Do not edit the saved results. Approved changes go in `baseline/dvp_1_1_0.json` and `baseline/general/decisions.json`.
 - AI never supplies a result, a limit or an approval. A missing result is never a pass.
@@ -24,6 +25,7 @@ uv run --no-sync python -m scripts.compare_c5_baseline runs/<name>     # must re
 uv run --no-sync python -m scripts.compare_general_baseline runs/<name> # C1 to C5 and the C5 run files
 uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>  # any project
 uv run --no-sync python -m scripts.run_project seat_riser --all-concepts --solve all --fast --out runs/<name>  # ask first: solves, about 15 minutes
+uv run --no-sync python -m scripts.mesh_check runs/<name> --size 1.35     # ask first: solves, repeats the linear and modal cases
 uv run --no-sync python -m workbench.server                            # http://127.0.0.1:8876
 ```
 

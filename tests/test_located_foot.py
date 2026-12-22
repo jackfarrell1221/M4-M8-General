@@ -63,7 +63,7 @@ class LocatedFootTests(unittest.TestCase):
 
     def test_a_concept_without_locating_features_fails_m4_and_is_not_screened(self):
         # Decided by Jack on 22 December 2026. The rebuild of the saved C5 results still reports a warning.
-        concept = self.project.reference_concept()
+        concept = self.project.with_saved_inputs().reference_concept()
         with tempfile.TemporaryDirectory() as directory:
             built = generate_concept(concept, Path(directory), project=self.project)
             score = screen_concepts([built], Path(directory) / "m5", project=self.project).scores[0]
@@ -84,8 +84,9 @@ class LocatedFootTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             at_thickness(self.project, self.concept, 30.0)
 
-    def test_the_reference_concept_is_still_c5(self):
-        self.assertEqual(self.project.reference_concept().concept_id, "C5_gusseted_L_2p8")
+    def test_c7_is_the_main_concept_and_the_saved_checks_keep_c5(self):
+        self.assertEqual(self.project.reference_concept().concept_id, "C7_located_L_3p2")
+        self.assertEqual(self.project.with_saved_inputs().reference_concept().concept_id, "C5_gusseted_L_2p8")
 
 
 if __name__ == "__main__":
