@@ -161,3 +161,25 @@ The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge make
 - C5's 12 mm clamp radius is larger than standard hardware for its bolt.
 - The bend is meshed with about three elements across its arc. Refine it before quoting a bend stress.
 - The old Streamlit page, `app.py`, still works on C5 only.
+
+**Final check:** all 108 tests pass. C5 was rebuilt without solving, and both comparisons match. The author reviewed the whole change. Nobody else has reviewed it.
+
+**Choices made during the build, for Jack to overrule**
+
+| Choice | Why | If it is wrong |
+|---|---|---|
+| Family pack loading is in its own file, `core/family.py` | Schemas can check a shape without loading a project | One extra file |
+| L-bracket values come from the separate research thread, at 584 N | Jack asked for researched values | The L-bracket numbers change |
+| A check with no measurement stays open, so 6 rules can be open instead of 4 | Bend radius and hole size are now read from the part | None, it is stricter |
+| Permanent set from an elastic model is never judged, in any case | It always returns to zero | None, it is stricter |
+| Bolt spacing uses 2.4 times the hole diameter in both directions | It is the larger EN 1993-1-8 value | Slightly strict along the load |
+| Physical tests carry an empty probe list | Every case in the plan has the same shape | Six empty lists to remove |
+| Step 6 changed two core files, although the plan said none: `core/project.py` for workbench text and `coarse_fea.py` for speed | The coarse screen was very slow on a large loaded face | M5 numbers move by about 0.0002% |
+| M5 numbers of C1 to C5 are compared to 0.001%, before 0.0001% | The saved first mode repeats only to about 0.0002% | A smaller drift goes unseen |
+| `scripts/run_project.py` was added to run any project | The C5 script could not | One extra script |
+| The assumption label of the DFMEA files is in the file name | A label field would change C5's output | A renamed file loses its label |
+
+**Small things left**
+
+- Restart the workbench after editing a project file, because it keeps the loaded copy.
+- The test sheet download is now called `working-load-test-draft.md`.
