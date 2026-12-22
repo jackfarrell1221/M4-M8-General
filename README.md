@@ -37,6 +37,10 @@ uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<nam
 
 This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the project beside the run list before selecting **Run M4–M8**. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A shape that no template covers is described as flat panels, bends and holes in the family pack, without code: see [Add a bracket](docs/general/ADD_A_BRACKET.md).
 
+### Drafts
+
+**Drafts** opens the page where an engineer approves, edits or rejects AI-drafted failure modes and tests, one at a time. Make a draft with `scripts.draft`, and add approved lines to a run with `scripts.run_project ... --with-approved <file>`. No local model has passed the trial yet, so there is no real draft. See section 12 of `docs/general/HANDOFF.md`.
+
 ### Assistant
 
 **Assistant** reads the selected run’s parameters, M4 findings, M5 screening, DFMEA, test plan, mesh report, and saved solver activity. Explicit dimension edits populate the sliders and trigger a local CAD preview.

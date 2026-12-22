@@ -111,7 +111,7 @@ Read from the code at `d461c45`. Phase 1 removed these. The table is kept as the
 C5 keeps its current fused-gusset shape, so results can be compared like for like. New templates should be bent by construction.
 
 ### Later (proposed)
-- **Phase 2:** agents for M6 and M7, with one agent runtime, an AI step record and a review page. Needs the requirement wording.
+- **Phase 2:** agents for M6 and M7. The code is built, but no local model has passed the trial. See section 12.
 - **Phase 3:** agents for M4, M5 and M8. A third bracket goes from project file to checked decks through five gates.
 
 ## 7. Open questions for Jack
@@ -280,3 +280,32 @@ SRB-REQ-001 Rev B was compared with the pipeline on 22 December 2026. `REQUIREME
 - **Verified:** a seat concept without the locating hole and slot fails M4, by Jack's decision (`locators_required` in the project file). C3 and C5 fail it, so `run_project seat_riser` needs `--concept` or `--all-concepts`. The C5 rebuild and the C1 to C5 comparison turn this gate off, because their reference is older.
 - **Verified, on an assumed thickness:** C6 at 2.72 mm passes the same checks. Its first mode is 20.97 Hz against 20 Hz. Repeat it with `python -m scripts.run_project seat_riser --concept C6_located_L_3p0 --assume-thickness 2.72 --solve all --fast --out runs/<name>`. The run records the assumption in `workbench_request.json`. It took 20 to 25 minutes.
 - **Proposed, not approved:** minimum thickness as the rule for all decks, and the cost requirements.
+
+## 12. Phase 2, AI drafts for M6 and M7
+
+Jack approved `PHASE2_BUILD_PLAN.md` on 22 December 2026, with the AI running only on his laptop. It is built on branch `phase2-ai-drafts`. **No model has passed the trial, so there is no real AI draft yet.**
+
+**Verified**
+
+- One connection to the model (`modules/agents/model_client.py`). A `local_only` project refuses any address outside this computer.
+- Code checks every drafted line: exact quotes, every figure, unit and standard, links, ratings and results. Each check was switched off in turn, and tests failed each time.
+- The review page (`/drafts` in the workbench) approves, edits or rejects one line at a time. A refused line cannot be approved. An approval lapses if the line or its sources change.
+- `run_project ... --with-approved <file>` adds approved lines to a run, unrated. In a C6 run with sample lines, all 8 decks were identical and the 10 existing rows unchanged. With the option off, C5 and C6 match their references. The M6 gate stays closed until a person rates the new rows.
+- `knowledge/recalls.json` holds 247 public US recall records. None is accepted, so none can be cited. Accept one with `python -m scripts.fetch_recalls accept <number> --engineer <name> --note <why>`.
+
+**The model trial (`scripts/try_models.py`)**
+
+| Mark | Needed in every round | Qwen3.5 4B, 3 rounds | Qwen3.5 9B, 1 round |
+|---|---|---|---|
+| Replies that can be read | all | all | all |
+| Existing failure modes found again | 8 of 10 | 5, 6, 6 | 5 |
+| Requirements sorted correctly | 10 of 12 | 7, 8, 6 | 7 |
+| Lines accepted first time | 70% | 83%, 68%, 75% | 20% |
+
+- The marks and the answer key were committed before any model ran, and did not change. The ten modes are a comparison, not the truth: no expert has approved them.
+- A first attempt was stopped after 2 of 19 groups and not scored, because the reply format allowed any number of lines. The 9B trial was stopped after round 1, because one failed round already decides it.
+- The 4B often gave the wrong failure, such as yielding for the vibration requirements. The 9B often copied the right wording but quoted too few words to cover its figures.
+
+**Open:** which model to use. The answer is Jack's. The answer key has now been seen, so a changed prompt or task needs a new key that is written before the next trial.
+
+**Not run:** a real DFMEA or test-plan draft, and any new solve.
