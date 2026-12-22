@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
+from core.project import run_project
 from modules.m8_cae_prep.ccx_runner import run_calculix_deck
 from modules.m8_cae_prep.preflight import inspect_calculix_deck
 from modules.m8_cae_prep.working_load import (
@@ -221,7 +222,7 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
             record.update(outcome="BLOCKED", working_load_readiness=readiness,
                           observed_result="Working-load verification is blocked. " + detail + readiness["assembly_required"])
             # Preserve the nominal constraint report for diagnosing runs lacking engineering inputs.
-            record["preflight"] = inspect_calculix_deck(mesh_dir / names[0])
+            record["preflight"] = inspect_calculix_deck(mesh_dir / names[0], project=run_project(run))
             if record["preflight"]["status"] == "FAIL":
                 record["observed_result"] += " M8 preflight: " + " ".join(record["preflight"]["issues"])
             return _save(run, record)
@@ -230,7 +231,7 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
         record["working_load_assembly"] = assembly
         preflight = {"deck": ASSEMBLY_DECK, "status": "PASS", "issues": [], "inputs": assembly["files"]}
     else:
-        preflight = inspect_calculix_deck(mesh_dir / names[0])
+        preflight = inspect_calculix_deck(mesh_dir / names[0], project=run_project(run))
     record["preflight"] = preflight
     if preflight["status"] == "FAIL":
         record.update(outcome="BLOCKED", observed_result="M8 preflight: " + " ".join(preflight["issues"]))

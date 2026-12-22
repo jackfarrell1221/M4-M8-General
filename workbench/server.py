@@ -19,7 +19,7 @@ from pathlib import Path
 from threading import Lock, RLock
 from urllib.parse import unquote, urlsplit
 
-from core.project import load_project
+from core.project import load_project, run_project
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, read_plan, record_report, solve_and_record
 from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
@@ -628,7 +628,7 @@ class Handler(BaseHTTPRequestHandler):
                         plan, _ = read_plan(path)
                         if not mesh.get("concept_id") or not plan.get("cae_load_cases"):
                             raise ValueError("This run has no saved CAE deck plan and mesh report.")
-                        report = run_m8_preflight(mesh_dir, mesh["concept_id"], plan["cae_load_cases"])
+                        report = run_m8_preflight(mesh_dir, mesh["concept_id"], plan["cae_load_cases"], run_project(path))
                         refresh_manifest_artifact(path, mesh_dir / "preflight_report.json")
                         self.send_json(report)
                     elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "working-load-assembly":

@@ -39,8 +39,38 @@ cad_review:
     - "SRB-PKG-004 / SRB-ASM-003: Full vehicle keep-outs and axial tool access need an assembly check."
     - "SRB-MFG-003: Bend relief and prototype bend tolerance need separate verification."
 
+interfaces:
+  - {id: track, role: loaded, region_tag: track_mount_hole, joint: weld_nut, clamp_face: track_face_datum_A, clamp_radius_mm: 12.0}
+  - {id: floor, role: fixed, region_tag: floor_mount_hole, joint: bolt, clamp_face: floor_pad_bottom, clamp_radius_mm: 12.0}
+  # The pad can lift off the floor, so it supports only the case that presses all of it down.
+  - {id: floor_pad, role: contact, region_tag: floor_pad_bottom, joint: face, bears_along: "-z", cases: [PER_WORK]}
+  - {id: locating_hole, role: datum, region_tag: locating_hole_B, joint: hole}
+  - {id: locating_slot, role: datum, region_tag: locating_slot_C, joint: hole}
+
+carried_mass:
+  id: seat
+  interface: track
+  mass_kg: assumptions.A5.seat_mass_kg
+  share: 0.25
+  height_mm: assumptions.A5.cg_height_mm
+  attach_note: Seat CG mass is attached at the specified CG while track interface remains at its datum
+  lump_note: Lumped 1/4 seat mass (A5) at seat CG; single-foot modal proxy
+
+deck:
+  thickness_note: CAD thickness; minimum manufacturing tolerance still requires evidence (SRB-MAT-008)
+  coupling_note: Floor bolt rigid-body coupling & track coupling (washer-clamped hole + pad, REF NODE + ROT NODE)
+  material_note: Material (SRB-MAT-002 / SRB-MAT-003)
+
 screening:
   model: screening_model         # weights and mesh-sensitivity settings
+  mass_limit: assumptions.A23.max_mass_g_per_foot
+  stress_case: PER_WORK
+  checks:
+    - {name: Working stress, metric: stress, operator: "<", limit: material.min_yield_MPa, unit: MPa}
+    - {name: Vertical stiffness, metric: stiffness_z, operator: ">=", limit: load_cases.PER_STIFF.min_vertical_kN_mm, unit: kN/mm}
+    - {name: Fore-aft stiffness, metric: stiffness_x, operator: ">=", limit: load_cases.PER_STIFF.min_fore_aft_kN_mm, unit: kN/mm}
+    - {name: Single-foot first mode, metric: first_mode, operator: ">=", limit: load_cases.PER_MODAL.min_first_mode_Hz, unit: Hz}
+  method_note: Stress is a working-load estimate (PER_WORK). Stiffness and first mode are single-foot screens.
 
 reference_concept: C5_gusseted_L_2p8
 concepts:

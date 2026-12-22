@@ -94,10 +94,16 @@ def parse_ccx_dat(dat_path: Path) -> tuple[list[float], tuple[float, float, floa
     return _parse_ccx_text(dat_path.read_text(encoding="utf-8", errors="ignore"))
 
 
-def _reference_displacements(text: str, set_name: str):
+# The loaded reference node's set, whichever interface carries the load.
+LOADED_REF = r"NSET_(?!\w*(?:UNLOAD|SEATED)_REF\b)\w+_REF"
+UNLOAD_REF = r"NSET_\w+_UNLOAD_REF"
+SEATED_REF = r"NSET_\w+_SEATED_REF"
+
+
+def _reference_displacements(text: str, set_pattern: str):
     number = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
     row = re.compile(rf"^\s*\d+[ \t]+({number})[ \t]+({number})[ \t]+({number})[ \t]*$", re.MULTILINE)
-    heading = rf"(?im)^[ \t]*displacements[^\n]*\bfor set {re.escape(set_name)}\b[^\n]*(?:\n|\Z)"
+    heading = rf"(?im)^[ \t]*displacements[^\n]*\bfor set {set_pattern}\b[^\n]*(?:\n|\Z)"
     for match in re.finditer(heading, text):
         first_row = row.match(text, match.end())
         if first_row:
@@ -134,7 +140,7 @@ def _parse_ccx_text(text: str) -> tuple[list[float], tuple[float, float, float] 
     # Decks request a printed displacement table for the loaded reference
     # node. Parse only the displacement section so frequency and other tables
     # cannot be mistaken for displacement values.
-    displacement = max(_reference_displacements(text, "NSET_TRACK_REF"),
+    displacement = max(_reference_displacements(text, LOADED_REF),
                        key=lambda vector: sum(value * value for value in vector), default=None)
 
     # *EL PRINT writes integration-point rows as element, point, followed by
@@ -265,7 +271,7 @@ def run_calculix_deck(
     job_name = inp_path.stem
     ccx = find_ccx_binary()
     deck_text = inp_path.read_text(encoding="utf-8", errors="replace")
-    has_unload = reviewed_working_load or "*NODE PRINT, NSET=NSET_TRACK_UNLOAD_REF" in deck_text.upper()
+    has_unload = reviewed_working_load or bool(re.search(rf"(?i)\*NODE PRINT, NSET={UNLOAD_REF}\b", deck_text))
     if timeout_s is None:
         timeout_s = 1000 if has_unload else 120
     fixture_is_idealized = "FIXTURE_MODEL_STATUS: IDEALIZED_RIGID_COUPLINGS" in deck_text
@@ -341,14 +347,14 @@ def run_calculix_deck(
     freqs, displacement, max_vm, max_peeq = _parse_ccx_text(loaded_data)
     residual = None
     if completed and reviewed_working_load and step_two and step_three:
-        seated = list(_reference_displacements(data[:step_two.start()], "NSET_TRACK_SEATED_REF"))
-        loaded = list(_reference_displacements(loaded_data, "NSET_TRACK_REF"))
-        unloaded = list(_reference_displacements(data[step_three.end():], "NSET_TRACK_UNLOAD_REF"))
+        seated = list(_reference_displacements(data[:step_two.start()], SEATED_REF))
+        loaded = list(_reference_displacements(loaded_data, LOADED_REF))
+        unloaded = list(_reference_displacements(data[step_three.end():], UNLOAD_REF))
         displacement = tuple(a - b for a, b in zip(loaded[-1], seated[-1])) if seated and loaded else None
         if seated and unloaded:
             residual = sum((a - b) ** 2 for a, b in zip(unloaded[-1], seated[-1])) ** 0.5
     elif completed and not reviewed_working_load and has_unload and step_two:
-        for vector in _reference_displacements(data[step_two.end():], "NSET_TRACK_UNLOAD_REF"):
+        for vector in _reference_displacements(data[step_two.end():], UNLOAD_REF):
             residual = sum(value * value for value in vector) ** 0.5
     acceptance_status, acceptance_results = evaluate_acceptance(
         acceptance_checks or [],

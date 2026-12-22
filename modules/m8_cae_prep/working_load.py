@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from core.project import load_project
+from core.project import run_project
 from schemas.pipeline import ConceptParameters
 
 ASSEMBLY_DIR = "m8_cae/working_load_assembly"
@@ -66,7 +66,7 @@ def review_assembly(run: Path, *, reviewer: str, reference: str, force_z: float,
     if "FIXTURE_MODEL_STATUS: IDEALIZED_RIGID_COUPLINGS" in deck.read_text(encoding="utf-8").upper():
         raise ValueError("The nominal deck uses idealized fixtures. Supply the reviewed assembly deck.")
     sop = yaml.safe_load(sop_path.read_text(encoding="utf-8"))
-    preflight = inspect_calculix_deck(deck, working_load=force_z,
+    preflight = inspect_calculix_deck(deck, project=run_project(run), working_load=force_z,
         plastic_curve=sop["material_model"]["plastic_curve_true_stress_MPa_plastic_strain"])
     if preflight["status"] != "PASS":
         raise ValueError("Assembly preflight: " + " ".join(preflight["issues"]))
@@ -110,7 +110,7 @@ def _selected_parameters(run: Path) -> ConceptParameters | None:
     if not isinstance(concept, str) or Path(concept).name != concept:
         return None
     metadata = run / "m4_concepts" / f"{concept}_metadata.json"
-    return load_project().concept(json.loads(metadata.read_bytes())["parameters"]) if metadata.is_file() else None
+    return run_project(run).concept(json.loads(metadata.read_bytes())["parameters"]) if metadata.is_file() else None
 
 
 def working_load_readiness(run: Path, sop_path: Path = Path("inputs/cae_sop.yaml")) -> dict:

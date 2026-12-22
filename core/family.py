@@ -6,7 +6,7 @@ import importlib
 import math
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -115,6 +115,22 @@ class FamilyFile(Strict):
         return self
 
 
+class Joint(Strict):
+    clamp: bool
+
+
+class InterfaceRules(Strict):
+    roles: dict[str, str]
+    joints: dict[str, Joint]
+
+
+class CaeRecipe(Strict):
+    coupling: Literal["rigid_body"]
+    first_reference_node: int = Field(gt=0)
+    mass_element: int = Field(gt=0)
+    modes: int = Field(gt=0)
+
+
 class Family:
     """One loaded pack."""
 
@@ -123,6 +139,12 @@ class Family:
         self.path = folder / "family.yaml"
         self.spec: FamilyFile = parse(FamilyFile, read_yaml(self.path), self.path)
         self.id = self.spec.id
+        self.interface_rules: InterfaceRules = self._read(InterfaceRules, "interfaces.yaml")
+        self.recipe: CaeRecipe = self._read(CaeRecipe, "cae_recipe.yaml")
+
+    def _read(self, model: type[BaseModel], name: str):
+        path = self.folder / name
+        return parse(model, read_yaml(path), path)
 
     def files(self) -> list[Path]:
         return sorted(path for path in self.folder.iterdir() if path.suffix in {".yaml", ".py"})

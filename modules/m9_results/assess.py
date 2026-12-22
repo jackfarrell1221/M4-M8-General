@@ -19,7 +19,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from modules.m7_dvp.evidence import _apply_working_load_acceptance, case_model_inputs, read_plan
-from modules.m8_cae_prep.ccx_runner import _parse_ccx_text, _reference_displacements, evaluate_acceptance
+from modules.m8_cae_prep.ccx_runner import (
+    UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance,
+)
 from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, is_screening_case, read_deck_manifest
 from modules.m8_cae_prep.working_load import reviewed_assembly
 from schemas.pipeline import AcceptanceCheck, M9CaseReport, M9CriterionResult, M9Report
@@ -46,7 +48,7 @@ def results_from_dat(text: str, *, has_unload: bool) -> dict[str, float | tuple 
     freqs, displacement, max_vm, peeq = _parse_ccx_text(loaded)
     residual = None
     if split >= 0:
-        for vector in _reference_displacements(text[split:], "NSET_TRACK_UNLOAD_REF"):
+        for vector in _reference_displacements(text[split:], UNLOAD_REF):
             residual = sum(value * value for value in vector) ** 0.5
     return {"frequencies_hz": freqs, "displacement_mm": displacement, "max_von_mises_MPa": max_vm,
             "max_plastic_strain": peeq, "residual_displacement_mm": residual}

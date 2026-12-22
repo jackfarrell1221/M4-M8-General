@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 import gmsh
 import numpy as np
-import yaml
 
+from core.project import Project, load_project
+from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes
 from modules.m8_cae_prep.deck_builder import check_sop_compliance, explain_sop_deviations
 from schemas.pipeline import MeshQualityReport, TaggedRegion
 
@@ -91,16 +92,19 @@ def mesh_step_for_calculix(
     step_path: Path,
     tagged_regions: list[TaggedRegion],
     out_dir: Path,
-    sop_path: Path = Path("inputs/cae_sop.yaml"),
-    coarse: bool = False,
     sheet_thickness_mm: float | None = None,
     inside_bend_radius_mm: float | None = None,
+    project: Project | None = None,
 ) -> tuple[Path, Path, MeshQualityReport]:
     """Mesh a STEP solid into C3D10 elements and extract NSETs from TaggedRegions."""
-    sop = yaml.safe_load(sop_path.read_text(encoding="utf-8"))
-    global_size = float(sop["mesh"]["global_size_mm"]["coarse_m5" if coarse else "detailed_m8"])
+    project = project or load_project()
+    sop, recipe = project.sop, project.family.recipe
+    couplings = project.interfaces("fixed", "loaded")
+    regions = {region.tag: region for region in tagged_regions}
+    check_clamp_areas(project.interfaces(), regions)
+    global_size = float(sop["mesh"]["global_size_mm"]["detailed_m8"])
     min_through = int(sop["mesh"]["local_refinement"]["min_elements_through_thickness"])
-    if not coarse and sheet_thickness_mm is not None and sheet_thickness_mm > 0:
+    if sheet_thickness_mm is not None and sheet_thickness_mm > 0:
         global_size = min(global_size, sheet_thickness_mm / min_through)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -198,6 +202,10 @@ def mesh_step_for_calculix(
         elem_tags_int = [int(t) for t in elem_tags]
         conn = np.asarray(elem_node_tags, dtype=int).reshape(-1, 10)
 
+        if max(node_tags_int) >= recipe.first_reference_node or max(elem_tags_int) >= recipe.mass_element:
+            raise ValueError(f"The mesh of {concept_id} reaches the IDs reserved for reference nodes "
+                             f"({recipe.first_reference_node} and up) or the mass element ({recipe.mass_element}).")
+
         # Compute element quality metrics
         sicn = gmsh.model.mesh.getElementQualities(elem_tags_int, "minSICN")
         gamma = gmsh.model.mesh.getElementQualities(elem_tags_int, "gamma")
@@ -224,7 +232,7 @@ def mesh_step_for_calculix(
 
         mesh_inp_path.write_text("\n".join(mesh_lines) + "\n", encoding="utf-8")
 
-        # Extract NSETs for each TaggedRegion and washer-clamping zones (r <= 12 mm)
+        # Extract NSETs for each TaggedRegion and each interface's coupled nodes
         coord_by_tag = {int(t): c for t, c in zip(node_tags_int, coords_3d)}
         region_nodes: dict[str, set[int]] = {}
         sets_lines: list[str] = [f"** Tagged NSETs for {concept_id}"]
@@ -244,22 +252,11 @@ def mesh_step_for_calculix(
                 sets_lines.append(f"*NSET, NSET={nset_name}")
                 _write_id_list(sets_lines, sorted(nset_nodes))
 
-        reg_map = {r.tag: r for r in tagged_regions}
-        for coupled_name, hole_tag, face_tag in [
-            ("NSET_TRACK_COUPLED", "track_mount_hole", "track_face_datum_A"),
-            ("NSET_FLOOR_COUPLED", "floor_mount_hole", "floor_pad_bottom"),
-        ]:
-            coupled = set(region_nodes.get(hole_tag, set()))
-            if hole_tag in reg_map and face_tag in region_nodes:
-                hx, hy, _ = reg_map[hole_tag].centroid_mm
-                for nid in region_nodes[face_tag]:
-                    nx, ny, _ = coord_by_tag[nid]
-                    if (nx - hx) ** 2 + (ny - hy) ** 2 <= 12.0 ** 2:
-                        coupled.add(nid)
-            if coupled:
-                available_nsets.add(coupled_name)
-                sets_lines.append(f"*NSET, NSET={coupled_name}")
-                _write_id_list(sets_lines, sorted(coupled))
+        for interface in couplings:
+            coupled = coupled_nodes(interface, regions, region_nodes, coord_by_tag)
+            available_nsets.add(f"{interface.set_name}_COUPLED")
+            sets_lines.append(f"*NSET, NSET={interface.set_name}_COUPLED")
+            _write_id_list(sets_lines, sorted(coupled))
 
         sets_inp_path.write_text("\n".join(sets_lines) + "\n", encoding="utf-8")
 
@@ -278,7 +275,7 @@ def mesh_step_for_calculix(
         local_refinement_evidence=local_evidence,
     )
     sop_ok, deviations = check_sop_compliance(
-        prelim_report, sop_path=sop_path, available_nsets=available_nsets
+        prelim_report, project=project, available_nsets=available_nsets
     )
     prelim_with_flags = prelim_report.model_copy(
         update={"sop_compliant": sop_ok, "sop_deviations": deviations}

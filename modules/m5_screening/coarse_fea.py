@@ -9,6 +9,8 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import eigsh, splu
 
+from core.project import Project
+from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes
 from schemas.pipeline import ConceptArtifact
 
 # 4-point Hammer Gauss quadrature on unit tetrahedron
@@ -38,7 +40,10 @@ def _dn_drst(r: float, s: float, t: float) -> np.ndarray:
 _DN_GP = np.stack([_dn_drst(r, s, t) for r, s, t in _GP_RST], axis=0)
 
 
-def _mesh_c3d10(artifact: ConceptArtifact, char_len: float = 4.0):
+def _mesh_c3d10(artifact: ConceptArtifact, project: Project, char_len: float = 4.0):
+    """Mesh the concept and return the node indices that each fixed and loaded interface couples."""
+    regions = {region.tag: region for region in artifact.tagged_regions}
+    check_clamp_areas(project.interfaces("fixed", "loaded"), regions)
     gmsh.initialize()
     try:
         gmsh.option.setNumber("General.Terminal", 0)
@@ -61,7 +66,7 @@ def _mesh_c3d10(artifact: ConceptArtifact, char_len: float = 4.0):
         _, et_nodes = gmsh.model.mesh.getElementsByType(11)
         conn = np.vectorize(tag_to_idx.__getitem__)(np.asarray(et_nodes, dtype=int).reshape(-1, 10))
 
-        nsets: dict[str, np.ndarray] = {}
+        nsets: dict[str, set[int]] = {}
         for r in artifact.tagged_regions:
             ents = gmsh.model.getEntitiesInBoundingBox(*r.bbox_min_mm, *r.bbox_max_mm, dim=2)
             s_nodes: set[int] = set()
@@ -69,8 +74,10 @@ def _mesh_c3d10(artifact: ConceptArtifact, char_len: float = 4.0):
                 sn, _, _ = gmsh.model.mesh.getNodes(2, stag, includeBoundary=True)
                 for t in sn:
                     s_nodes.add(tag_to_idx[int(t)])
-            nsets[r.tag] = np.array(sorted(s_nodes), dtype=int)
-        return coords, conn, nsets
+            nsets[r.tag] = s_nodes
+        coupled = {item.id: np.array(sorted(coupled_nodes(item, regions, nsets, coords)), dtype=int)
+                   for item in project.interfaces("fixed", "loaded")}
+        return coords, conn, coupled
     finally:
         gmsh.finalize()
 
@@ -146,13 +153,15 @@ def _assemble_c3d10(coords: np.ndarray, conn: np.ndarray, e: float = 210000.0, n
 
 
 def run_coarse_c3d10_fea(
-    artifact: ConceptArtifact, spec: dict, *, mesh_size_mm: float = 4.0,
-) -> tuple[float, float, float, float, str]:
-    """Screen stiffness, working-load stress and the single-foot modal proxy."""
-    material = spec["material"]
-    seat = spec["assumptions"]["A5"]
-    cases = {case["id"]: case for case in spec["load_cases"]}
-    coords, conn, nsets = _mesh_c3d10(artifact, char_len=mesh_size_mm)
+    artifact: ConceptArtifact, project: Project, *, mesh_size_mm: float = 4.0,
+) -> tuple[float, float | None, float, float, str]:
+    """Screen stress, first mode, Z stiffness and X stiffness at the loaded interface."""
+    material = project.material
+    case = project.load_case(project.spec.screening.stress_case)
+    # The screen loads one interface: the one that holds the carried mass, or the first loaded one.
+    holder = project.spec.carried_mass.interface if project.spec.carried_mass else project.interfaces("loaded")[0].id
+    loaded = next(item for item in project.interfaces("loaded") if item.id == holder)
+    coords, conn, coupled = _mesh_c3d10(artifact, project, char_len=mesh_size_mm)
     n_nodes = len(coords)
     ndof_solid = 3 * n_nodes
     total_dof = ndof_solid + 6
@@ -163,25 +172,14 @@ def run_coarse_c3d10_fea(
     k_coo = k_solid.tocoo()
     k_solid_full = coo_matrix((k_coo.data, (k_coo.row, k_coo.col)), shape=(total_dof, total_dof)).tocsc()
 
-    reg_map = {r.tag: r for r in artifact.tagged_regions}
-    tr = reg_map["track_mount_hole"]
-    fr = reg_map["floor_mount_hole"]
-    tcx, tcy, tcz = tr.centroid_mm
-    fcx, fcy, _ = fr.centroid_mm
-
-    # Realistic M10 flanged bolt / seat-track clamping zones (Ø24 mm washer footprint)
-    t_face = nsets.get("track_face_datum_A", np.array([], dtype=int))
-    t_wash = np.array([ni for ni in t_face if np.hypot(coords[ni, 0] - tcx, coords[ni, 1] - tcy) <= 12.0], dtype=int)
-    track_nodes = np.unique(np.concatenate([nsets["track_mount_hole"], t_wash]))
-
-    f_face = nsets.get("floor_pad_bottom", np.array([], dtype=int))
-    f_wash = np.array([ni for ni in f_face if np.hypot(coords[ni, 0] - fcx, coords[ni, 1] - fcy) <= 12.0], dtype=int)
-    floor_nodes = np.unique(np.concatenate([nsets["floor_mount_hole"], f_wash]))
+    centre = next(region.centroid_mm for region in artifact.tagged_regions if region.tag == loaded.region_tag)
+    loaded_nodes = coupled[loaded.id]
+    fixed_nodes = np.unique(np.concatenate([coupled[item.id] for item in project.interfaces("fixed")]))
 
     def build_sys(ref_pt: np.ndarray):
         pen = 1e8
         rr, rc, rv = [], [], []
-        for ni in track_nodes:
+        for ni in loaded_nodes:
             rx, ry, rz = coords[ni] - ref_pt
             for terms in [
                 ([(3*ni, 1.0), (ndof_solid, -1.0), (ndof_solid+4, -rz), (ndof_solid+5, ry)]),
@@ -193,13 +191,13 @@ def run_coarse_c3d10_fea(
                         rr.append(i1); rc.append(i2); rv.append(pen * v1 * v2)
         return (k_solid_full + coo_matrix((rv, (rr, rc)), shape=(total_dof, total_dof))).tocsc()
 
-    # Bolt-washer clamped BC (conservative: no artificial floor-pad uplift glue)
+    # Bolt-washer clamped BC (conservative: contact faces are left free to lift off)
     fixed = set()
-    for ni in floor_nodes:
+    for ni in fixed_nodes:
         fixed.update((3*ni, 3*ni+1, 3*ni+2))
     free = np.array([i for i in range(total_dof) if i not in fixed], dtype=int)
 
-    k_stat = build_sys(np.array([tcx, tcy, tcz]))[free, :][:, free]
+    k_stat = build_sys(np.array(centre))[free, :][:, free]
     lu_stat = splu(k_stat)
     idx_x = np.searchsorted(free, ndof_solid)
     idx_z = np.searchsorted(free, ndof_solid + 2)
@@ -214,9 +212,10 @@ def run_coarse_c3d10_fea(
     ux = lu_stat.solve(fx)
     kx = 1.0 / max(abs(float(ux[idx_x])), 1e-9)
 
-    # PER_WORK: linear-elastic 99.5th-percentile von Mises stress.
+    # Stress case: linear-elastic 99.5th-percentile von Mises stress.
     fw = np.zeros(len(free))
-    fw[np.searchsorted(free, ndof_solid + np.arange(3))] = cases["PER_WORK"]["force_vector_N"]
+    fw[np.searchsorted(free, ndof_solid + np.arange(3))] = case["force_vector_N"]
+    fw[np.searchsorted(free, ndof_solid + 3 + np.arange(3))] = np.array(project.case_moment_Nm(case)) * 1000.0
     uw_free = lu_stat.solve(fw)
     uw_full = np.zeros(total_dof, dtype=float)
     uw_full[free] = uw_free
@@ -227,11 +226,13 @@ def run_coarse_c3d10_fea(
     )
     vm_work_p99 = float(np.percentile(vm_w, 99.5))
 
-    # Single-foot natural frequency with one quarter of the A5 seat mass.
-    k_mod = build_sys(np.array([tcx, tcy, seat["cg_height_mm"]]))[free, :][:, free]
+    if project.spec.carried_mass is None:
+        return vm_work_p99, None, kz, kx, f"coarse_c3d10_fea_{len(conn)}elems"
+    # First mode with the carried mass at its centre of mass.
+    k_mod = build_sys(np.array(project.mass_position(centre)))[free, :][:, free]
     m_full = np.zeros(total_dof, dtype=float)
     m_full[:ndof_solid] = np.maximum(m_diag_solid, 1e-15)
-    m_full[ndof_solid:ndof_solid+3] = seat["seat_mass_kg"] / 4000.0
+    m_full[ndof_solid:ndof_solid+3] = project.carried_mass_tonne()
     m_full[ndof_solid+3:ndof_solid+6] = 1e-6
     m_ff = coo_matrix((m_full[free], (np.arange(len(free)), np.arange(len(free)))), shape=(len(free), len(free))).tocsc()
     vals, _ = eigsh(k_mod, k=2, M=m_ff, sigma=0.0, which="LM")

@@ -43,6 +43,24 @@ class TaggedRegion(BaseModel):
     bbox_max_mm: tuple[float, float, float]
 
 
+class Interface(BaseModel):
+    """One connection between the bracket and its surroundings."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    role: Literal["fixed", "loaded", "contact", "datum", "keep_out"]
+    region_tag: str
+    joint: str
+    clamp_face: str | None = None
+    clamp_radius_mm: float | None = Field(default=None, gt=0.0)
+    bears_along: Literal["+x", "-x", "+y", "-y", "+z", "-z"] | None = None
+    cases: list[str] = Field(default_factory=list)
+
+    @property
+    def set_name(self) -> str:
+        return "NSET_" + self.id.upper()
+
+
 class ConceptArtifact(BaseModel):
     """Output bundle per concept from M4."""
     parameters: ConceptParameters

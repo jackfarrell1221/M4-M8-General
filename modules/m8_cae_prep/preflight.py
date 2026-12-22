@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from core.project import Project, load_project
+
 
 @dataclass
 class Card:
@@ -75,8 +77,10 @@ def _read_deck(path: Path, cache: dict[Path, Deck], *, reviewed_assembly: bool =
 
 
 def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = None,
-                         working_load: float | None = None, plastic_curve: list | None = None) -> dict:
+                         working_load: float | None = None, plastic_curve: list | None = None,
+                         project: Project | None = None) -> dict:
     """Check declared constraints and references. This does not solve for model stability."""
+    project = project or load_project()
     cache = {} if cache is None else cache
     cards, inputs, errors = [], {}, []
     referenced: set[str] = set()
@@ -236,12 +240,12 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
     if in_step or not steps:
         errors.append("Missing a complete CalculiX analysis step.")
     anchors = {}
-    for role in ("FLOOR", "TRACK"):
-        coupling = rigid.get(f"NSET_{role}_COUPLED")
+    for interface in project.coupled:
+        coupling = rigid.get(f"{interface.set_name}_COUPLED")
         if not coupling and working_load is None:
-            errors.append(f"Missing {role.lower()} rigid coupling.")
+            errors.append(f"Missing {interface.id} rigid coupling.")
         elif coupling:
-            anchors[role] = {(node, degree) for node in coupling[1:] for degree in range(1, 4)}
+            anchors[interface.id] = {(node, degree) for node in coupling[1:] for degree in range(1, 4)}
     if conflict := sorted(key for key in dependent if key[0] in coupled_nodes):
         errors.append(f"An equation and a rigid body share dependent DOFs, including {conflict[0]}.")
     if conflict := sorted(key for key in dependent if key[0] in reference_nodes):
@@ -259,10 +263,13 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
             node, degree = conflict[0]
             errors.append(f"{prefix}: {len(conflict)} dependent DOFs are also directly prescribed "
                           f"(first: node {node}, DOF {degree}).")
-        if missing := sorted(key for key in anchors.get("FLOOR", set()) if fixed.get(key) != 0.0):
-            errors.append(f"{prefix}: Floor reference or rotation is not grounded at {missing[0]}.")
-        if conflict := sorted(anchors.get("TRACK", set()) & fixed.keys()):
-            errors.append(f"{prefix}: Track reference or rotation is directly prescribed at {conflict[0]}.")
+        for interface in project.interfaces("fixed"):
+            if missing := sorted(key for key in anchors.get(interface.id, set()) if fixed.get(key) != 0.0):
+                errors.append(f"{prefix}: {interface.id.capitalize()} reference or rotation is not grounded at {missing[0]}.")
+        for interface in project.interfaces("loaded"):
+            if conflict := sorted(anchors.get(interface.id, set()) & fixed.keys()):
+                errors.append(f"{prefix}: {interface.id.capitalize()} reference or rotation is directly prescribed "
+                              f"at {conflict[0]}.")
         if conflict := sorted(key for key, value in forces.items() if value and
                               (key in fixed or key in dependent or key[0] in coupled_nodes)):
             errors.append(f"{prefix}: Nonzero load on a constrained DOF {conflict[0]}.")
@@ -270,18 +277,22 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
             errors.append(f"{prefix}: No nonzero working load is defined.")
         if procedure == "FREQUENCY":
             try:
-                cg_nodes = targets("NSET_SEAT_CG")
+                mass = project.spec.carried_mass
+                if mass is None:
+                    raise ValueError("The project declares no carried mass for a frequency step.")
+                cg_nodes = targets(mass.set_name)
                 if any((node, degree) not in dependent for node in cg_nodes for degree in range(1, 4)):
-                    errors.append(f"{prefix}: Seat CG is missing an equation for one or more translations.")
+                    errors.append(f"{prefix}: {mass.id.capitalize()} CG is missing an equation for one or more translations.")
             except ValueError as exc:
                 errors.append(f"{prefix}: {exc}")
 
     if working_load is not None:
-        names = ("NSET_TRACK_SEATED_REF", "NSET_TRACK_REF", "NSET_TRACK_UNLOAD_REF")
+        loaded = project.interfaces("loaded")[0]
+        names = tuple(f"{loaded.set_name}_{suffix}" for suffix in ("SEATED_REF", "REF", "UNLOAD_REF"))
         try:
             references = [targets(name) for name in names]
             if len(references[0]) != 1 or any(group != references[0] for group in references[1:]):
-                raise ValueError("Seating, load, and unloading must measure the same single track reference node.")
+                raise ValueError(f"Seating, load, and unloading must measure the same single {loaded.id} reference node.")
             node = next(iter(references[0]))
             if len(steps) != 3:
                 raise ValueError("Provide three static steps in order: seat under preload, apply working load, unload.")
@@ -291,7 +302,7 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
                     raise ValueError(f"Step {i + 1} must be static with supports and *NODE PRINT for {name}.")
                 vector = tuple(forces.get((node, dof), 0.0) for dof in range(1, 4))
                 if vector != (0.0, 0.0, working_load if i == 1 else 0.0):
-                    raise ValueError(f"Step {i + 1} has the wrong working force at the track reference.")
+                    raise ValueError(f"Step {i + 1} has the wrong working force at the {loaded.id} reference.")
                 other_loads = {key: value for key, value in forces.items() if value and key[0] != node}
                 if other_loads != seated_loads:
                     raise ValueError(f"Step {i + 1} changes a seated concentrated load outside the working-load reference.")
@@ -306,7 +317,7 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
             "issues": list(dict.fromkeys(errors)), "inputs": inputs, "referenced_files": sorted(referenced)}
 
 
-def run_m8_preflight(mesh_dir: Path, concept_id: str, cases: list[dict]) -> dict:
+def run_m8_preflight(mesh_dir: Path, concept_id: str, cases: list[dict], project: Project | None = None) -> dict:
     """Check every planned deck against the actual files in the run."""
     cache: dict[Path, Deck] = {}
     results = []
@@ -315,7 +326,7 @@ def run_m8_preflight(mesh_dir: Path, concept_id: str, cases: list[dict]) -> dict
         name = f"{concept_id}_{case['load_case_id']}.inp"
         if Path(name).name != name:
             raise ValueError("Invalid deck filename in the saved verification plan.")
-        result = inspect_calculix_deck(mesh_dir / name, cache=cache)
+        result = inspect_calculix_deck(mesh_dir / name, cache=cache, project=project)
         fingerprints.update(result["inputs"])
         results.append({"activity_id": case["dvp_id"], **result,
                         "checked_files": _deck_fingerprints(mesh_dir, concept_id, result, fingerprints)})

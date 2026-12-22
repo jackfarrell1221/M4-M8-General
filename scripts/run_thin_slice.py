@@ -42,7 +42,6 @@ def main() -> None:
         step_path=Path(target.step_path),
         tagged_regions=target.tagged_regions,
         out_dir=cae_dir,
-        coarse=False,  # detailed 2.0 mm SOP mesh
         sheet_thickness_mm=target.parameters.thickness_mm,
         inside_bend_radius_mm=target.parameters.inside_bend_radius_mm,
     )

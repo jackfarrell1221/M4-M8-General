@@ -74,7 +74,7 @@ def _run_m4_to_m8_pipeline(
         "started_at": run_started.isoformat(),
         "python_version": platform.python_version(),
         "calculix_binary": find_ccx_binary(),
-        "project": {"id": project.id, "family": project.family.id, "family_version": project.family.spec.version},
+        "project": {"id": project.id, "file": hash_files([project.path])[0]["path"], "family": project.family.id, "family_version": project.family.spec.version},
         "source_inputs": hash_files(project.input_files()),
         "source_code": hash_files(source_files()),
     }, indent=2), encoding="utf-8")
@@ -143,7 +143,7 @@ def _run_m4_to_m8_pipeline(
     # --- M5: Concept Screening & Selection ---
     print("\n=== [M5] Screening concepts (DFM + mass + structural proxy) ===")
     m5_dir = run_dir / "m5_screening"
-    screening = screen_concepts(concepts_with_dfm, out_dir=m5_dir)
+    screening = screen_concepts(concepts_with_dfm, out_dir=m5_dir, project=project)
     generated_paths.append(m5_dir / "screening_result.json")
     for sc in screening.scores:
         print(
@@ -248,7 +248,7 @@ def _run_m4_to_m8_pipeline(
         step_path=Path(selected_artifact.step_path),
         tagged_regions=selected_artifact.tagged_regions,
         out_dir=m8_dir,
-        coarse=False,
+        project=project,
         sheet_thickness_mm=selected_artifact.parameters.thickness_mm,
         inside_bend_radius_mm=selected_artifact.parameters.inside_bend_radius_mm,
     )
@@ -269,13 +269,15 @@ def _run_m4_to_m8_pipeline(
             tagged_regions=selected_artifact.tagged_regions,
             mesh_report=mesh_rep,
             out_inp_path=out_inp,
+            project=project,
         )
         deck_paths.append(deck.inp_path)
     (m8_dir / "mesh_report.json").write_text(mesh_rep.model_dump_json(indent=2), encoding="utf-8")
     generated_paths.extend([Path(p) for p in deck_paths])
     generated_paths.append(m8_dir / "mesh_report.json")
     print(f"  Generated {len(deck_paths)} CalculiX .inp solver decks in {m8_dir}")
-    preflight = run_m8_preflight(m8_dir, selected_id, [case.model_dump() for case in dvp_pkg.cae_load_cases])
+    preflight = run_m8_preflight(m8_dir, selected_id, [case.model_dump() for case in dvp_pkg.cae_load_cases],
+                                 project=project)
     generated_paths.append(m8_dir / "preflight_report.json")
     print(f"  Constraint preflight: {preflight['passed']} passed, {preflight['failed']} failed")
     write_deck_manifest(run_dir, selected_id, [case.model_dump() for case in dvp_pkg.cae_load_cases], preflight)
@@ -320,7 +322,7 @@ def _run_m4_to_m8_pipeline(
         "completed_at": now().isoformat(),
         "python_version": platform.python_version(),
         "calculix_binary": find_ccx_binary(),
-        "project": {"id": project.id, "family": project.family.id, "family_version": project.family.spec.version},
+        "project": {"id": project.id, "file": hash_files([project.path])[0]["path"], "family": project.family.id, "family_version": project.family.spec.version},
         "source_inputs": hash_files(project.input_files()),
         "source_code": hash_files(source_files()),
         "selected_concept_id": selected_id,

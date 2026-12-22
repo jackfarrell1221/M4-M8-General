@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from functools import cached_property, lru_cache
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import Field, model_validator
@@ -12,7 +13,7 @@ from pydantic import Field, model_validator
 from core.family import (
     FAMILIES, IDENTITY, ROOT, ConfigError, Control, Family, Limits, Strict, load_family, parse, read_yaml,
 )
-from schemas.pipeline import ConceptParameters
+from schemas.pipeline import ConceptParameters, Interface
 
 PROJECTS = ROOT / "projects"
 
@@ -51,8 +52,51 @@ class CadReview(Strict):
     open_items: tuple[str, ...] = ()
 
 
+class ScreeningLimit(Strict):
+    """One structural screen. A metric without a limit is reported, not judged."""
+    name: str
+    metric: Literal["stress", "stiffness_z", "stiffness_x", "first_mode"]
+    operator: Literal["<", "<=", ">="]
+    limit: str
+    unit: str
+
+
 class Screening(Strict):
     model: str
+    mass_limit: str
+    stress_case: str
+    checks: tuple[ScreeningLimit, ...]
+    method_note: str
+
+
+class CarriedMass(Strict):
+    """A lumped mass held by one loaded interface, placed by its offset or by its absolute height."""
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    interface: str
+    mass_kg: str
+    share: float = Field(default=1.0, gt=0.0, le=1.0)
+    offset_mm: str | None = None
+    height_mm: str | None = None
+    attach_note: str = "Carried mass is attached at its centre of mass to the loaded interface"
+    lump_note: str = "Lumped carried mass"
+
+    @model_validator(mode="after")
+    def one_position(self):
+        if (self.offset_mm is None) == (self.height_mm is None):
+            raise ValueError("give either offset_mm or height_mm")
+        return self
+
+    @property
+    def set_name(self) -> str:
+        return f"NSET_{self.id.upper()}_CG"
+
+
+class DeckText(Strict):
+    """Comments and optional output written in every deck of the project."""
+    thickness_note: str = "CAD thickness; minimum manufacturing tolerance still requires evidence"
+    coupling_note: str = "Rigid-body couplings (clamped region, REF NODE + ROT NODE)"
+    material_note: str = "Material"
+    print_reactions: bool = False
 
 
 class ProjectFile(Strict):
@@ -67,6 +111,9 @@ class ProjectFile(Strict):
     parameters: dict[str, ProjectParameter] = Field(default_factory=dict)
     load_path: LoadPath
     cad_review: CadReview = CadReview()
+    interfaces: tuple[Interface, ...]
+    carried_mass: CarriedMass | None = None
+    deck: DeckText = DeckText()
     screening: Screening
     reference_concept: str
     concepts: tuple[dict, ...] = Field(min_length=1)
@@ -78,6 +125,24 @@ class ProjectFile(Strict):
             raise ValueError("two concepts have the same concept_id")
         if self.reference_concept not in ids:
             raise ValueError(f"reference_concept '{self.reference_concept}' is not in the concept list")
+        return self
+
+    @model_validator(mode="after")
+    def interfaces_are_consistent(self):
+        ids = [item.id for item in self.interfaces]
+        if repeated := sorted({item for item in ids if ids.count(item) > 1}):
+            raise ValueError(f"two interfaces have the ID '{repeated[0]}'")
+        for role in ("fixed", "loaded"):
+            if not any(item.role == role for item in self.interfaces):
+                raise ValueError(f"no {role} interface is declared")
+        for item in self.interfaces:
+            if (item.role == "contact") != (item.bears_along is not None):
+                raise ValueError(f"interface '{item.id}': bears_along belongs to contact interfaces, and each needs one")
+            if item.cases and item.role != "contact":
+                raise ValueError(f"interface '{item.id}': only a contact interface is switched per case")
+        if self.carried_mass and self.carried_mass.interface not in [
+                item.id for item in self.interfaces if item.role == "loaded"]:
+            raise ValueError(f"carried_mass is held by '{self.carried_mass.interface}', which is not a loaded interface")
         return self
 
 
@@ -96,6 +161,13 @@ class Project:
                    if not item.choices and name not in self.family.spec.parameters]
         if unknown:
             raise ConfigError(f"{path}: parameters.{unknown[0]}: family {self.family.id} has no such parameter.")
+        for item in self.spec.interfaces:
+            joint = self.family.interface_rules.joints.get(item.joint)
+            if joint is None:
+                raise ConfigError(f"{path}: interface '{item.id}': family {self.family.id} has no joint '{item.joint}'.")
+            if joint.clamp != (item.clamp_radius_mm is not None and item.clamp_face is not None):
+                raise ConfigError(f"{path}: interface '{item.id}': joint '{item.joint}' "
+                                  f"{'needs' if joint.clamp else 'does not use'} clamp_face and clamp_radius_mm.")
         for file in (self.requirements_path, self.sop_path):
             if not file.is_file():
                 raise ConfigError(f"{path}: file not found: {file}")
@@ -120,6 +192,8 @@ class Project:
         """Read one value from the requirements file by its dotted path."""
         value = self.requirements
         for key in path.split("."):
+            if isinstance(value, list):
+                value = {item.get("id"): item for item in value if isinstance(item, dict)}
             if not isinstance(value, dict) or key not in value:
                 raise ConfigError(f"{self.spec.requirements} has no value at '{path}'.")
             value = value[key]
@@ -138,6 +212,41 @@ class Project:
             if case["id"] == case_id:
                 return case
         raise ConfigError(f"{self.spec.requirements} has no load case '{case_id}'.")
+
+    def interfaces(self, *roles: str) -> list[Interface]:
+        return [item for item in self.spec.interfaces if not roles or item.role in roles]
+
+    @property
+    def coupled(self) -> list[Interface]:
+        """Interfaces that get a rigid coupling, fixed ones first. This order numbers the reference nodes."""
+        return self.interfaces("fixed") + self.interfaces("loaded")
+
+    def mass_position(self, interface_centre) -> tuple[float, float, float]:
+        """Centre of the carried mass, from its interface centre in this concept's geometry."""
+        mass = self.spec.carried_mass
+        x, y, z = interface_centre
+        if mass.height_mm:
+            return x, y, float(self.lookup(mass.height_mm))
+        dx, dy, dz = self.lookup(mass.offset_mm)
+        return x + dx, y + dy, z + dz
+
+    def carried_mass_tonne(self) -> float:
+        mass = self.spec.carried_mass
+        return float(self.lookup(mass.mass_kg)) * mass.share / 1000.0
+
+    def case_moment_Nm(self, case: dict) -> tuple[float, float, float]:
+        """Moment about the loaded interface: the stated one, plus force times offset for a load at the carried mass."""
+        moment = [float(value) for value in case.get("moment_vector_Nm", (0.0, 0.0, 0.0))]
+        place = case.get("applied_at", "interface")
+        if place == "interface":
+            return tuple(moment)
+        mass = self.spec.carried_mass
+        if place != "carried_mass" or mass is None or mass.offset_mm is None:
+            raise ConfigError(f"Load case '{case['id']}': applied_at '{place}' needs a carried mass with offset_mm.")
+        x, y, z = self.lookup(mass.offset_mm)
+        fx, fy, fz = case["force_vector_N"]
+        arm = (y * fz - z * fy, z * fx - x * fz, x * fy - y * fx)
+        return tuple(value + extra / 1000.0 for value, extra in zip(moment, arm))
 
     def concept(self, values: dict) -> ConceptParameters:
         """Check one concept against the pack and this project's tighter limits."""
@@ -172,6 +281,15 @@ class Project:
         own = sorted(path for path in self.path.parent.iterdir() if path.suffix in {".yaml", ".json"})
         return [self.requirements_path, self.sop_path, *own,
                 *(path for path in self.family.files() if path.suffix == ".yaml")]
+
+
+def run_project(run: Path) -> Project:
+    """Load the project that made a run. Runs saved before projects existed belong to the default one."""
+    try:
+        saved = json.loads((run / "run_manifest.json").read_text(encoding="utf-8")).get("project")
+    except (OSError, ValueError):
+        saved = None
+    return load_project(ROOT / saved["file"]) if saved else load_project()
 
 
 def source_files() -> list[Path]:
