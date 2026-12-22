@@ -306,6 +306,10 @@ Jack approved `PHASE2_BUILD_PLAN.md` on 22 December 2026, with the AI running on
 - A first attempt was stopped after 2 of 19 groups and not scored, because the reply format allowed any number of lines. The 9B trial was stopped after round 1, because one failed round already decides it.
 - The 4B often gave the wrong failure, such as yielding for the vibration requirements. The 9B often copied the right wording but quoted too few words to cover its figures.
 
+- For diagnosis only, not a pass: with every refused line counted, the 9B's one round reaches 8 of 10 modes and 10 of 12 sorted. The 4B stays at 5 or 6 modes and 7 or 8 sorted.
+
+**Proposed, not approved:** let code attach the quotes, keep the 9B on the laptop, write a new answer key first, and repeat the trial with the same marks.
+
 **Open:** which model to use. The answer is Jack's. The answer key has now been seen, so a changed prompt or task needs a new key that is written before the next trial.
 
 **Not run:** a real DFMEA or test-plan draft, and any new solve.
