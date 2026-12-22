@@ -62,12 +62,26 @@ These are M5 screens of one foot. All 8 decks pass preflight at 3.0 mm. An M10 w
 | First mode, one foot | 23.86 Hz | 22.43 Hz | at least 20 Hz | Pass, screening only |
 | LC1, LC2, LC4, LC7 | Solved | Solved | None | Screening only. The stresses are not strength results |
 
+**Thin sheet.** Jack agreed on 22 December 2026 to solve C6 at 2.72 mm as a stated assumption. It is not an approved tolerance. All 8 decks completed.
+
+| Check | C6 at 2.72 mm | C6 at 3.0 mm | Limit | Outcome at 2.72 mm |
+|---|---|---|---|---|
+| Bare foot mass | 258.6 g | 281.2 g | at most 300 g | Pass |
+| Working-load stress | 79.1 MPa | 58.3 MPa | below 355 MPa | Pass |
+| Permanent set | - | - | at most 0.1 mm | Not evaluated |
+| Vertical stiffness | 7.92 kN/mm | 10.25 kN/mm | at least 5 | Pass |
+| Fore-aft stiffness | 3.93 kN/mm | 5.16 kN/mm | at least 2 | Pass |
+| First mode, one foot | 20.97 Hz | 23.86 Hz | at least 20 Hz | Pass by 0.97 Hz, screening only |
+| LC1, LC2, LC4, LC7 | Solved | Solved | None | Screening only |
+
+The stress is the single highest point, and the thin model has a finer mesh, so part of its rise may come from the mesh. That was not separated.
+
 M9 marks every result as exploratory, because the material curve and the joints are not validated. A pass here does not close a requirement.
 
 ## Decisions for Jack, most important first
 
 1. **Add C6.** Done, see above. C5 stays unchanged as the reference. A concept without locating features now fails M4, which rules out C5 and C3.
-2. **Analyse at minimum thickness (SRB-MAT-008).** Recommended for C6 onwards. The decks still use nominal. It needs an approved sheet tolerance.
+2. **Analyse at minimum thickness (SRB-MAT-008).** Recommended for C6 onwards. C6 was solved once at an assumed 2.72 mm and passed. The standard decks still use nominal. Making this the rule needs an approved sheet tolerance.
 3. **Where the hole-to-bend distance starts.** The document says "bend line" and cites PTC Creo, without defining it. A search found no Creo page that settles it. The pipeline measures 10.5 mm on C5, against 10.0 mm. From the true start of the bend it is 9.1 mm, which fails. C6 uses the true start, and C1 to C5 keep the old measurement.
 4. **Add the two cost requirements.** Recommended, with a planned cost review. They need the plan file to change, so tell the M9 to M13 team.
 5. **Misuse, fatigue and LC1 set.** Nothing to decide yet. They need the load share per foot, fatigue data and an approved stress-strain curve.
