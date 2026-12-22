@@ -188,18 +188,24 @@ The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge make
 
 Jack approved this on 22 December 2026 as the standard way to add brackets. `docs/general/ADD_A_BRACKET.md` explains how. C1 to C5 keep their own code.
 
-`core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from one description in `family.yaml`. It covers flat panels, bends of any angle below 180 degrees, round holes, slots and bend relief.
+`core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from one description in `family.yaml`. It covers flat panels with cut corners, bends of any angle below 180 degrees, round holes, slots and bend relief.
 
 **Verified**
 
 - `plain_L` is now a description. It is the same solid as the old code at three sets of dimensions, with the same features, tags and forming results. The old code is kept in `tests/coded_plain_l.py` for this check.
 - Volumes of a Z bracket, of bends at 30, 45, 60 and 120 degrees, of slots and of relief notches agree with hand calculations.
-- `angled_tab`, with a 60 degree tab, a slotted bolt hole and relief, runs M4 to M8 without solving, and its three decks pass preflight. The sizes and loads are invented for the test.
+- `angled_tab`, with a 40 degree tab, a slotted bolt hole and relief, runs M4 to M8 without solving, and its three decks pass preflight. The sizes and loads are invented for the test.
+
+- `L_side_gussets`, an L with two bent, tapered gussets, was added as data only. It runs M4 to M8 without solving, and its three decks pass preflight.
+- A bend too short for 3 elements at the normal size gets a finer mesh. In `angled_tab`, bends of 10, 20, 30, 45 and 60 degrees now get 3 or 4 elements across. Before, those below 60 got 1 or 2. C5's bends are long enough, so its mesh is unchanged.
+
+**What the bent gussets do.** They are joined only at their own bend, not to the upright. In the M5 screen, vertical stiffness goes from 3.61 to 4.02 kN/mm and fore-aft from 0.839 to 0.850, for 54 g more. Useful gussets need a weld to the upright, which the description cannot model yet.
 
 **Choices to review**
 
 | Choice | Why | If wrong |
 |---|---|---|
+| A tapered flange is measured at its shortest side | The press tool has to hold the whole bend | Pointed gussets fail the flange rule |
 | Relief width at least 1.5t | Shop advice runs from 0.5t to 1.5t. Taken from search extracts, not from a standard | Good parts with a narrow notch fail |
 | Relief depth at least t + R from the start of the bend | Shop advice gives t + R from the bend line, which asks for less | Notches slightly deeper than needed |
 | A flange that needs relief and has none fails | A missing notch must not pass | None |
@@ -210,6 +216,6 @@ Jack approved this on 22 December 2026 as the standard way to add brackets. `doc
 **Open**
 
 - The flat size needs a K-factor for the sheet and press. None is stated, so the L-bracket blank is a range, 134.0 to 135.1 mm by 100 mm.
-- Bends below about 60 degrees may fail the mesh rule of 3 elements across a bend. At 60 degrees the count was exactly 3.
+- Shallow bends make large models. `angled_tab` has 110,000 nodes at 60 degrees, 213,000 at 20 and 443,000 at 10. None of these has been solved.
 - Tool access is not evaluated beside a bend of more than 90 degrees.
-- Ribs, embosses, gussets and hems are not covered.
+- Ribs, embosses, hems and welds are not covered.

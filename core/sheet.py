@@ -25,8 +25,11 @@ OPERATIONS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.m
 K_RANGE = ((4.0 - math.pi) / math.pi, 0.5)
 
 
+Corner = Literal["end_left", "end_right", "start_left", "start_right"]
+
+
 class Panel(Strict):
-    """A flat rectangle. ``length`` and ``width`` are its flat sizes, without any bend."""
+    """A flat rectangle, with any corners cut off. ``length`` and ``width`` are its flat sizes, without any bend."""
     length: Formula
     width: Formula | None = None          # the parent's edge length when it is left out
     joins: str | None = None
@@ -35,6 +38,7 @@ class Panel(Strict):
     angle: Formula = 90.0                 # degrees the sheet turns through at the bend
     bend_tag: str | None = None
     offset: Formula = 0.0                 # sideways shift along the parent's edge
+    cut: dict[Corner, tuple[Formula, Formula]] = {}      # straight cut across a corner: size along, size across
 
 
 class Hole(Strict):
@@ -81,6 +85,8 @@ class Sheet(Strict):
             if not seen:
                 if any(joined) or panel.width is None:
                     raise ValueError(f"panel '{name}' comes first, so it needs a width and no 'joins', 'edge' or 'bend'")
+            elif {"start_left", "start_right"} & panel.cut.keys():
+                raise ValueError(f"panel '{name}' is bent at its start edge, so only its end corners can be cut")
             elif not all(joined) or panel.joins not in seen:
                 raise ValueError(f"panel '{name}' needs 'edge', 'bend' and 'joins', which names an earlier panel")
             elif (panel.joins, panel.edge) in used or (panel.edge == "start" and self.panels[panel.joins].joins):
@@ -99,6 +105,7 @@ class Sheet(Strict):
         return [self.thickness, self.inside_radius, *self.at,
                 *(value for item in self.panels.values()
                   for value in (item.length, item.width, item.offset, item.angle) if value is not None),
+                *(value for item in self.panels.values() for size in item.cut.values() for value in size),
                 *((self.relief.width, self.relief.depth) if self.relief else ()),
                 *(value for item in self.holes for value in (*item.at, item.diameter, item.length) if value is not None)]
 
@@ -150,6 +157,26 @@ def _turn(a, b, degrees: float):
     return tuple(c * x + s * y + 0.0 for x, y in zip(a, b))
 
 
+def _centroid(outline):
+    """Middle of the area of a flat outline."""
+    area = x = y = 0.0
+    for (a, b), (c, d) in zip(outline, outline[1:] + outline[:1]):
+        part = a * d - c * b
+        area, x, y = area + part, x + (a + c) * part, y + (b + d) * part
+    return x / (3.0 * area), y / (3.0 * area)
+
+
+def _overlap(first, second) -> bool:
+    """Whether two convex outlines share any area. They do unless a line along one of their sides separates them."""
+    for outline in (first, second):
+        for (a, b), (c, d) in zip(outline, outline[1:] + outline[:1]):
+            size = math.hypot(c - a, d - b)
+            across = [[((x - a) * (d - b) - (y - b) * (c - a)) / size for x, y in points] for points in (first, second)]
+            if min(max(row) for row in across) - max(min(row) for row in across) <= 1e-6:
+                return False
+    return True
+
+
 OUTWARD = {"start": (-1.0, 0.0), "end": (1.0, 0.0), "left": (0.0, 1.0), "right": (0.0, -1.0)}
 
 
@@ -187,11 +214,19 @@ class _Notch(NamedTuple):
 class _Placed:
     """A panel with its size and its position in the bent part. ``o`` is the middle of its start edge, bottom side."""
 
-    def __init__(self, name, length, width, o, u, n):
+    def __init__(self, name, length, width, o, u, n, cut=None):
         if length <= 0.0 or width <= 0.0:
             raise ValueError(f"Panel '{name}' has no flat part left: {length:.2f} by {width:.2f} mm.")
         self.name, self.length, self.width, self.o, self.u, self.n = name, length, width, o, u, n
         self.v = _cross(n, u)
+        self.cut: dict[str, tuple[float, float]] = cut or {}
+        for corner, size in self.cut.items():
+            if min(size) <= 0.0:
+                raise ValueError(f"The corner cut '{corner}' of panel '{name}' needs two sizes above 0.")
+        for edge in OUTWARD:
+            low, high = self.reach(edge)
+            if high - low < -1e-9:
+                raise ValueError(f"The corner cuts of panel '{name}' are longer than its {edge} edge.")
         self.bends: dict[str, tuple[float, float, float]] = {}   # edge -> covered part of it, and the bend angle
 
     def point(self, along: float, across: float, up: float = 0.0):
@@ -208,6 +243,35 @@ class _Placed:
         """Point near an edge, as along and across. ``sideways`` runs from the middle of the edge."""
         (along, across), (x, y) = self.edge(name)[0], OUTWARD[name]
         return along - y * sideways - x * inward, across + x * sideways - y * inward
+
+    def reach(self, edge: str) -> tuple[float, float]:
+        """The part of an edge that its corner cuts leave, measured from the middle of the edge."""
+        half = (self.width if OUTWARD[edge][0] else self.length) / 2.0
+        ends = {"start": ("start_left", "start_right"), "end": ("end_right", "end_left"),
+                "left": ("end_left", "start_left"), "right": ("start_right", "end_right")}[edge]
+        low, high = (self.cut.get(corner, (0.0, 0.0))[1 if OUTWARD[edge][0] else 0] for corner in ends)
+        return -half + low, half - high
+
+    def outline(self) -> list[tuple[float, float]]:
+        """Corners of the flat panel in order, as along and across."""
+        points = []
+        for corner, along, across in (("start_right", 0.0, -1), ("end_right", self.length, -1),
+                                      ("end_left", self.length, 1), ("start_left", 0.0, 1)):
+            a, b = self.cut.get(corner, (0.0, 0.0))
+            on_side = (abs(along - a), across * self.width / 2.0)
+            on_end = (along, across * (self.width / 2.0 - b))
+            pair = [on_end, on_side] if corner in ("start_right", "end_left") else [on_side, on_end]
+            points += [pair[0]] if not a else pair
+        return [point for i, point in enumerate(points) if math.dist(point, points[i - 1]) > 1e-9]
+
+    def cut_distances(self, along: float, across: float) -> list[float]:
+        """How far a point is inside each corner cut."""
+        found = []
+        for corner, (a, b) in self.cut.items():
+            x = along if corner.startswith("start") else self.length - along
+            y = self.width / 2.0 + (across if corner.endswith("right") else -across)
+            found.append((b * x + a * y - a * b) / math.hypot(a, b))
+        return found
 
     def distances(self, along: float, across: float) -> dict[str, float]:
         return {"start": along, "end": self.length - along,
@@ -227,18 +291,24 @@ class SheetPart:
         for name, item in sheet.panels.items():
             if item.joins is None:
                 self.panels[name] = _Placed(name, self.value(item.length), self.value(item.width),
-                                            tuple(map(self.value, sheet.at)), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+                                            tuple(map(self.value, sheet.at)), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0),
+                                            self._corner_cuts(item))
             else:
                 self._hang(name, item)
         self.cuts = [self._cut(item) for item in sheet.holes]
         self.notches = [notch for bend in self.bends.values() for notch in self._reliefs(bend)]
 
+    def _corner_cuts(self, item: Panel) -> dict[str, tuple[float, float]]:
+        return {corner: (self.value(a), self.value(b)) for corner, (a, b) in item.cut.items()}
+
     def _hang(self, name: str, item: Panel) -> None:
         parent = self.panels[item.joins]
         _, middle, out, size = parent.edge(item.edge)
-        width = size if item.width is None else self.value(item.width)
-        offset, angle, up = self.value(item.offset), self.value(item.angle), item.bend == "up"
-        if abs(offset) + width / 2.0 > size / 2.0 + 1e-9:
+        low, high = parent.reach(item.edge)
+        width = high - low if item.width is None else self.value(item.width)
+        offset = self.value(item.offset) + ((low + high) / 2.0 if item.width is None else 0.0)
+        angle, up = self.value(item.angle), item.bend == "up"
+        if offset - width / 2.0 < low - 1e-9 or offset + width / 2.0 > high + 1e-9:
             raise ValueError(f"Panel '{name}' is wider than the edge of '{item.joins}' that it hangs on.")
         if not 0.0 < angle < 180.0:
             raise ValueError(f"Panel '{name}': a bend turns through more than 0 and less than 180 degrees, not {angle:g}.")
@@ -249,7 +319,7 @@ class SheetPart:
         radial = _turn(towards, out, angle)
         placed = _Placed(name, self.value(item.length), width, _add(centre, radial, reach),
                          _turn(out, _add((0.0, 0.0, 0.0), towards, -1.0), angle),
-                         _add((0.0, 0.0, 0.0), radial, -1.0 if up else 1.0))
+                         _add((0.0, 0.0, 0.0), radial, -1.0 if up else 1.0), self._corner_cuts(item))
         placed.o = placed.point(0.0, offset)
         placed.bends["start"] = (-width / 2.0, width / 2.0, angle)
         parent.bends[item.edge] = (offset - width / 2.0, offset + width / 2.0, angle)
@@ -260,7 +330,7 @@ class SheetPart:
     def _cut(self, item: Hole) -> _Cut:
         panel, (along, across), width = self.panels[item.panel], map(self.value, item.at), self.value(item.diameter)
         length = width if item.length is None else self.value(item.length)
-        if min(panel.distances(along, across).values()) <= 0.0:
+        if min([*panel.distances(along, across).values(), *panel.cut_distances(along, across)]) <= 0.0:
             raise ValueError(f"Hole '{item.tag}' is centred outside panel '{item.panel}'.")
         if width <= 0.0 or (item.length is not None and length <= width):
             raise ValueError(f"'{item.tag}' needs a width above 0, and a slot must be longer than it is wide.")
@@ -272,12 +342,12 @@ class SheetPart:
 
         A side that needs a notch and has none is reported with no width and no depth, so the forming check fails.
         """
-        panel, size = bend.parent, bend.parent.edge(bend.edge)[3]
+        panel, (first, last) = bend.parent, bend.parent.reach(bend.edge)
         relief = self.sheet.relief
         width, depth = (self.value(relief.width), self.value(relief.depth)) if relief else (0.0, 0.0)
         if relief and min(width, depth) <= 0.0:
             raise ValueError("A bend relief needs a width and a depth above 0.")
-        for number, side, gap, end in ((1, -1.0, bend.low + size / 2.0, bend.low), (2, 1.0, size / 2.0 - bend.high, bend.high)):
+        for number, side, gap, end in ((1, -1.0, bend.low - first, bend.low), (2, 1.0, last - bend.high, bend.high)):
             tag = f"{bend.tag}_relief_{number}"
             if gap <= 1e-9:
                 corner = panel.at_edge(bend.edge, end, 0.0)
@@ -306,14 +376,18 @@ class SheetPart:
         return False
 
     def solid(self):
-        from build123d import Axis, BuildPart, Face, Plane, Solid, insert
+        from build123d import Axis, BuildPart, Face, Plane, Solid, Wire, insert
 
         def block(panel, along, across, length, width, low, height):
             return Solid.make_box(length, width, height, Plane(panel.point(along, across, low), x_dir=panel.u, z_dir=panel.n))
 
         pieces = []
         for name, panel in self.panels.items():
-            piece = block(panel, 0.0, -panel.width / 2.0, panel.length, panel.width, 0.0, self.t)
+            if panel.cut:
+                outline = Face(Wire.make_polygon([panel.point(*corner) for corner in panel.outline()], close=True))
+                piece = Solid.extrude(outline, tuple(self.t * value for value in panel.n))
+            else:
+                piece = block(panel, 0.0, -panel.width / 2.0, panel.length, panel.width, 0.0, self.t)
             for notch in self.notches:
                 if notch.panel is panel and notch.box:
                     a, b, c, d = notch.box
@@ -343,7 +417,6 @@ class SheetPart:
         found = []
         for cut in self.cuts:
             panel, centre = cut.panel, (cut.along, cut.across)
-            sizes = {"start": panel.width, "end": panel.width, "left": panel.length, "right": panel.length}
             # A bolt can sit anywhere along a slot, so its centre is measured from the nearest end of that travel.
             core = [half - cut.width / 2.0 for half in cut.half]
             travel = {"start": core[0], "end": core[0], "left": core[1], "right": core[1]}
@@ -352,7 +425,9 @@ class SheetPart:
             bends = [edge for edge in distances if edge in panel.bends]
             # An edge that a bend covers only in part still has a free part, so it counts as both.
             free = [(distances[edge] - travel[edge], distances[edge] - reach[edge]) for edge in distances
-                    if edge not in panel.bends or panel.bends[edge][1] - panel.bends[edge][0] < sizes[edge] - 1e-9]
+                    if edge not in panel.bends or panel.bends[edge][1] - panel.bends[edge][0] < panel.reach(edge)[1] - panel.reach(edge)[0] - 1e-9]
+            slanted = min(panel.cut_distances(cut.along + i * core[0], cut.across + i * core[1]) for i in (-1, 1))
+            free += [(gap, gap - cut.width / 2.0) for gap in slanted]
             for notch in self.notches:
                 if notch.panel is panel and notch.box:
                     a, b, c, d = notch.box
@@ -379,8 +454,10 @@ class SheetPart:
         for name, bend in self.bends.items():
             middle = _add(bend.centre, _turn(bend.towards, bend.out, bend.angle / 2.0), self.r + self.t / 2.0)
             found.append(Feature(tag=bend.tag, kind="bend", position_mm=middle, axis=self.panels[name].v, size_mm=self.r))
+        # A tapered flange is only as good as its shortest side, because the press tool has to hold all of the bend.
         found += [Feature(tag=f"{name}_flange", kind="flange", position_mm=panel.point(panel.length / 2.0, 0.0, self.t / 2.0),
-                          axis=panel.u, size_mm=panel.length) for name, panel in self.panels.items()]
+                          axis=panel.u, size_mm=min(high - low for low, high in (panel.reach("left"), panel.reach("right"))))
+                  for name, panel in self.panels.items()]
         for bend in self.bends.values():
             for notch in self.notches:
                 if notch.tag.startswith(f"{bend.tag}_relief_"):
@@ -402,6 +479,8 @@ class SheetPart:
             panel, level = self.panels[item.panel], self.t if item.side == "top" else 0.0
             found.append(region(tag, panel, panel.length / 2.0, 0.0, panel.length / 2.0, panel.width / 2.0, level, level, level,
                                 panel.n if item.side == "top" else _add((0, 0, 0), panel.n, -1.0)))
+            if panel.cut:
+                found[-1].centroid_mm = panel.point(*_centroid(panel.outline()), level)
         return found + [region(cut.tag, cut.panel, cut.along, cut.across, *cut.half, 0.0, self.t, self.t / 2.0)
                         for cut in self.cuts]
 
@@ -423,15 +502,15 @@ class SheetPart:
             strips.append((bend, strip, self._corners((middle, out), strip, panel.width),
                            self._flat_point((middle, out), strip / 2.0, -panel.width / 2.0),
                            self._flat_point((middle, out), strip / 2.0, panel.width / 2.0)))
-        areas = {**{name: self._corners(placed[name], panel.length, panel.width) for name, panel in self.panels.items()},
+        areas = {**{name: [self._flat_point(placed[name], *corner) for corner in panel.outline()]
+                    for name, panel in self.panels.items()},
                  **{bend.tag: corners for bend, _, corners, *_ in strips}}
         boxes = {name: (min(x for x, _ in c), min(y for _, y in c), max(x for x, _ in c), max(y for _, y in c))
                  for name, c in areas.items()}
         names = list(boxes)
         for i, a in enumerate(names):
             for b in names[i + 1:]:
-                A, B = boxes[a], boxes[b]
-                if min(A[2], B[2]) - max(A[0], B[0]) > 1e-6 and min(A[3], B[3]) - max(A[1], B[1]) > 1e-6:
+                if _overlap(areas[a], areas[b]):
                     raise ValueError(f"'{a}' and '{b}' overlap in the flat sheet, so this part cannot be cut from one blank.")
         low = [min(box[i] for box in boxes.values()) for i in (0, 1)]
         high = [max(box[i] for box in boxes.values()) for i in (2, 3)]

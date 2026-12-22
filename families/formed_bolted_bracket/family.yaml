@@ -32,6 +32,10 @@ parameters:
   relief_depth_mm: {label: Bend relief depth, unit: mm, above: 0.0, control: {min: 1, max: 15, step: 0.1}}
   bolt_from_bend_mm: {label: Bolt distance from bend, unit: mm, above: 0.0, control: {min: 5, max: 80, step: 0.5}}
   slot_length_mm: {label: Slot length, unit: mm, above: 0.0, control: {min: 5, max: 30, step: 0.5}}
+  gusset_length_mm: {label: Gusset length, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
+  gusset_height_mm: {label: Gusset height, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
+  gusset_tip_mm: {label: Gusset short side, unit: mm, above: 0.0, control: {min: 3, max: 30, step: 0.5}}
+  gusset_gap_mm: {label: Gap from gusset to upright bend, unit: mm, above: 0.0, control: {min: 3, max: 30, step: 0.5}}
   bolt_from_upright_mm: {label: Bolt distance from upright, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
 
 templates:
@@ -120,11 +124,42 @@ templates:
       faces:
         base_bottom: {panel: base, side: bottom}
         tab_outer_face: {panel: tab, side: bottom}
+  L_side_gussets:
+    label: L with bent side gussets
+    parameters: &gus [thickness_mm, height_mm, base_length_mm, base_width_mm, inside_bend_radius_mm, bolt_hole_dia_mm,
+                      bolt_spacing_mm, bolt_from_upright_mm, gusset_length_mm, gusset_height_mm, gusset_tip_mm,
+                      gusset_gap_mm, relief_width_mm, relief_depth_mm]
+    editable: *gus
+    # The gussets are bent up from the sides of the base. They stand beside the upright and are not welded to it.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t + R, 0, 0]
+      relief: {width: relief_width_mm, depth: relief_depth_mm}
+      panels:
+        base: {length: base_length_mm - t - R, width: base_width_mm}
+        upright: {joins: base, edge: start, bend: up, bend_tag: base_bend, length: height_mm - t - R}
+        gusset_left: {joins: base, edge: left, bend: up, length: gusset_height_mm - t - R, width: gusset_length_mm,
+                      offset: (base_length_mm - t - R - gusset_length_mm) / 2 - gusset_gap_mm,
+                      cut: {end_right: [gusset_height_mm - t - R - gusset_tip_mm, gusset_length_mm - gusset_tip_mm]}}
+        gusset_right: {joins: base, edge: right, bend: up, length: gusset_height_mm - t - R, width: gusset_length_mm,
+                       offset: gusset_gap_mm - (base_length_mm - t - R - gusset_length_mm) / 2,
+                       cut: {end_left: [gusset_height_mm - t - R - gusset_tip_mm, gusset_length_mm - gusset_tip_mm]}}
+      holes:
+        - {tag: bolt_hole_left, panel: base, at: [bolt_from_upright_mm - R, -bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+        - {tag: bolt_hole_right, panel: base, at: [bolt_from_upright_mm - R, bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+      faces:
+        base_bottom: {panel: base, side: bottom}
+        upright_outer_face: {panel: upright, side: bottom}
 
 # Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
 aliases:
   bolt_hole_dia_mm: [bolt hole diameter, bolt hole]
   slot_length_mm: [slot length]
+  gusset_length_mm: [gusset length]
+  gusset_height_mm: [gusset height]
+  gusset_tip_mm: [gusset tip, gusset short side]
+  gusset_gap_mm: [gusset gap]
   relief_width_mm: [relief width]
   relief_depth_mm: [relief depth]
   bend_angle_deg: [bend angle]

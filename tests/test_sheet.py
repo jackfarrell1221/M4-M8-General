@@ -22,6 +22,10 @@ def l_params(template: str, **changes) -> ConceptParameters:
     return ConceptParameters(**{**base, "template_name": template, **changes})
 
 
+GUSSETS = {"gusset_length_mm": 36.0, "gusset_height_mm": 40.0, "gusset_tip_mm": 12.0, "gusset_gap_mm": 8.0,
+           "relief_width_mm": 5.0, "relief_depth_mm": 6.0}
+
+
 def simple(front=None, holes=(), relief=None, extra=None, face="base") -> Sheet:
     """A 60 by 40 mm base of 2 mm sheet with one 20 mm flange on its far edge, bent at 3 mm radius."""
     return Sheet.model_validate({
@@ -205,6 +209,68 @@ class TestSheet(unittest.TestCase):
             "left": {**side, "width": 53, "offset": 3.5}}), l_params("plain_L"))
         self.assertTrue(all(row.size_mm == 6 for row in both.features() if row.kind == "relief"))
         both.solid()
+
+    def test_cut_corners_take_away_their_area_and_unfold(self):
+        params = l_params("plain_L")
+        plain = SheetPart(simple(), params).solid().part.volume
+        cases = {"trapezium": ({"end_left": [20, 10], "end_right": [15, 5]}, 100 + 37.5),
+                 "point": ({"end_left": [20, 40]}, 400.0), "tip": ({"end_left": [20, 25], "end_right": [20, 15]}, 400.0)}
+        for name, (cut, area) in cases.items():
+            for angle in (90, 50):
+                with self.subTest(name, angle=angle):
+                    part = SheetPart(simple(front={"cut": cut, "angle": angle}), params)
+                    full = SheetPart(simple(front={"angle": angle}), params).solid().part.volume
+                    self.assertAlmostEqual(full - part.solid().part.volume, 2 * area, delta=1e-3)
+        flat = SheetPart(simple(front={"cut": cases["point"][0]}), params).flat(0.4)["panels"]["front"]
+        self.assertEqual(len(flat), 3)
+        base = Sheet.model_validate({"thickness": 2, "inside_radius": 3, "panels": {"base": {
+            "length": 60, "width": 40, "cut": {"start_left": [10, 8], "end_right": [6, 6]}}}})
+        self.assertAlmostEqual(SheetPart(base, params).solid().part.volume, 2 * (2400 - 40 - 18), delta=1e-3)
+        self.assertGreater(plain, 0)
+
+    def test_distances_and_flange_length_follow_the_cut(self):
+        params = l_params("plain_L")
+        hole = {"tag": "a", "panel": "front", "at": [8, 0], "diameter": 4}
+        part = SheetPart(simple(front={"cut": {"end_left": [15, 20]}}, holes=[hole]), params)
+        rows = {row.tag: row for row in part.features()}
+        # The cut runs from (5, 20) to (20, 0). The hole centre at (8, 0) is 12 * 20 / 25 = 9.6 mm from it.
+        self.assertAlmostEqual(rows["a"].measures["centre_to_edge_mm"], 9.6)
+        self.assertAlmostEqual(rows["a"].measures["edge_mm"], 7.6)
+        self.assertAlmostEqual(rows["front_flange"].size_mm, 5.0)
+        with self.assertRaisesRegex(ValueError, "outside panel"):
+            SheetPart(simple(front={"cut": {"end_left": [15, 20]}}, holes=[{**hole, "at": [18, 10]}]), params)
+        with self.assertRaisesRegex(ValueError, "longer than its end edge"):
+            SheetPart(simple(front={"cut": {"end_left": [5, 25], "end_right": [5, 25]}}), params)
+        with self.assertRaisesRegex(ValueError, "only its end corners"):
+            simple(front={"cut": {"start_left": [5, 5]}})
+
+    def test_a_flange_fits_the_edge_that_a_cut_leaves(self):
+        lip = {"lip": {"joins": "front", "edge": "end", "bend": "down", "length": 10}}
+        part = SheetPart(simple(front={"cut": {"end_left": [10, 12]}}, extra=lip), l_params("plain_L"))
+        self.assertAlmostEqual(part.panels["lip"].width, 28.0)
+        self.assertFalse([row for row in part.features() if row.kind == "relief"])
+        part.solid(), part.flat(0.4)
+        with self.assertRaisesRegex(ValueError, "wider than the edge"):
+            SheetPart(simple(front={"cut": {"end_left": [10, 12]}}, extra={"lip": {**lip["lip"], "width": 30}}), l_params("plain_L"))
+
+    def test_bent_gussets_mirror_each_other_and_stand_tall_at_the_upright(self):
+        base = load_project("equipment_bracket").reference_concept().model_dump()
+        params = ConceptParameters(**{**base, "template_name": "L_side_gussets", **GUSSETS})
+        part = SheetPart(FAMILY.sheets["L_side_gussets"], params)
+        solid = part.solid().part
+        self.assertAlmostEqual(solid.center().Y, 0.0, places=4)
+        for side in ("left", "right"):
+            panel = part.panels[f"gusset_{side}"]
+            tall = max((panel.point(*corner) for corner in panel.outline()), key=lambda point: (round(point[2], 6), -point[0]))
+            self.assertAlmostEqual(tall[0], 6.0 + GUSSETS["gusset_gap_mm"])
+        t, r = 3.0, 3.0
+        flat = GUSSETS["gusset_height_mm"] - t - r
+        length, tip = GUSSETS["gusset_length_mm"], GUSSETS["gusset_tip_mm"]
+        added = 2 * (t * (flat * length - (flat - tip) * (length - tip) / 2) + math.pi / 4 * (36 - 9) * length)
+        plain = SheetPart(FAMILY.sheets["plain_L"], l_params("plain_L")).solid().part.volume
+        notches = 4 * t * GUSSETS["relief_width_mm"] * GUSSETS["relief_depth_mm"]
+        self.assertAlmostEqual(solid.volume, plain + added - notches, delta=1e-2)
+        part.flat(0.4)
 
     def test_a_tilted_face_selects_only_itself(self):
         import gmsh

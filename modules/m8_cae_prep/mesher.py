@@ -87,6 +87,23 @@ def _cylinder_arc_segments(surface_tag: int) -> int:
     return max(0, int(round(arc_span / float(np.median(angle_steps)))))
 
 
+def _short_bends(skip: set[int], radii: list[float], tolerance: float, size: float, needed: int) -> list[tuple[int, float]]:
+    """Bend surfaces whose curve is too short for ``needed`` elements of ``size``, with the size each one needs."""
+    found = []
+    for _, surface in gmsh.model.getEntities(2):
+        if surface in skip or gmsh.model.getType(2, surface).lower() != "cylinder":
+            continue
+        low, high = gmsh.model.getParametrizationBounds(2, surface)
+        curvatures = gmsh.model.getPrincipalCurvatures(surface, [(a + b) / 2.0 for a, b in zip(low, high)])[:2]
+        curvature = max(abs(float(value[0])) for value in curvatures)
+        if curvature < 1e-9 or not any(abs(1.0 / curvature - radius) <= tolerance for radius in radii):
+            continue
+        arc = float(high[0] - low[0]) / curvature      # the first parameter of a cylinder is its angle
+        if arc < needed * size:
+            found.append((surface, arc / needed))
+    return found
+
+
 def mesh_step_for_calculix(
     concept_id: str,
     step_path: Path,
@@ -150,6 +167,28 @@ def mesh_step_for_calculix(
             gmsh.model.mesh.field.setNumber(f_thresh, "DistMin", 1.0)
             gmsh.model.mesh.field.setNumber(f_thresh, "DistMax", 8.0)
             gmsh.model.mesh.field.setAsBackgroundMesh(f_thresh)
+
+        # A shallow bend is short, so the normal size can put too few elements across it.
+        if inside_bend_radius_mm and sheet_thickness_mm:
+            short = _short_bends(set(hole_surf_tags), [inside_bend_radius_mm, inside_bend_radius_mm + sheet_thickness_mm],
+                                 max(0.2, sheet_thickness_mm * 0.1), global_size,
+                                 int(sop["mesh"]["local_refinement"]["fillet_min_elements_across_arc"]))
+            fields = [f_thresh] if hole_surf_tags else []
+            for surface, size in short:
+                distance = gmsh.model.mesh.field.add("Distance")
+                gmsh.model.mesh.field.setNumbers(distance, "SurfacesList", [surface])
+                gmsh.model.mesh.field.setNumber(distance, "Sampling", 200)
+                near = gmsh.model.mesh.field.add("Threshold")
+                for key, value in (("InField", distance), ("SizeMin", size), ("SizeMax", global_size),
+                                   ("DistMin", 0.0), ("DistMax", 2.0 * global_size)):
+                    gmsh.model.mesh.field.setNumber(near, key, value)
+                fields.append(near)
+            if short:
+                smallest = gmsh.model.mesh.field.add("Min")
+                gmsh.model.mesh.field.setNumbers(smallest, "FieldsList", fields)
+                gmsh.model.mesh.field.setAsBackgroundMesh(smallest)
+                gmsh.option.setNumber("Mesh.CharacteristicLengthMin",
+                                      min(global_size * 0.35, 0.9 * min(size for _, size in short)))
 
         gmsh.model.mesh.generate(3)
 
