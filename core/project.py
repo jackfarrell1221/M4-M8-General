@@ -10,6 +10,7 @@ from typing import Literal
 import yaml
 from pydantic import Field, model_validator
 
+from core.features import RuleUse
 from core.family import (
     FAMILIES, IDENTITY, ROOT, ConfigError, Control, Family, Limits, Strict, load_family, parse, read_yaml,
 )
@@ -50,6 +51,22 @@ class CadReview(Strict):
     missing_locators: str | None = None
     draft_locators: str | None = None
     open_items: tuple[str, ...] = ()
+
+
+class Envelope(Strict):
+    """Largest X, Y and Z size. ``limit_by`` picks another limit from a text parameter such as a position."""
+    requirement: str
+    limit: str
+    place: str | None = None
+    limit_by: dict[str, dict[str, str]] = {}
+
+
+class Dfm(Strict):
+    thickness_requirement: str
+    envelope: Envelope
+    mass_requirement: str
+    mass_basis: str = ""
+    rules: dict[str, RuleUse]
 
 
 class ScreeningLimit(Strict):
@@ -110,6 +127,7 @@ class ProjectFile(Strict):
     material: Material
     parameters: dict[str, ProjectParameter] = Field(default_factory=dict)
     load_path: LoadPath
+    dfm: Dfm
     cad_review: CadReview = CadReview()
     interfaces: tuple[Interface, ...]
     carried_mass: CarriedMass | None = None
@@ -168,6 +186,11 @@ class Project:
             if joint.clamp != (item.clamp_radius_mm is not None and item.clamp_face is not None):
                 raise ConfigError(f"{path}: interface '{item.id}': joint '{item.joint}' "
                                   f"{'needs' if joint.clamp else 'does not use'} clamp_face and clamp_radius_mm.")
+        for name, use in self.spec.dfm.rules.items():
+            if name not in self.family.rules:
+                raise ConfigError(f"{path}: family {self.family.id} has no forming rule '{name}'.")
+            if not use.limit and not self.family.rules[name].default:
+                raise ConfigError(f"{path}: forming rule '{name}' needs a limit from this project.")
         for file in (self.requirements_path, self.sop_path):
             if not file.is_file():
                 raise ConfigError(f"{path}: file not found: {file}")
@@ -212,6 +235,23 @@ class Project:
             if case["id"] == case_id:
                 return case
         raise ConfigError(f"{self.spec.requirements} has no load case '{case_id}'.")
+
+    @property
+    def mass_limit_g(self) -> float:
+        return float(self.lookup(self.spec.screening.mass_limit))
+
+    def rule_source(self, name: str):
+        """The project's own limit for a forming rule, or None to use the pack's."""
+        path = self.spec.dfm.rules[name].limit
+        return self.lookup(path) if path else None
+
+    def envelope(self, params) -> tuple[str, list[float]]:
+        """Name and size of the space this concept must fit in."""
+        spec, place, path = self.spec.dfm.envelope, self.spec.dfm.envelope.place, self.spec.dfm.envelope.limit
+        for key, choices in spec.limit_by.items():
+            place = getattr(params, key)
+            path = choices.get(place, path)
+        return place or "envelope", self.lookup(path)
 
     def interfaces(self, *roles: str) -> list[Interface]:
         return [item for item in self.spec.interfaces if not roles or item.role in roles]

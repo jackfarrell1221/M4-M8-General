@@ -23,7 +23,20 @@ from build123d import (
     offset,
 )
 
+from core.features import Feature
 from schemas.pipeline import ConceptParameters, TaggedRegion
+
+
+def _hole(tag: str, kind: str, position, diameter: float, *, axis=(0.0, 0.0, 1.0), **measures) -> Feature:
+    return Feature(tag=tag, kind=kind, position_mm=position, axis=axis, size_mm=diameter, measures=measures)
+
+
+def _bend(tag: str, position, inside_radius: float, *, axis=(0.0, 1.0, 0.0)) -> Feature:
+    return Feature(tag=tag, kind="bend", position_mm=position, axis=axis, size_mm=inside_radius)
+
+
+def _flange(tag: str, position, flat_length: float, *, axis=(1.0, 0.0, 0.0)) -> Feature:
+    return Feature(tag=tag, kind="flange", position_mm=position, axis=axis, size_mm=flat_length)
 
 
 def _make_sheet_profile_2d(pts_xz: list[tuple[float, float]], t: float, r_in: float):
@@ -35,7 +48,7 @@ def _make_sheet_profile_2d(pts_xz: list[tuple[float, float]], t: float, r_in: fl
     return make_face(band)
 
 
-def _build_hat_with_rib(params: ConceptParameters) -> tuple[BuildPart, dict[str, float], list[TaggedRegion]]:
+def _build_hat_with_rib(params: ConceptParameters) -> tuple[BuildPart, list[Feature], list[TaggedRegion]]:
     """Build a hat-section riser foot with floor bolt, track bolt, locating features, and web ribs."""
     t = params.thickness_mm
     h = params.height_mm
@@ -118,27 +131,27 @@ def _build_hat_with_rib(params: ConceptParameters) -> tuple[BuildPart, dict[str,
                 SlotOverall(10.0, params.locating_hole_dia_mm)
             extrude(amount=t * 2.0, both=True, mode=Mode.SUBTRACT)
 
-    # Geometric DFM metrics
-    hole_to_edge = min(
-        x_end - abs(x_floor_bolt) - params.floor_hole_dia_mm / 2.0,
-        w / 2.0 - y_loc_offset - params.locating_hole_dia_mm / 2.0,
-    )
-    hole_to_bend = min(
-        abs(x_floor_bolt) - x_bot - r_in - params.floor_hole_dia_mm / 2.0,
-        x_top - r_in - params.track_hole_dia_mm / 2.0,
-    )
-    min_flange_flat = x_end - x_bot - r_in
-    tool_clearance_radial = min(
-        abs(x_floor_bolt) - x_bot,
-        x_top,
-    )
-
-    dfm_metrics = {
-        "hole_to_edge_mm": hole_to_edge,
-        "hole_to_bend_mm": hole_to_bend,
-        "min_flange_flat_mm": min_flange_flat,
-        "tool_clearance_radial_mm": tool_clearance_radial,
-    }
+    # Distances run from the rim of a hole. The bend starts where the inside radius starts, on the web centreline.
+    r_floor, r_track, r_pin = params.floor_hole_dia_mm / 2.0, params.track_hole_dia_mm / 2.0, params.locating_hole_dia_mm / 2.0
+    x_floor = abs(x_floor_bolt)
+    features = [
+        _hole("floor_mount_hole", "bolt_hole", (x_floor_bolt, 0.0, t / 2.0), 2.0 * r_floor,
+              edge_mm=min(x_end - x_floor, w / 2.0) - r_floor, bend_mm=x_floor - x_bot - r_in - r_floor,
+              tool_mm=x_floor - x_bot),
+        _hole("track_mount_hole", "bolt_hole", (0.0, 0.0, h - t / 2.0), 2.0 * r_track,
+              edge_mm=w / 2.0 - r_track, bend_mm=x_top - r_in - r_track, tool_mm=x_top),
+        _hole("locating_hole_B", "locating_hole", (x_loc_front, -y_loc_offset, t / 2.0), 2.0 * r_pin,
+              edge_mm=min(x_end - x_loc_front, w / 2.0 - y_loc_offset) - r_pin,
+              bend_mm=x_loc_front - x_bot - r_in - r_pin),
+        _hole("locating_slot_C", "slot", (x_loc_front, y_loc_offset, t / 2.0), 2.0 * r_pin,
+              edge_mm=min(x_end - x_loc_front - 5.0, w / 2.0 - y_loc_offset - r_pin),
+              bend_mm=x_loc_front - x_bot - r_in - 5.0),
+        *(_bend(f"{name}_bend_{side}", (sign * x, 0.0, z), r_in)
+          for side, sign in (("rear", -1.0), ("front", 1.0))
+          for name, x, z in (("floor", x_bot, t / 2.0), ("top", x_top, h - t / 2.0))),
+        _flange("floor_flange", ((x_bot + x_end) / 2.0, 0.0, t / 2.0), x_end - x_bot - r_in),
+        _flange("top_flange", (0.0, 0.0, h - t / 2.0), 2.0 * (x_top - r_in)),
+    ]
 
     r_fb = params.floor_hole_dia_mm / 2.0 + 0.5
     r_tb = params.track_hole_dia_mm / 2.0 + 0.5
@@ -191,14 +204,14 @@ def _build_hat_with_rib(params: ConceptParameters) -> tuple[BuildPart, dict[str,
         ),
     ]
 
-    return bp, dfm_metrics, regions
+    return bp, features, regions
 
 
 def _build_flanged_l(
     params: ConceptParameters,
     add_gussets: bool = False,
     draft_locators: bool = False,
-) -> tuple[BuildPart, dict[str, float], list[TaggedRegion]]:
+) -> tuple[BuildPart, list[Feature], list[TaggedRegion]]:
     """Build a Z/L-channel riser foot, optionally with +/-Y side stiffening gussets."""
     t = params.thickness_mm
     h = params.height_mm
@@ -263,16 +276,27 @@ def _build_flanged_l(
                     SlotOverall(10.0, 8.0)
             extrude(amount=3 * t, mode=Mode.SUBTRACT)
 
-    tool_rad = min(x_floor_bolt, abs(x_track_bolt))
-    if add_gussets:
-        tool_rad = min(tool_rad, w / 2.0 - t)
-
-    dfm_metrics = {
-        "hole_to_edge_mm": min(x_right - x_floor_bolt - params.floor_hole_dia_mm / 2.0, w / 2.0 - 6.0),
-        "hole_to_bend_mm": min(x_floor_bolt - r_in - params.floor_hole_dia_mm / 2.0, abs(x_track_bolt) - r_in - params.track_hole_dia_mm / 2.0),
-        "min_flange_flat_mm": min(x_right - r_in, abs(x_left) - r_in),
-        "tool_clearance_radial_mm": tool_rad,
-    }
+    # Distances run from the rim of a hole. The bend starts at the inside radius, measured from the web centreline.
+    r_floor, r_track = params.floor_hole_dia_mm / 2.0, params.track_hole_dia_mm / 2.0
+    side_wall = w / 2.0 - t if add_gussets else float("inf")
+    features = [
+        _hole("floor_mount_hole", "bolt_hole", (x_floor_bolt, 0.0, t / 2.0), 2.0 * r_floor,
+              edge_mm=min(x_right - x_floor_bolt, w / 2.0) - r_floor, bend_mm=x_floor_bolt - r_in - r_floor,
+              tool_mm=min(x_floor_bolt, side_wall)),
+        _hole("track_mount_hole", "bolt_hole", (x_track_bolt, 0.0, h - t / 2.0), 2.0 * r_track,
+              edge_mm=min(x_track_bolt - x_left, w / 2.0) - r_track, bend_mm=abs(x_track_bolt) - r_in - r_track,
+              tool_mm=min(abs(x_track_bolt), side_wall)),
+        _bend("floor_bend", (x_web, 0.0, t / 2.0), r_in),
+        _bend("top_bend", (x_web, 0.0, h - t / 2.0), r_in),
+        _flange("floor_flange", (x_right / 2.0, 0.0, t / 2.0), x_right - r_in),
+        _flange("top_flange", (x_left / 2.0, 0.0, h - t / 2.0), abs(x_left) - r_in),
+    ]
+    if draft_locators:
+        for tag, kind, y, half_x in (("locating_hole_B", "locating_hole", -locator_y, 4.0),
+                                     ("locating_slot_C", "slot", locator_y, 5.0)):
+            features.append(_hole(tag, kind, (locator_x, y, t / 2.0), 8.0,
+                                  edge_mm=min(x_right - locator_x - half_x, w / 2.0 - locator_y - 4.0),
+                                  bend_mm=locator_x - r_in - half_x))
 
     r_fb = params.floor_hole_dia_mm / 2.0 + 0.5
     r_tb = params.track_hole_dia_mm / 2.0 + 0.5
@@ -314,10 +338,10 @@ def _build_flanged_l(
             regions.append(TaggedRegion(tag=tag, entity_type="face", centroid_mm=(locator_x, y, t / 2),
                                         bbox_min_mm=(locator_x - half_x, y - 4.5, -0.2),
                                         bbox_max_mm=(locator_x + half_x, y + 4.5, t + 0.2)))
-    return bp, dfm_metrics, regions
+    return bp, features, regions
 
 
-def _build_u_channel(params: ConceptParameters) -> tuple[BuildPart, dict[str, float], list[TaggedRegion]]:
+def _build_u_channel(params: ConceptParameters) -> tuple[BuildPart, list[Feature], list[TaggedRegion]]:
     """Build a U-channel riser foot: wide floor U-base + vertical side walls + top track saddle."""
     t = params.thickness_mm
     h = params.height_mm
@@ -376,21 +400,24 @@ def _build_u_channel(params: ConceptParameters) -> tuple[BuildPart, dict[str, fl
                 SlotOverall(10.0, params.locating_hole_dia_mm)
             extrude(amount=t * 2.0, both=True, mode=Mode.SUBTRACT)
 
-    dfm_metrics = {
-        "hole_to_edge_mm": min(
-            l_base / 2.0 - abs(x_floor_bolt) - params.floor_hole_dia_mm / 2.0,
-            l_top / 2.0 - params.track_hole_dia_mm / 2.0,
-        ),
-        "hole_to_bend_mm": min(
-            w / 2.0 - t - r_in - params.floor_hole_dia_mm / 2.0,
-            w / 2.0 - t - r_in - params.track_hole_dia_mm / 2.0,
-        ),
-        "min_flange_flat_mm": min(l_base / 2.0 - l_top / 2.0, l_top),
-        "tool_clearance_radial_mm": min(
-            abs(x_floor_bolt) - l_top / 2.0,
-            w / 2.0 - t,
-        ),
-    }
+    # Distances run from the rim of a hole. The bend starts at the inside radius of the side walls.
+    r_floor, r_track, r_pin = params.floor_hole_dia_mm / 2.0, params.track_hole_dia_mm / 2.0, params.locating_hole_dia_mm / 2.0
+    bend_start = w / 2.0 - t - r_in
+    features = [
+        _hole("floor_mount_hole", "bolt_hole", (x_floor_bolt, 0.0, t / 2.0), 2.0 * r_floor,
+              edge_mm=l_base / 2.0 - abs(x_floor_bolt) - r_floor, bend_mm=bend_start - r_floor,
+              tool_mm=min(abs(x_floor_bolt) - l_top / 2.0, w / 2.0 - t)),
+        _hole("track_mount_hole", "bolt_hole", (0.0, 0.0, h - t / 2.0), 2.0 * r_track,
+              edge_mm=l_top / 2.0 - r_track, bend_mm=bend_start - r_track, tool_mm=w / 2.0 - t),
+        _hole("locating_hole_B", "locating_hole", (x_loc_front, -y_loc_offset, t / 2.0), 2.0 * r_pin,
+              edge_mm=l_base / 2.0 - x_loc_front - r_pin, bend_mm=bend_start - y_loc_offset - r_pin),
+        _hole("locating_slot_C", "slot", (x_loc_front, y_loc_offset, t / 2.0), 2.0 * r_pin,
+              edge_mm=l_base / 2.0 - x_loc_front - 5.0, bend_mm=bend_start - y_loc_offset - r_pin),
+        *(_bend(f"side_bend_{side}", (0.0, sign * y_wall, t / 2.0), r_in, axis=(1.0, 0.0, 0.0))
+          for side, sign in (("right", -1.0), ("left", 1.0))),
+        _flange("floor_end", ((l_base + l_top) / 4.0, 0.0, t / 2.0), l_base / 2.0 - l_top / 2.0),
+        _flange("top_saddle", (0.0, 0.0, h - t / 2.0), l_top),
+    ]
 
     r_fb = params.floor_hole_dia_mm / 2.0 + 0.5
     r_tb = params.track_hole_dia_mm / 2.0 + 0.5
@@ -442,7 +469,7 @@ def _build_u_channel(params: ConceptParameters) -> tuple[BuildPart, dict[str, fl
             bbox_max_mm=(x_loc_front + 5.5, y_loc_offset + r_loc, t + 0.2),
         ),
     ]
-    return bp, dfm_metrics, regions
+    return bp, features, regions
 
 
 def build_hat_with_rib(params: ConceptParameters):

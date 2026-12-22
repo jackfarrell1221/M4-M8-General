@@ -30,6 +30,47 @@ load_path:
     - {columns: [2, 9], label: "Fixed: Rear Floor Pad"}
     - {columns: [-8, -1], label: "Fixed: Front Floor Pad"}
 
+dfm:
+  thickness_requirement: SRB-MAT-008
+  envelope:
+    requirement: SRB-PKG-001
+    limit: assumptions.A17.rear_xyz_mm
+    limit_by:
+      foot_position:
+        front_inboard: assumptions.A17.front_xyz_mm
+        front_outboard: assumptions.A17.front_xyz_mm
+  mass_requirement: SRB-CST-001
+  mass_basis: " per foot"
+  rules:
+    bend_radius:
+      requirement: SRB-MFG-003
+      limit: dfm_rules.min_inside_bend_radius_factor_t
+      message: "Inside bend radius {value} mm < 1*t ({limit} mm)"
+    hole_diameter:
+      requirement: SRB-MFG-003
+      limit: dfm_rules.min_hole_diameter_factor_t
+      message: "Smallest hole {value} mm < t ({limit} mm)"
+    flange_flat:
+      requirement: SRB-MFG-003
+      limit: dfm_rules.min_flange_length_factor_t
+      message: "Flat flange {value} mm < 4*t ({limit} mm)"
+    hole_to_edge:
+      requirement: SRB-MFG-003
+      limit: dfm_rules.min_hole_to_edge_factor_t
+      message: "Hole-to-edge {value} mm < 2*t ({limit} mm)"
+    hole_to_bend:
+      requirement: SRB-MFG-003
+      limit: dfm_rules.min_hole_to_bend_line_rule
+      message: "Hole-to-bend {value} mm < 2.5*t+R ({limit} mm)"
+      # OPEN: these two were never checked against this rule. C4 has 8.40 mm against 9.50 mm.
+      not_checked:
+        locating_hole_B: Not checked against the bend in the starting pipeline. Needs an engineering decision.
+        locating_slot_C: Not checked against the bend in the starting pipeline. Needs an engineering decision.
+    tool_access:
+      requirement: KOZ-07 / SRB-ASM-003
+      limit: assumptions.A22.tool_access_cyl_dia_mm
+      message: "Bolt tool radial clearance {value} mm < {limit} mm"
+
 cad_review:
   locating_features: [locating_hole_B, locating_slot_C]
   missing_locators: "SRB-INT-008: Concept has no modeled B/C locating features."

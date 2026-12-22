@@ -141,6 +141,8 @@ class Family:
         self.id = self.spec.id
         self.interface_rules: InterfaceRules = self._read(InterfaceRules, "interfaces.yaml")
         self.recipe: CaeRecipe = self._read(CaeRecipe, "cae_recipe.yaml")
+        from core.features import RuleFile  # features.py builds on this module
+        self.rules = self._read(RuleFile, "dfm_rules.yaml").rules
 
     def _read(self, model: type[BaseModel], name: str):
         path = self.folder / name

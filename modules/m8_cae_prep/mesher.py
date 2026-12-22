@@ -95,8 +95,15 @@ def mesh_step_for_calculix(
     sheet_thickness_mm: float | None = None,
     inside_bend_radius_mm: float | None = None,
     project: Project | None = None,
+    holes: dict[str, str] | None = None,
 ) -> tuple[Path, Path, MeshQualityReport]:
-    """Mesh a STEP solid into C3D10 elements and extract NSETs from TaggedRegions."""
+    """Mesh a STEP solid into C3D10 elements and extract NSETs from TaggedRegions.
+
+    ``holes`` maps the tag of each hole or slot to its kind. Without it, region names decide.
+    """
+    if holes is None:
+        holes = {region.tag: "slot" if "slot" in region.tag else "hole" for region in tagged_regions
+                 if "hole" in region.tag or "slot" in region.tag}
     project = project or load_project()
     sop, recipe = project.sop, project.family.recipe
     couplings = project.interfaces("fixed", "loaded")
@@ -130,7 +137,7 @@ def mesh_step_for_calculix(
         # Refine locally around holes/slots
         hole_surf_tags: list[int] = []
         for reg in tagged_regions:
-            if "hole" in reg.tag or "slot" in reg.tag:
+            if reg.tag in holes:
                 ents = gmsh.model.getEntitiesInBoundingBox(
                     *reg.bbox_min_mm, *reg.bbox_max_mm, dim=2
                 )
@@ -152,7 +159,7 @@ def mesh_step_for_calculix(
         local_evidence: dict[str, float | str] = {}
         hole_curve_counts: list[int] = []
         for reg in tagged_regions:
-            if "hole" not in reg.tag:
+            if holes.get(reg.tag, "slot") == "slot":
                 continue
             surfaces = gmsh.model.getEntitiesInBoundingBox(*reg.bbox_min_mm, *reg.bbox_max_mm, dim=2)
             for _, surface in surfaces:

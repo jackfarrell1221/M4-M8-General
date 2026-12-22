@@ -34,7 +34,7 @@ def screen_concepts(
     if unscored := {name for name, share in scoring["structural_subweights"].items() if share} - {
             groups[check.metric] for check in setup.checks}:
         raise ValueError(f"M5 gives a score to {', '.join(sorted(unscored))} without a limit to score against.")
-    max_mass_g = float(project.lookup(setup.mass_limit))
+    max_mass_g = project.mass_limit_g
     limits = {check.metric: float(project.lookup(check.limit)) for check in setup.checks}
 
     sensitivity_config = scoring.get("mesh_sensitivity")

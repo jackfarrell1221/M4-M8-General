@@ -1,0 +1,64 @@
+# Forming rules for bent sheet. A project chooses which ones apply, gives the requirement each
+# one answers, and can point to its own limit. t is thickness, R inside bend radius, d hole diameter.
+# Distances to an edge or a bend run from the rim of the hole. A template measures "bend_mm" to the
+# start of the bend at the inside radius, unless its own comment says otherwise.
+rules:
+  bend_radius:
+    label: Inside bend radius
+    kinds: [bend]
+    measure: size_mm
+    limit_is: factor_t
+    default: 1.0*t
+    message: "Inside bend radius {value} mm at {feature} < {limit} mm"
+    metric: min_bend_radius_req_mm
+  hole_diameter:
+    label: Minimum hole diameter
+    kinds: [bolt_hole, locating_hole, slot]
+    measure: size_mm
+    limit_is: factor_t
+    default: 1.0*t
+    message: "Hole {feature} {value} mm < {limit} mm"
+  flange_flat:
+    label: Minimum flange flat length
+    kinds: [flange]
+    measure: size_mm
+    limit_is: factor_t
+    default: 4.0*t
+    message: "Flat length {value} mm of {feature} < {limit} mm"
+    metric: min_flange_req_mm
+  hole_to_edge:
+    label: Hole-to-edge distance
+    kinds: [bolt_hole, locating_hole, slot]
+    measure: edge_mm
+    limit_is: factor_t
+    default: 2.0*t
+    message: "Hole-to-edge {value} mm at {feature} < {limit} mm"
+    metric: min_hole_to_edge_req_mm
+  hole_to_bend:
+    label: Hole-to-bend distance
+    kinds: [bolt_hole, locating_hole, slot]
+    measure: bend_mm
+    default: 2.5*t + R
+    message: "Hole-to-bend {value} mm at {feature} < {limit} mm"
+    metric: min_hole_to_bend_req_mm
+  tool_access:
+    label: Tool access clearance
+    kinds: [bolt_hole]
+    measure: tool_mm
+    limit_is: diameter_mm      # the project gives the tool diameter; there is no general value
+    message: "Bolt tool radial clearance {value} mm at {feature} < {limit} mm"
+    limit_decimals: 1
+  bolt_edge_distance:
+    label: Bolt centre to edge
+    kinds: [bolt_hole]
+    measure: centre_to_edge_mm
+    default: 1.2*d
+    message: "Bolt centre to edge {value} mm at {feature} < {limit} mm"
+    note: Minimum end and edge distance for bolts in EN 1993-1-8.
+  bolt_spacing:
+    label: Bolt spacing
+    kinds: [bolt_hole]
+    measure: spacing_mm
+    default: 2.4*d
+    message: "Bolt spacing {value} mm at {feature} < {limit} mm"
+    note: EN 1993-1-8 gives 2.2*d along the load and 2.4*d across it. The larger value covers both.

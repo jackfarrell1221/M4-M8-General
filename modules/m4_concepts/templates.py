@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 from build123d import export_step
 
 from core.project import Project, load_project
-from modules.m4_concepts.dfm_check import DfmCheckResult, check_concept_dfm
+from modules.m4_concepts.dfm_check import DfmCheckResult, check_concept_dfm, run_rules
 from schemas.pipeline import ConceptArtifact, ConceptParameters
 
 
@@ -26,7 +27,7 @@ def generate_concept(
     build = project.family.builder(params.template_name)
     if draft_locators and "draft_locators" not in project.family.template(params.template_name).options:
         raise ValueError(f"Template '{params.template_name}' has no draft locator layout.")
-    bp, dfm_metrics, regions = build(params, **({"draft_locators": True} if draft_locators else {}))
+    bp, features, regions = build(params, **({"draft_locators": True} if draft_locators else {}))
 
     solid = bp.part
     bb = solid.bounding_box()
@@ -56,9 +57,16 @@ def generate_concept(
         params=params,
         mass_g=mass_g,
         bbox_mm=bbox_mm,
-        spec_path=project.requirements_path,
-        **dfm_metrics,
+        features=features,
+        project=project,
     )
+    (out_dir / f"{params.concept_id}_features.json").write_text(json.dumps({
+        "concept_id": params.concept_id,
+        "units": "mm",
+        "features": [item.model_dump(mode="json") for item in features],
+        "rules": [item.model_dump(mode="json") for item in run_rules(params, features, project)],
+        "rules_not_used": [name for name in project.family.rules if name not in project.spec.dfm.rules],
+    }, indent=2), encoding="utf-8")
     review = project.spec.cad_review
     tags = {region.tag for region in regions}
     if review.missing_locators and not set(review.locating_features) <= tags:

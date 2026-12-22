@@ -1,11 +1,11 @@
-"""Deterministic sheet-metal DFM and packaging checker for SRB-REQ-001."""
+"""Forming, envelope and mass checks for one concept. The project states every limit."""
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from pydantic import BaseModel, Field
 
+from core.features import Feature, RuleResult, run_rule
+from core.project import Project, load_project
 from schemas.pipeline import ConceptParameters
 
 
@@ -18,104 +18,61 @@ class DfmCheckResult(BaseModel):
     metrics: dict[str, float]
 
 
+def run_rules(params: ConceptParameters, features: list[Feature] | None, project: Project) -> list[RuleResult]:
+    """Apply every forming rule the project uses, in the pack's order."""
+    used = project.spec.dfm.rules
+    return [run_rule(name, rule, used[name], project.rule_source(name), features,
+                     params.thickness_mm, params.inside_bend_radius_mm)
+            for name, rule in project.family.rules.items() if name in used]
+
+
 def check_concept_dfm(
     params: ConceptParameters,
     mass_g: float,
     bbox_mm: tuple[float, float, float],
-    spec_path: Path = Path("inputs/srb_req_001.json"),
-    hole_to_edge_mm: float | None = None,
-    hole_to_bend_mm: float | None = None,
-    min_flange_flat_mm: float | None = None,
-    tool_clearance_radial_mm: float | None = None,
+    features: list[Feature] | None = None,
+    project: Project | None = None,
 ) -> DfmCheckResult:
-    """Validate concept geometry and parameters against SRB-REQ-001 DFM, envelope, and mass rules."""
-    spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    rules = spec["dfm_rules"]
-    t = params.thickness_mm
-    r = params.inside_bend_radius_mm
-
+    """Check one concept. A check without a measurement stays open, so the concept cannot pass."""
+    project = project or load_project()
+    dfm = project.spec.dfm
     violations: list[str] = []
     warnings: list[str] = []
-    unevaluated: list[str] = []
-    t_min, t_max = spec["material"]["thickness_range_mm"]
+
+    t = params.thickness_mm
+    t_min, t_max = project.material["thickness_range_mm"]
     if not t_min <= t <= t_max:
-        violations.append(f"SRB-MAT-008: Sheet thickness {t:g} mm outside {t_min:g} to {t_max:g} mm")
+        violations.append(f"{dfm.thickness_requirement}: Sheet thickness {t:g} mm outside {t_min:g} to {t_max:g} mm")
 
-    # 1. Envelope (A17 / SRB-PKG-001)
-    is_front = params.foot_position.startswith("front")
-    env_limit = spec["assumptions"]["A17"]["front_xyz_mm" if is_front else "rear_xyz_mm"]
-    for axis, val, lim in zip(("X", "Y", "Z"), bbox_mm, env_limit):
-        if val > lim + 1e-6:
-            violations.append(f"SRB-PKG-001: {axis}={val:.2f} mm exceeds {params.foot_position} limit {lim} mm")
+    place, envelope = project.envelope(params)
+    for axis, value, limit in zip(("X", "Y", "Z"), bbox_mm, envelope):
+        if value > limit + 1e-6:
+            violations.append(f"{dfm.envelope.requirement}: {axis}={value:.2f} mm exceeds {place} limit {limit} mm")
 
-    # 2. Bare CAD mass is a lower bound for the complete foot mass (A23).
-    max_mass = spec["assumptions"]["A23"]["max_mass_g_per_foot"]
+    # Bare CAD mass is a lower bound for the complete part.
+    max_mass = project.mass_limit_g
     if mass_g > max_mass:
-        violations.append(f"SRB-CST-001: CAD mass {mass_g:.1f} g exceeds {max_mass:.1f} g per foot")
+        violations.append(f"{dfm.mass_requirement}: CAD mass {mass_g:.1f} g exceeds {max_mass:.1f} g{dfm.mass_basis}")
 
-    # 3. Inside bend radius >= 1*t (SRB-MFG-003)
-    min_r = rules["min_inside_bend_radius_factor_t"] * t
-    if r < min_r - 1e-6:
-        violations.append(f"SRB-MFG-003: Inside bend radius {r:.2f} mm < 1*t ({min_r:.2f} mm)")
-
-    # 4. Minimum hole diameter >= t
-    min_hole_req = rules["min_hole_diameter_factor_t"] * t
-    smallest_hole = min(params.floor_hole_dia_mm, params.track_hole_dia_mm, params.locating_hole_dia_mm)
-    if smallest_hole < min_hole_req - 1e-6:
-        violations.append(f"SRB-MFG-003: Smallest hole {smallest_hole:.2f} mm < t ({min_hole_req:.2f} mm)")
-
-    # 5. Minimum flange flat >= 4*t
-    min_flange_req = rules["min_flange_length_factor_t"] * t
-    if min_flange_flat_mm is None:
-        unevaluated.append("Minimum flange flat length")
-    elif min_flange_flat_mm < min_flange_req - 1e-6:
-        violations.append(
-            f"SRB-MFG-003: Flat flange {min_flange_flat_mm:.2f} mm < 4*t ({min_flange_req:.2f} mm)"
-        )
-
-    # 6. Hole-to-edge >= 2*t
-    min_edge_req = rules["min_hole_to_edge_factor_t"] * t
-    if hole_to_edge_mm is None:
-        unevaluated.append("Hole-to-edge distance")
-    elif hole_to_edge_mm < min_edge_req - 1e-6:
-        violations.append(
-            f"SRB-MFG-003: Hole-to-edge {hole_to_edge_mm:.2f} mm < 2*t ({min_edge_req:.2f} mm)"
-        )
-
-    # 7. Hole-to-bend line >= 2.5*t + R
-    min_bend_dist_req = 2.5 * t + r
-    if hole_to_bend_mm is None:
-        unevaluated.append("Hole-to-bend distance")
-    elif hole_to_bend_mm < min_bend_dist_req - 1e-6:
-        violations.append(
-            f"SRB-MFG-003: Hole-to-bend {hole_to_bend_mm:.2f} mm < 2.5*t+R ({min_bend_dist_req:.2f} mm)"
-        )
-
-    # 8. Tool access KOZ-07: >= 16 mm radial clearance for Ø32 mm nutrunner socket
-    req_tool_radius = spec["assumptions"]["A22"]["tool_access_cyl_dia_mm"] / 2.0
-    if tool_clearance_radial_mm is None:
-        unevaluated.append("Tool access clearance")
-    elif tool_clearance_radial_mm < req_tool_radius - 1e-6:
-        violations.append(
-            f"KOZ-07 / SRB-ASM-003: Bolt tool radial clearance {tool_clearance_radial_mm:.2f} mm < {req_tool_radius:.1f} mm"
-        )
+    results = run_rules(params, features, project)
+    violations += [item.message for item in results if item.message]
+    unevaluated = [item.label for item in results if item.status == "NOT_EVALUATED"]
+    covered = {tag for item in results for tag in (*item.checked, *item.not_checked)}
+    unevaluated += [f"No rule covers {item.tag}" for item in features or [] if item.tag not in covered]
 
     # Warning for tight margin on mass
     if not violations and not unevaluated and mass_g > 0.9 * max_mass:
         warnings.append(f"Mass {mass_g:.1f} g is within 10% of {max_mass:.1f} g ceiling")
 
+    metrics = {"mass_g": round(mass_g, 2)}
+    for item in results:
+        if (key := project.family.rules[item.rule].metric) and item.limit_mm is not None:
+            metrics[key] = round(item.limit_mm, 2)
     return DfmCheckResult(
         concept_id=params.concept_id,
-        passed=len(violations) == 0 and not unevaluated,
+        passed=not violations and not unevaluated,
         violations=violations,
         warnings=warnings,
         unevaluated_checks=unevaluated,
-        metrics={
-            "mass_g": round(mass_g, 2),
-            "min_bend_radius_req_mm": round(min_r, 2),
-            "min_flange_req_mm": round(min_flange_req, 2),
-            "min_hole_to_edge_req_mm": round(min_edge_req, 2),
-            "min_hole_to_bend_req_mm": round(min_bend_dist_req, 2),
-        },
+        metrics=metrics,
     )
-

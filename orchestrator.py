@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.family import ROOT
+from core.features import read_holes
 from core.project import Project, load_project, source_files
 from modules.m4_concepts.templates import generate_concept
 from modules.m4_concepts.topo_opt import project_load_path
@@ -249,6 +250,7 @@ def _run_m4_to_m8_pipeline(
         tagged_regions=selected_artifact.tagged_regions,
         out_dir=m8_dir,
         project=project,
+        holes=read_holes(m4_dir / f"{selected_id}_features.json"),
         sheet_thickness_mm=selected_artifact.parameters.thickness_mm,
         inside_bend_radius_mm=selected_artifact.parameters.inside_bend_radius_mm,
     )
