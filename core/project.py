@@ -376,8 +376,18 @@ def run_project(run: Path) -> Project:
     return load_project(ROOT / saved["file"] if saved.get("file") else saved["id"])
 
 
-def available_projects() -> list[Project]:
-    return [load_project(path) for path in sorted(PROJECTS.glob("*/project.yaml"))]
+def available_projects(root: Path = PROJECTS) -> tuple[list[Project], dict[str, str]]:
+    """The projects that load, and the reason for each folder that does not."""
+    projects, problems = [], {}
+    for path in sorted(root.glob("*/project.yaml")):
+        try:
+            project = load_project(path)
+            if project.id != path.parent.name:
+                raise ConfigError(f"{path}: id is '{project.id}', but the folder is '{path.parent.name}'. Make them the same.")
+            projects.append(project)
+        except (ValueError, OSError) as exc:
+            problems[path.parent.name] = str(exc)
+    return projects, problems
 
 
 def source_files() -> list[Path]:

@@ -9,7 +9,7 @@ import re
 
 import requests
 
-from core.project import Project
+from core.project import Project, load_project
 from modules.m4_concepts.nl_editor import explicit_parameter_changes
 from schemas.pipeline import ConceptParameters
 
@@ -184,7 +184,8 @@ def offline_answer(message: str, context: dict, project: Project) -> tuple[str, 
     return "The local model is unavailable. I can answer questions about the saved concept, verification plan, or mesh, and preview explicit dimension edits.", {}
 
 
-def answer(messages: list[dict], context: dict, project: Project) -> dict:
+def answer(messages: list[dict], context: dict, project: Project | None = None) -> dict:
+    project = project or load_project()
     prompt = messages[-1]["content"]
     dimensions = context.get("active_concept", {}).get("draft_dimensions_mm", {})
     explicit = explicit_parameter_changes(dimensions, prompt, project) if dimensions else None

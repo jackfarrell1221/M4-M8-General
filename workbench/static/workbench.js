@@ -1379,6 +1379,11 @@ document.addEventListener("submit",async event=>{
 api("/api/project").then(project=>{
   $("chat-provider").textContent=project.assistant.model;
   $("project-select").replaceChildren(...project.projects.map(item=>new Option(item.name,item.id,false,item.id===project.default)));
+  for (const [folder,reason] of Object.entries(project.project_problems)) {
+    const option=new Option(folder+" (cannot load)",""); option.disabled=true; option.title=reason;
+    $("project-select").append(option);
+  }
+  const [problem]=Object.values(project.project_problems); if (problem) message(problem);
 }).catch(error=>message(error.message));
 sync();
 setInterval(sync,1800);

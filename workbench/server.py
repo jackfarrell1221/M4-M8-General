@@ -450,7 +450,7 @@ class WorkbenchServer(ThreadingHTTPServer):
             request.update(project=project.id, parent=parent.name, concept=concept, instruction=instruction, parameters=parameters)
         else:
             chosen = body.get("project", load_project().id)
-            if chosen not in {project.id for project in available_projects()}:
+            if chosen not in {project.id for project in available_projects()[0]}:
                 raise ValueError("Choose one of the installed projects.")
             request["project"] = chosen
         run_id = "run-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
@@ -717,8 +717,10 @@ class Handler(BaseHTTPRequestHandler):
             elif parts == ["api", "project"]:
                 from modules.m8_cae_prep.ccx_runner import find_ccx_binary
 
+                projects, problems = available_projects()
                 self.send_json({
-                    "projects": [{"id": project.id, "name": project.spec.name} for project in available_projects()],
+                    "projects": [{"id": project.id, "name": project.spec.name} for project in projects],
+                    "project_problems": problems,
                     "default": load_project().id,
                     "spec": load_project().requirements,
                     "ccx_available": bool(find_ccx_binary()),

@@ -7,7 +7,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from core.family import FAMILIES, ConfigError
-from core.project import PROJECTS, load_project, run_project, source_files
+from core.project import PROJECTS, available_projects, load_project, run_project, source_files
 from modules.m4_concepts.nl_editor import parse_parameter_instruction
 from orchestrator import hash_files
 from schemas.pipeline import ConceptParameters
@@ -35,6 +35,18 @@ class TestProjectLoader(unittest.TestCase):
                 with self.subTest(saved=saved):
                     manifest.write_text(json.dumps(saved), encoding="utf-8")
                     self.assertEqual(run_project(Path(folder)).id, expected)
+
+    def test_one_broken_project_does_not_hide_the_others(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            shutil.copytree(PROJECTS / "seat_riser", root / "seat_riser")
+            shutil.copytree(PROJECTS / "seat_riser", root / "copied")
+            shutil.copytree(PROJECTS / "seat_riser", root / "typo")
+            (root / "typo" / "project.yaml").write_text("id: [typo", encoding="utf-8")
+            projects, problems = available_projects(root)
+        self.assertEqual([project.id for project in projects], ["seat_riser"])
+        self.assertEqual(sorted(problems), ["copied", "typo"])
+        self.assertIn("id", problems["copied"])
 
     def test_default_project_keeps_the_five_reference_concepts(self):
         reference = [item["artifact"]["parameters"] for item in json.loads(REFERENCE.read_text(encoding="utf-8"))["m4"]]
