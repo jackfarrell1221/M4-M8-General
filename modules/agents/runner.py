@@ -115,8 +115,8 @@ def dfmea_schema(asked: list[str], shown: Shown, features: list[str]) -> dict:
             "cause_kind": {"enum": ["design", "process"]}, "test_id": {"enum": [*of_kind(shown, "test"), None]}}
     reason = {"requirement_id": {"enum": asked}, "kind": {"enum": ["document", "management", "other"]},
               "reason": {"type": "string"}}
-    return object_schema({"lines": {"type": "array", "items": object_schema(line)},
-                    "no_failure_mode": {"type": "array", "items": object_schema(reason)}})
+    return object_schema({"lines": {"type": "array", "items": object_schema(line), "maxItems": len(asked)},
+                    "no_failure_mode": {"type": "array", "items": object_schema(reason), "maxItems": len(asked)}})
 
 
 def groups(asked: Iterable[str], size: int) -> list[list[str]]:

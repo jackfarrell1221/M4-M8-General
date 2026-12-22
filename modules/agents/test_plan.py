@@ -25,7 +25,7 @@ def test_schema(asked: list[str], shown: Shown) -> dict:
     optional = {"anyOf": [statement, {"type": "null"}]}
     new = object_schema({"name": {"type": "string"}, "method": {"enum": ["physical_test", "analysis", "inspection"]},
                    "setup": statement, "measurement": statement, "limit": optional, "samples": optional})
-    return object_schema({"lines": {"type": "array", "items": object_schema({
+    return object_schema({"lines": {"type": "array", "maxItems": len(asked), "items": object_schema({
         "failure_line_id": {"enum": asked}, "existing_test_id": {"enum": [*of_kind(shown, "test"), None]},
         "purpose": statement, "new_test": {"anyOf": [new, {"type": "null"}]}})}})
 

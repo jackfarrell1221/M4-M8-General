@@ -72,6 +72,11 @@ class DraftingCase(unittest.TestCase):
 
 
 class RunnerTests(DraftingCase):
+    def test_a_reply_has_room_for_one_line_per_asked_requirement(self):
+        _, script = self.run_with({"lines": [good_line()], "no_failure_mode": []})
+        lists = script.calls[0][1]["properties"]
+        self.assertEqual({name: item["maxItems"] for name, item in lists.items()}, {"lines": 1, "no_failure_mode": 1})
+
     def test_a_good_reply_is_kept_and_recorded(self):
         draft, _ = self.run_with({"lines": [good_line()], "no_failure_mode": []},
                                  {"lines": [], "no_failure_mode": [paper()]}, asked=("SRB-ASM-002", "SRB-QUA-002"))

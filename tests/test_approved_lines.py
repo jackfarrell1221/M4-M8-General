@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import unittest
 from argparse import ArgumentParser, Namespace
@@ -20,6 +21,7 @@ from tests.test_agent_runner import Script, statement
 from tests.test_draft_checks import FEATURES
 from tests.test_draft_review import ReviewCase
 from tests.test_plan_agent import drafted, linked
+from workbench.server import WorkbenchServer
 
 KINDS = {item.kind for item in FEATURES}
 
@@ -94,6 +96,29 @@ class LoadTests(ApprovedCase):
         self.assertEqual((test.dvp_id, test.sample_plan, test.evidence_status), ("AI-DVP-02", "Sample count not agreed", "PLANNED"))
         self.assertTrue(test.acceptance_criterion.endswith("Limit not agreed."))
 
+    def test_the_m6_gate_stays_closed_until_a_person_rates_the_new_rows(self):
+        run = self.out.parent / "gate"
+        for name in ("m5_screening", "m6_dfmea"):
+            (run / name).mkdir(parents=True)
+        (run / "gate_approvals.json").write_text("[]", encoding="utf-8")
+        (run / "run_manifest.json").write_text('{"artifacts": []}', encoding="utf-8")
+        (run / "ai_log.jsonl").write_text('{"module_id": "M6"}\n', encoding="utf-8")
+        (run / "m5_screening/screening_result.json").write_text('{"selected_concept_id": "C6"}', encoding="utf-8")
+        rows = [row.model_dump() for row in generate_dfmea(SimpleNamespace(parameters=self.project.reference_concept()),
+                                                           project=self.approve_all(), feature_kinds=KINDS)]
+        (run / "m6_dfmea/C6_dfmea.json").write_text(json.dumps(rows), encoding="utf-8")
+        server, body = SimpleNamespace(active_run=lambda: None), {"stage": "M6", "engineer": "Engineer A", "decision": "reviewed"}
+        rated = {"review_status": "ENGINEER_REVIEWED", "action_priority": "M"}
+        history = {row["item_id"]: [rated] for row in rows if not row["item_id"].startswith("AI-")}
+        for missing in ({}, {"review_status": "ENGINEER_REVIEWED", "action_priority": None}):
+            history |= {self.sourced: [rated], self.assumed: [missing]}
+            (run / "m6_dfmea/C6_reviews.json").write_text(json.dumps(history), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "each DFMEA failure mode"):
+                WorkbenchServer.save_review(server, run, body)
+        history[self.assumed] = [rated]
+        (run / "m6_dfmea/C6_reviews.json").write_text(json.dumps(history), encoding="utf-8")
+        self.assertEqual(WorkbenchServer.save_review(server, run, body)["M6"][0]["decision"], "reviewed")
+
     def test_the_cached_project_is_not_changed(self):
         self.approve_all()
         self.assertIsNone(load_project().approved)
@@ -146,7 +171,6 @@ class LoadTests(ApprovedCase):
         run = self.out.parent / "saved"
         run.mkdir()
         (run / APPROVED_LINES).write_bytes(project.approved_bytes)
-        import hashlib
         lines = {"file": APPROVED_LINES, "sha256": hashlib.sha256(project.approved_bytes).hexdigest()}
         (run / "run_manifest.json").write_text(json.dumps({"project": {"id": project.id, "approved_lines": lines}}), encoding="utf-8")
         self.file.unlink()
