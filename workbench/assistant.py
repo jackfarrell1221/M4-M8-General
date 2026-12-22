@@ -10,6 +10,7 @@ import re
 import requests
 
 from core.project import Project, load_project
+from modules.agents.model_client import LocalOnlyError, post_json, require_local
 from modules.m4_concepts.nl_editor import explicit_parameter_changes
 from schemas.pipeline import ConceptParameters
 
@@ -58,15 +59,16 @@ def provider_info() -> dict:
     }
 
 
-def call_model(messages: list[dict]) -> str:
+def call_model(messages: list[dict], project: Project | None = None) -> str:
     info = provider_info()
     model = info["model"]
     payload = {"model": model, "messages": messages, "stream": False}
     headers = {}
     if info["provider"] == "OpenRouter":
+        url = "https://openrouter.ai/api/v1/chat/completions"
+        require_local(url, project)
         if not info["configured"]:
             raise RuntimeError("OpenRouter credentials are missing.")
-        url = "https://openrouter.ai/api/v1/chat/completions"
         headers["Authorization"] = "Bearer " + os.environ["OPENROUTER_API_KEY"]
         payload.update(temperature=0, max_tokens=350)
     elif info["provider"] == "Local llama.cpp":
@@ -79,9 +81,7 @@ def call_model(messages: list[dict]) -> str:
     else:
         url = os.getenv("VAIPER_OLLAMA_CHAT_URL", "http://127.0.0.1:11434/api/chat")
         payload.update(format="json", options={"temperature": 0, "num_predict": 350})
-    response = requests.post(url, json=payload, headers=headers, timeout=(3, 80))
-    response.raise_for_status()
-    data = response.json()
+    data = post_json(url, payload, project, headers=headers)
     if info["provider"] == "Ollama":
         return data["message"]["content"]
     return data["choices"][0]["message"]["content"]
@@ -196,7 +196,7 @@ def answer(messages: list[dict], context: dict, project: Project | None = None) 
     ]
     info = provider_info()
     try:
-        content = call_model(request)
+        content = call_model(request, project)
         match = re.search(r"\{.*\}", content, re.S)
         parsed = json.loads(match.group()) if match else None
         if not isinstance(parsed, dict) or not isinstance(parsed.get("reply"), str) or not parsed["reply"].strip():
@@ -211,9 +211,11 @@ def answer(messages: list[dict], context: dict, project: Project | None = None) 
             reply = f"I’ll preview {details}. Select Run M4–M8 when you’re ready."
         return {"reply": reply, "updates": updates if allow_updates else {}, "model": info["model"],
                 "provider": info["provider"], "mode": "llm"}
-    except (requests.RequestException, ValueError, RuntimeError, KeyError, IndexError, TypeError):
+    except (requests.RequestException, ValueError, RuntimeError, KeyError, IndexError, TypeError) as error:
         reply, updates = offline_answer(messages[-1]["content"], context, project)
         if explicit:
             reply, updates = "I staged the requested dimensions for a CAD preview.", explicit
+        if isinstance(error, LocalOnlyError):
+            reply = f"{error} {reply}"
         return {"reply": reply, "updates": updates, "model": info["model"],
                 "provider": info["provider"], "mode": "fallback"}

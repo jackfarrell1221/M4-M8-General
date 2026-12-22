@@ -50,7 +50,7 @@ def apply_nl_parameter_edit(
         f"Engineer instruction: {instruction}\n"
         "Return ONLY valid JSON for the updated parameters."
     )
-    llm_resp, used_llm = query_ollama(prompt, timeout_s=5.0)
+    llm_resp, used_llm = query_ollama(prompt, timeout_s=5.0, project=project)
     if used_llm and llm_resp:
         match = re.search(r"\{.*\}", llm_resp, re.DOTALL)
         if match:

@@ -11,6 +11,9 @@ $provider = $env:VAIPER_LLM_PROVIDER
 if (-not (Test-Path -LiteralPath $python)) {
     throw 'Install dependencies with uv sync --locked --extra cad --extra cae --extra ui.'
 }
+if ($provider -eq 'openrouter') {
+    Write-Warning 'Projects keep their data on this computer by default, so the assistant will not use OpenRouter for them.'
+}
 if (-not $provider -and (Test-Path -LiteralPath $runtime) -and (Test-Path -LiteralPath $model)) {
     $keyPath = Join-Path $localHome 'endpoint.key'
     if (-not (Test-Path -LiteralPath $keyPath)) {

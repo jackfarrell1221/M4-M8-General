@@ -52,7 +52,7 @@ uv run --no-sync python -m workbench.server
 
 Set `VAIPER_LLM_API_KEY` if the local endpoint requires a bearer token.
 
-Alternatively use the default local Ollama connection and set `VAIPER_LLM_MODEL` to an installed model. To use OpenRouter as in the TE workbench, set `VAIPER_LLM_PROVIDER=openrouter`, `VAIPER_LLM_MODEL` to the desired model ID and `OPENROUTER_API_KEY` in the server environment. OpenRouter receives the current chat and the relevant run context. The chat labels its rules fallback when the model cannot respond.
+Alternatively use the default local Ollama connection and set `VAIPER_LLM_MODEL` to an installed model. To use OpenRouter as in the TE workbench, set `VAIPER_LLM_PROVIDER=openrouter`, `VAIPER_LLM_MODEL` to the desired model ID and `OPENROUTER_API_KEY` in the server environment. OpenRouter receives the current chat and the relevant run context, so it works only for a project whose `project.yaml` sets `data_policy: cloud_allowed`. The default, `local_only`, allows no address outside this computer. The chat labels its rules fallback when the model cannot respond.
 
 **Bracket results** shows the CAD dimensions, mass, and manufacturability. Expand **Tagged interfaces** to highlight a feature in the preview. **Register outline** captures a comparison outline for the current concept. Use **Design → M7 Verification** to search the RTM by requirement or activity ID, and **Physics** for constraint preflight, solver results, and deck downloads. Press **Escape** to close a panel and return focus to its opener.
 

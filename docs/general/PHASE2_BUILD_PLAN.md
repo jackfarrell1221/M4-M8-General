@@ -2,7 +2,7 @@
 
 **Status: approved by Jack on 22 December 2026.** Built on branch `phase2-ai-drafts`. The text below is the plan as approved.
 
- A model running on your laptop drafts the risk list (M6) and test plan (M7) from the requirement wording. Every statement shows its source or is marked as an assumption. Code checks each line, and nothing enters a run until you approve it.
+A model running on your laptop drafts the risk list (M6) and test plan (M7) from the requirement wording. Every statement shows its source or is marked as an assumption. Code checks each line, and nothing enters a run until you approve it.
 
 ## What a yes covers
 

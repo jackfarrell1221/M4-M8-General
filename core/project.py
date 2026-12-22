@@ -176,6 +176,7 @@ class ProjectFile(Strict):
     requirement_wording: str | None = None   # the source document's own text, shown and never used as an input
     cae_sop: str
     concept_group: str
+    data_policy: Literal["local_only", "cloud_allowed"] = "local_only"   # where part data may be sent
     material: Material
     parameters: dict[str, ProjectParameter] = Field(default_factory=dict)
     load_path: LoadPath
