@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 BASELINE = Path(__file__).resolve().parents[1] / "baseline" / "c5"
 CONCEPT = "C5_gusseted_L_2p8"
@@ -23,22 +24,53 @@ RUN_KEYS = {"run_id", "created_at", "plan_sha256", "deck_manifest_sha256", "evid
 MESH_QUALITY = {"min_jacobian", "max_aspect_ratio", "local_refinement_evidence"}
 
 
-def _differences(expected, actual, tolerance: float, where: str = "") -> list[str]:
+class AllowedDifference(NamedTuple):
+    """One approved change from the reference. Anything else is reported as a difference."""
+    file: str
+    path: str
+    expected: object
+    reason: str
+
+
+ALLOWED_DIFFERENCES: tuple[AllowedDifference, ...] = ()
+
+
+def _apply_allowed(name: str, reference, new, allowed: tuple[AllowedDifference, ...]) -> list[str]:
+    """Copy each approved value into the reference. Report an approved change that is absent or has another value."""
+    found = []
+    for item in (entry for entry in allowed if entry.file == name):
+        *parents, last = [int(part) if part.isdigit() else part for part in item.path.strip("/").split("/")]
+        try:
+            old_parent, new_parent = reference, new
+            for part in parents:
+                old_parent, new_parent = old_parent[part], new_parent[part]
+            value = new_parent[last]
+        except (KeyError, IndexError, TypeError):
+            found.append(f"{item.path}: approved change is missing from the new run")
+            continue
+        if value != item.expected:
+            found.append(f"{item.path}: approved value {item.expected!r}, new run {value!r}")
+        old_parent[last] = value
+    return found
+
+
+def _differences(expected, actual, tolerance: float, where: str = "",
+                 ignored: frozenset[str] | set[str] = frozenset(PATH_KEYS | RUN_KEYS | MESH_QUALITY)) -> list[str]:
     if isinstance(expected, dict) and isinstance(actual, dict):
         found = []
         for key in sorted(expected.keys() | actual.keys()):
-            if key in PATH_KEYS | RUN_KEYS | MESH_QUALITY:
+            if key in ignored:
                 continue
             if key not in expected or key not in actual:
                 found.append(f"{where}/{key}: only in the {'new run' if key in actual else 'reference'}")
             else:
-                found += _differences(expected[key], actual[key], tolerance, f"{where}/{key}")
+                found += _differences(expected[key], actual[key], tolerance, f"{where}/{key}", ignored)
         return found
     if isinstance(expected, list) and isinstance(actual, list):
         if len(expected) != len(actual):
             return [f"{where}: {len(expected)} items in the reference, {len(actual)} in the new run"]
         return [line for i, pair in enumerate(zip(expected, actual))
-                for line in _differences(*pair, tolerance, f"{where}[{i}]")]
+                for line in _differences(*pair, tolerance, f"{where}[{i}]", ignored)]
     if isinstance(expected, float) and isinstance(actual, (int, float)) or \
             isinstance(actual, float) and isinstance(expected, int):
         if abs(expected - actual) <= tolerance * max(abs(expected), abs(actual), 1e-12):
@@ -60,9 +92,11 @@ def _deck_lines(path: Path) -> list[str]:
     return lines
 
 
-def compare(run: Path, baseline: Path = BASELINE) -> dict[str, list[str] | None]:
+def compare(run: Path, baseline: Path = BASELINE,
+            allowed: tuple[AllowedDifference, ...] | None = None) -> dict[str, list[str] | None]:
     """Return the differences for each check. None means the check was not run."""
     results: dict[str, list[str] | None] = {}
+    allowed = ALLOWED_DIFFERENCES if allowed is None else allowed
 
     def read(name: str) -> tuple[object, object] | None:
         if not (run / name).is_file():
@@ -73,7 +107,7 @@ def compare(run: Path, baseline: Path = BASELINE) -> dict[str, list[str] | None]
     for name, tolerance in (("m4_concepts/m4_summary.json", 1e-6), ("m5_screening/screening_result.json", 5e-3),
                             (f"m6_dfmea/{CONCEPT}_dfmea.json", 0.0), ("m7_dvp/dvp_package.json", 1e-9)):
         if pair := read(name):
-            results[name] = _differences(*pair, tolerance)
+            results[name] = _apply_allowed(name, *pair, allowed) + _differences(*pair, tolerance)
 
     if pair := read("m8_cae/mesh_report.json"):
         reference, new = pair

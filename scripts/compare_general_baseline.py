@@ -1,0 +1,108 @@
+"""Compare all five seat riser concepts and one C5 run with baseline/general.
+
+    python -m scripts.compare_general_baseline runs/<c5-run-id>
+    python -m scripts.compare_general_baseline runs/<c5-run-id> --write
+
+This covers what compare_c5_baseline leaves out: M4 and M5 results and DFMEA
+text for C1 to C5, and hashes of the C5 mesh, node sets, decks, DFMEA table,
+RTM and load-path image. Mesh hashes are only comparable on the platform that
+wrote the reference. ``--write`` replaces the reference. Use it only when a
+change has been approved. Exit code 0 means everything matched.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import platform
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image
+
+from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
+from modules.m5_screening.screener import screen_concepts
+from modules.m6_dfmea.dfmea_generator import generate_dfmea
+from scripts.compare_c5_baseline import CONCEPT, DECKS, PATH_KEYS, _differences
+
+BASELINE = Path(__file__).resolve().parents[1] / "baseline" / "general"
+CONCEPTS_FILE = "concepts.json"
+RUN_FILE = "c5_run_files.json"
+RUN_FILES = (
+    "m4_concepts/load_path.png", f"m6_dfmea/{CONCEPT}_dfmea.csv", f"m6_dfmea/{CONCEPT}_dfmea.json",
+    f"m6_dfmea/{CONCEPT}_dfmea_method.json", "m7_dvp/rtm_v1.sdoc",
+    f"m8_cae/{CONCEPT}_mesh.inp", f"m8_cae/{CONCEPT}_sets.inp",
+    *(f"m8_cae/{CONCEPT}_{case}.inp" for case in DECKS),
+)
+
+
+def snapshot_concepts() -> dict:
+    """Build, check, screen and draft the DFMEA for every default concept."""
+    with TemporaryDirectory() as directory:
+        out = Path(directory)
+        built = [generate_concept(params, out_dir=out) for params in default_rear_inboard_concepts()]
+        screening = screen_concepts(built, out_dir=out / "m5")
+        return json.loads(json.dumps({
+            "m4": [{"artifact": artifact.model_dump(exclude=PATH_KEYS), "dfm": dfm.model_dump()}
+                   for artifact, dfm in built],
+            "m5": screening.model_dump(),
+            "m6": {artifact.parameters.concept_id: [row.model_dump() for row in generate_dfmea(artifact)]
+                   for artifact, _ in built},
+        }))
+
+
+def _content_hash(path: Path) -> str:
+    """Hash image pixels, or text without its platform-specific line endings."""
+    data = Image.open(path).tobytes() if path.suffix == ".png" else path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
+def snapshot_run(run: Path) -> dict:
+    """Hash the files of a C5 run and keep its mesh report. A missing file is recorded as None."""
+    report = run / "m8_cae" / "mesh_report.json"
+    mesh = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else None
+    if mesh:
+        mesh.pop("mesh_file")
+    return {"platform": platform.system(), "mesh_report": mesh,
+            "sha256": {name: _content_hash(run / name) if (run / name).is_file() else None for name in RUN_FILES}}
+
+
+def compare_concepts(new: dict, baseline: Path = BASELINE) -> list[str]:
+    reference = json.loads((baseline / CONCEPTS_FILE).read_text(encoding="utf-8"))
+    return _differences(reference, new, 1e-6, ignored=frozenset())
+
+
+def compare_run(new: dict, baseline: Path = BASELINE) -> list[str]:
+    reference = json.loads((baseline / RUN_FILE).read_text(encoding="utf-8"))
+    missing = [f"{name}: missing from the new run" for name, digest in new["sha256"].items() if digest is None]
+    return missing or _differences(reference, new, 0.0, ignored=frozenset())
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("run", type=Path, help="C5 run directory")
+    parser.add_argument("--write", action="store_true", help="Replace the reference with these results")
+    args = parser.parse_args()
+    concepts, run = snapshot_concepts(), snapshot_run(args.run)
+    if args.write:
+        if missing := [name for name, digest in run["sha256"].items() if digest is None]:
+            parser.error(f"The run is incomplete: {missing}")
+        BASELINE.mkdir(parents=True, exist_ok=True)
+        for name, content in ((CONCEPTS_FILE, concepts), (RUN_FILE, run)):
+            (BASELINE / name).write_text(json.dumps(content, indent=1) + "\n", encoding="utf-8", newline="\n")
+            print(f"Wrote {BASELINE / name}")
+        return 0
+    failed = False
+    for label, found in (("C1 to C5 concepts", compare_concepts(concepts)), ("C5 run files", compare_run(run))):
+        failed |= bool(found)
+        print(f"{'DIFFERENT' if found else 'MATCH':<10}{label}")
+        for line in found[:20]:
+            print(f"            {line}")
+        if len(found) > 20:
+            print(f"            and {len(found) - 20} more")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

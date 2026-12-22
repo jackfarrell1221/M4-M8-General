@@ -1,0 +1,87 @@
+"""The reference comparisons must notice every change that is not approved."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.compare_c5_baseline import ALLOWED_DIFFERENCES, BASELINE, CONCEPT, AllowedDifference, compare
+from scripts.compare_general_baseline import BASELINE as GENERAL
+from scripts.compare_general_baseline import CONCEPTS_FILE, RUN_FILE, compare_concepts, compare_run
+
+PLAN = "m7_dvp/dvp_package.json"
+
+
+class C5ComparisonTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.run_dir = Path(directory.name) / "run"
+        shutil.copytree(BASELINE, self.run_dir)
+
+    def compare(self, allowed=()):
+        return compare(self.run_dir, allowed=allowed)
+
+    def edit(self, name: str, change) -> None:
+        path = self.run_dir / name
+        document = json.loads(path.read_text(encoding="utf-8"))
+        change(document)
+        path.write_text(json.dumps(document), encoding="utf-8")
+
+    def test_identical_run_matches(self) -> None:
+        self.assertFalse([name for name, found in self.compare().items() if found])
+
+    def test_changed_number_is_named(self) -> None:
+        self.edit("m4_concepts/m4_summary.json", lambda d: d[0]["artifact"].update(mass_g=264.0))
+        self.assertIn("mass_g", self.compare()["m4_concepts/m4_summary.json"][0])
+
+    def test_changed_deck_line_is_named(self) -> None:
+        name = f"m8_cae/{CONCEPT}_LC4.inp"
+        path = self.run_dir / name
+        path.write_text(path.read_text(encoding="utf-8").replace("9192.39", "9192.40", 1), encoding="utf-8")
+        self.assertIn("9192.40", self.compare()[name][0])
+
+    def test_missing_file_is_not_a_match(self) -> None:
+        (self.run_dir / PLAN).unlink()
+        self.assertEqual(self.compare()[PLAN], ["missing from the new run"])
+
+    def test_new_field_needs_approval_with_its_exact_value(self) -> None:
+        self.edit(PLAN, lambda d: d["cae_load_cases"][0].update(extra=[1]))
+        self.assertIn("extra: only in the new run", self.compare()[PLAN][0])
+        approved = AllowedDifference(PLAN, "/cae_load_cases/0/extra", [1], "test")
+        self.assertEqual(self.compare((approved,))[PLAN], [])
+        self.assertIn("approved value [2]", self.compare((approved._replace(expected=[2]),))[PLAN][0])
+
+    def test_approved_change_that_is_absent_is_reported(self) -> None:
+        approved = AllowedDifference(PLAN, "/extra", 1, "test")
+        self.assertIn("missing from the new run", self.compare((approved,))[PLAN][0])
+
+    def test_every_approved_change_has_a_reason_and_is_in_the_plan_file(self) -> None:
+        for item in ALLOWED_DIFFERENCES:
+            self.assertTrue(item.reason)
+            self.assertEqual(item.file, PLAN)
+
+
+class GeneralComparisonTests(unittest.TestCase):
+    def test_reference_covers_five_concepts_and_reports_changes(self) -> None:
+        reference = json.loads((GENERAL / CONCEPTS_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(len(reference["m4"]), 5)
+        self.assertEqual(compare_concepts(reference), [])
+        reference["m4"][1]["dfm"]["passed"] = True
+        self.assertIn("/m4[1]/dfm/passed", compare_concepts(reference)[0])
+
+    def test_changed_or_missing_run_file_is_named(self) -> None:
+        reference = json.loads((GENERAL / RUN_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(compare_run(reference), [])
+        name = "m7_dvp/rtm_v1.sdoc"
+        reference["sha256"][name] = "0" * 64
+        self.assertIn(name, compare_run(reference)[0])
+        reference["sha256"][name] = None
+        self.assertEqual(compare_run(reference), [f"{name}: missing from the new run"])
+
+
+if __name__ == "__main__":
+    unittest.main()
