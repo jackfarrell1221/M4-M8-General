@@ -229,5 +229,5 @@ Jack approved this on 22 December 2026 as the standard way to add brackets. `doc
 - The flat size needs a K-factor for the sheet and press. None is stated, so the L-bracket blank is a range, 134.0 to 135.1 mm by 100 mm.
 - Shallow bends make large models. `angled_tab` has 110,000 nodes at 60 degrees, 213,000 at 20 and 443,000 at 10. None of these has been solved.
 - Tool access is not evaluated beside a bend of more than 90 degrees.
-- Weld strength is not checked, and no failure mode or test covers a weld.
+- Weld strength is not checked. Three failure modes and one inspection cover welds. Their ratings, the weld size, the ISO 5817 quality level and the sample count are open.
 - Ribs, embosses and hems are not covered.

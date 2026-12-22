@@ -120,6 +120,11 @@ def run_rule(name: str, rule: Rule, use: RuleUse, source, features: list[Feature
                   checked=tuple(item.tag for item in checked), not_checked=skipped, message=message)
 
 
+def read_kinds(path: Path) -> set[str]:
+    """Kinds of feature that a concept reported."""
+    return {item["kind"] for item in json.loads(path.read_text(encoding="utf-8"))["features"]}
+
+
 def read_holes(path: Path) -> dict[str, str]:
     """Tags and kinds of the holes and slots a concept reported. A slotted bolt hole has the shape of a slot."""
     features = json.loads(path.read_text(encoding="utf-8"))["features"]

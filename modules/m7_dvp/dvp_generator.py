@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 from pydantic import BaseModel, Field
 
+from core.content import applies
 from core.probes import check_probes
 from core.project import Project, load_project
 from schemas.pipeline import AcceptanceCheck, DfmeaRow, DvpLoadCase, Interface
@@ -40,8 +41,12 @@ def generate_dvp_from_spec(
     project: Project | None = None,
     dfmea_rows: list[DfmeaRow] | None = None,
     out_dir: Path | None = None,
+    feature_kinds: set[str] | None = None,
 ) -> DvpPackage:
-    """Generate the CAE load cases, physical tests and RTM v1 links that the project lists."""
+    """Generate the CAE load cases, physical tests and RTM v1 links that the project lists.
+
+    ``feature_kinds`` leaves out the tests of features that the concept does not have.
+    """
     project = project or load_project()
     spec, text = project.requirements, project.fill
     cases = {case["id"]: case for case in spec["load_cases"]}
@@ -96,7 +101,7 @@ def generate_dvp_from_spec(
             sample_size=test.sample_size,
             instrumentation=list(test.instrumentation),
         )
-        for test in project.verification.tests
+        for test in project.verification.tests if applies(test, feature_kinds)
     ]
 
     requirements = spec["requirements"]

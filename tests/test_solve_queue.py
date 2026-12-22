@@ -118,14 +118,16 @@ class TestSolveQueue(unittest.TestCase):
 
             def run_child():
                 try:
-                    _run_logged([sys.executable, "-u", "-c", "import time; print('solver started'); time.sleep(30)"],
+                    # The interpreter itself, like the solver. A venv's python.exe only starts it as a second
+                    # process, which can hold the log for a moment after the first one has stopped.
+                    _run_logged([sys._base_executable, "-u", "-c", "import time; print('solver started'); time.sleep(30)"],
                                 folder, 10, cancel, log)
                 except InterruptedError:
                     outcome()
 
             worker = Thread(target=run_child)
             worker.start()
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + 9
             try:
                 while time.monotonic() < deadline:
                     if log.is_file() and b"solver started" in log.read_bytes():

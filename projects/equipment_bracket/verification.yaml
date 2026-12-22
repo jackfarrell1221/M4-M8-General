@@ -34,3 +34,9 @@ tests:
     req_ids: [EQB-MAT-001]
     load_target_tag: base_bottom
     acceptance_criterion: "ASSUMPTION: yield strength at least {material.min_yield_MPa:g} MPa in both rolling directions."
+  - from: weld_inspection      # used only when the selected concept has welds
+    dvp_id: EQB-DVP-10-WELD
+    load_case_id: PHYS_WELD
+    req_ids: [EQB-STR-001, EQB-MFG-001]
+    load_target_tag: upright_outer_face
+    acceptance_criterion: "ASSUMPTION: check every weld by eye and cut sample welds to measure length, size and fusion. The weld size, the ISO 5817 quality level and the sample count are not yet agreed."

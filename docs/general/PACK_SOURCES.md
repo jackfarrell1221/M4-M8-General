@@ -13,6 +13,7 @@ The pack is a DRAFT. No engineer has approved it. The full research note, with l
 | Bend relief 1.5t wide, t + R deep | SendCutSend, Protocase and handbook advice, read as search extracts. Widths run from 0.5t to 1.5t | Guide. Not confirmed on the full pages |
 | Weld length 30 mm | EN 1993-1-8 4.5.1(2), for fillet welds, read as search extracts. The clause asks for the larger of 30 mm and 6 throats | Not confirmed in the standard. Building-steel rule, used as screening advice |
 | Failure modes | Published bracket failure studies, SSAB bending advice, weld-nut test procedure | Springback and edge corrosion are engineering judgement |
+| Weld failure modes and weld inspection | ISO 5817:2023 for quality levels B, C and D of fusion welds in steel of 0.5 mm or more, scope read only | The causes and controls are engineering judgement. No quality level is chosen |
 | Random vibration and shock tests | ISO 16750-3 (2007 and 2012 text), VW 80000 (December 2022) | The 2023 edition of ISO 16750-3 was not available |
 
 The pack holds no ratings and no load values. A project states its own loads and limits.

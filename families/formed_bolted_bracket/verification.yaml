@@ -15,3 +15,7 @@ library:
   steel_coupons:
     name: Tensile coupons from the production sheet, in both rolling directions
     instrumentation: [Tensile test machine, Extensometer]
+  weld_inspection:             # only for a concept with welds
+    needs: weld
+    name: Weld visual check and cross-sections
+    instrumentation: [Weld gauge, Dye penetrant or MPI, Macro-section cutting and etching]

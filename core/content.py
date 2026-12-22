@@ -22,8 +22,17 @@ class StartingRatings(Strict):
     detection_reason: str
 
 
+FeatureKind = Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld"]
+
+
+def applies(entry, kinds: set[str] | None) -> bool:
+    """Whether an entry belongs to a concept with these feature kinds. When they are not known, every entry stays in."""
+    return entry.needs is None or kinds is None or entry.needs in kinds
+
+
 class FailureMode(Strict):
     item_id: str
+    needs: FeatureKind | None = None      # only for a concept with this kind of feature
     function_and_req_ids: tuple[str, ...] = Field(min_length=1)
     failure_mode: str
     failure_effect: str
@@ -76,6 +85,7 @@ class LoadCase(Strict):
 
 class PhysicalTest(Strict):
     dvp_id: str
+    needs: FeatureKind | None = None      # only for a concept with this kind of feature
     load_case_id: str
     name: str
     req_ids: str | tuple[str, ...]

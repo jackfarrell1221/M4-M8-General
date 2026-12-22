@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Literal
 
+from core.content import applies
 from core.project import Project, load_project
 from schemas.pipeline import ConceptArtifact, DfmeaRow
 
@@ -32,9 +33,17 @@ def generate_dfmea(
     concept: ConceptArtifact,
     out_dir: Path | None = None,
     project: Project | None = None,
+    feature_kinds: set[str] | None = None,
 ) -> list[DfmeaRow]:
-    """Fill the project's failure modes in for one concept. Occurrence and detection stay open for the engineer."""
+    """Fill the project's failure modes in for one concept. Occurrence and detection stay open for the engineer.
+
+    ``feature_kinds`` leaves out the modes of features that the concept does not have.
+    """
     project = project or load_project()
+    listed = project.failure_modes.modes
+    if "weld" in (feature_kinds or ()) and not any(mode.needs == "weld" for mode in listed):
+        raise ValueError(f"{concept.parameters.concept_id} has welds, but the project lists no failure mode for a weld. "
+                         "Add the weld modes of the family pack to failure_modes.yaml.")
     cid = concept.parameters.concept_id
     values = concept.parameters.model_dump()
 
@@ -54,7 +63,7 @@ def generate_dfmea(
             special_characteristic=mode.special_characteristic,
             linked_dvp_id=mode.linked_dvp_id,
         )
-        for mode in project.failure_modes.modes
+        for mode in listed if applies(mode, feature_kinds)
     ]
 
     if out_dir is not None:

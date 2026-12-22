@@ -53,3 +53,21 @@ library:
     failure_cause: Incomplete projection fusion
     prevention_control: Locked weld schedule for the sheet and nut pair
     detection_control: Push-out and torque test
+  weld_crack:                  # the three weld modes apply only to a concept with welds
+    needs: weld
+    failure_mode: Fatigue crack starts at the end or toe of a weld
+    failure_cause: Repeated stress at the weld end, made worse by undercut or a short weld
+    prevention_control: Weld length rule, and weld ends kept away from the highest stress
+    detection_control: Vibration test with crack inspection of every weld afterwards
+  weld_fusion:
+    needs: weld
+    failure_mode: Weld is missing, short or not fully fused
+    failure_cause: Wrong heat input, a gap between the parts, or a skipped weld
+    prevention_control: Qualified weld procedure, with weld size and largest fit-up gap on the drawing
+    detection_control: Visual check of every weld and cross-sections of sample welds
+  weld_distortion:
+    needs: weld
+    failure_mode: Weld heat pulls the loaded face out of position
+    failure_cause: Shrinkage of the weld, or parts not held while they cool
+    prevention_control: Weld fixture and a fixed weld sequence
+    detection_control: First-article measurement after welding

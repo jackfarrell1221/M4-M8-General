@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.family import ROOT
-from core.features import read_holes
+from core.features import read_holes, read_kinds
 from core.project import Project, load_project, source_files
 from modules.m4_concepts.templates import generate_concept
 from modules.m4_concepts.topo_opt import project_load_path
@@ -193,7 +193,10 @@ def _run_m4_to_m8_pipeline(
     # --- M6: Design Risk Analysis (DFMEA) ---
     print(f"\n=== [M6] Drafting AIAG-VDA 7-step DFMEA for {selected_id} ===")
     m6_dir = run_dir / "m6_dfmea"
-    dfmea_rows = generate_dfmea(selected_artifact, out_dir=m6_dir, project=project)
+    dfmea_rows = generate_dfmea(
+        selected_artifact, out_dir=m6_dir, project=project,
+        feature_kinds=(kinds := read_kinds(m4_dir / f"{selected_id}_features.json")),
+    )
     generated_paths.extend([
         m6_dir / f"{selected_id}_dfmea.json",
         m6_dir / f"{selected_id}_dfmea.csv",
@@ -219,7 +222,7 @@ def _run_m4_to_m8_pipeline(
     # --- M7: Requirements to Test Cases (DVP & RTM v1) ---
     print("\n=== [M7] Generating DVP & RTM v1 ===")
     m7_dir = run_dir / "m7_dvp"
-    dvp_pkg = generate_dvp_from_spec(project, dfmea_rows=dfmea_rows, out_dir=m7_dir)
+    dvp_pkg = generate_dvp_from_spec(project, dfmea_rows=dfmea_rows, out_dir=m7_dir, feature_kinds=kinds)
     generated_paths.extend([m7_dir / "dvp_package.json", m7_dir / "rtm_v1.sdoc"])
     print(
         f"  CAE cases={len(dvp_pkg.cae_load_cases)} | Physical tests={len(dvp_pkg.physical_tests)} | "
