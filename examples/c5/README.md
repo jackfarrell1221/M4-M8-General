@@ -21,7 +21,7 @@ uv run --no-sync python -m scripts.setup_calculix
 
 The runner uses `CCX_BIN` first, then `ccx` on `PATH`, then the `.tools/` build. It sets the solver thread counts to the number of physical cores unless `OMP_NUM_THREADS`, `MKL_NUM_THREADS` or the `CCX_NPROC_*` variables are already set. Hyper-threads made the solves up to three times slower on an 8-core laptop.
 
-Measured on the C5 mesh (228k nodes, 8 threads): linear static and modal decks run in about 90 s each with the build's default PaStiX solver. PaStiX crashes on the NLGEOM crash decks after the first increment, so `inputs/cae_sop.yaml` selects PARDISO for `nonlinear_static`. PARDISO was no faster for linear decks and about 2.7 times slower for the modal deck. Each nonlinear deck takes about 12 minutes. Solve one case, or all eight, and write the M9 report:
+Measured on the C5 mesh (228k nodes, 8 threads): linear static and modal decks run in about 90 s each with the build's default PaStiX solver. PaStiX crashes on the NLGEOM crash decks after the first increment, so `inputs/cae_sop.yaml` selects PARDISO for `nonlinear_static`. PARDISO was no faster for linear decks and about 2.7 times slower for the modal deck. Each nonlinear deck takes 30 to 35 minutes in the full run, so `--solve all` takes about two and a half hours. Solve one case, or all eight, and write the M9 report:
 
 ```powershell
 uv run --no-sync python -m scripts.run_c5_example --out runs/c5-stiffness-example --solve DVP-04-STIFF-X
