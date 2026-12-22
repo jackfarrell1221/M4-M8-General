@@ -272,6 +272,45 @@ class TestSheet(unittest.TestCase):
         self.assertAlmostEqual(solid.volume, plain + added - notches, delta=1e-2)
         part.flat(0.4)
 
+    def test_a_panel_can_reach_past_its_bend(self):
+        params = l_params("plain_L")
+        front = {"width": 20, "offset": 4, "beyond": {"left": 9, "right": 3}}
+        part = SheetPart(simple(front=front, relief=(3, 6)), params)
+        self.assertAlmostEqual(part.solid().part.volume,
+                               2 * (60 * 40 + 20 * 32 - 4 * 3 * 6) + math.pi / 4 * 16 * 20, delta=1e-3)
+        size = part.solid().part.bounding_box()
+        self.assertAlmostEqual(size.max.Y, 23.0)
+        self.assertEqual(sum(row.kind == "relief" for row in part.features()), 4)
+        flat = part.flat(0.4)
+        ys = [y for _, y in flat["panels"]["front"]]
+        base = [y for _, y in flat["panels"]["base"]]
+        self.assertAlmostEqual(max(ys) - max(base), 3.0, places=3)
+        self.assertAlmostEqual(max(y for _, y in flat["bends"][0]["strip"]) - max(base), -6.0, places=3)
+
+    def test_welded_gussets_join_the_upright_and_touching_without_a_weld_is_refused(self):
+        params = l_params("L_welded_gussets", **{**GUSSETS, "relief_width_mm": 6.0})
+        sheet = FAMILY.sheets["L_welded_gussets"]
+        part = SheetPart(sheet, params)
+        # The gusset is 34 mm high above its bend, and its relief notch takes the lowest 6 mm.
+        self.assertEqual({key: round(value, 6) for key, value in part.weld_lengths.items()}, {"weld_left": 28.0, "weld_right": 28.0})
+        welds = {row.tag: row for row in part.features() if row.kind == "weld"}
+        self.assertClose(welds["weld_left"].position_mm, (3.0, 50.0 + 3.0 + 1.5, 26.0))
+        self.assertAlmostEqual(part.solid().part.center().Y, 0.0, places=4)
+        self.assertEqual(flat_report(sheet, params, None)["welds"][0]["length_mm"], 28.0)
+        with self.assertRaisesRegex(ValueError, "touch without a weld"):
+            SheetPart(sheet.model_copy(update={"welds": ()}), params)
+        for height, status in ((40.0, "FAIL"), (42.0, "PASS")):
+            sized = l_params("L_welded_gussets", **{**GUSSETS, "relief_width_mm": 6.0, "gusset_height_mm": height})
+            rule = next(row for row in run_rules(sized, SheetPart(sheet, sized).features(), load_project("equipment_bracket"))
+                        if row.rule == "weld_length")
+            self.assertEqual((rule.status, rule.value_mm, rule.limit_mm), (status, height - 12.0, 30.0))
+        apart = FAMILY.sheets["L_side_gussets"]
+        with self.assertRaisesRegex(ValueError, "nothing to join"):
+            SheetPart(apart.model_copy(update={"welds": sheet.welds}), l_params("L_side_gussets", **GUSSETS))
+        with tempfile.TemporaryDirectory() as folder:
+            _, dfm = generate_concept(params, Path(folder), project=load_project("equipment_bracket"))
+        self.assertTrue(any("weld_left (28.0 mm)" in item and "strength" in item for item in dfm.warnings), dfm.warnings)
+
     def test_a_tilted_face_selects_only_itself(self):
         import gmsh
         from build123d import export_step

@@ -56,6 +56,16 @@ rules:
     default: 1.0*t + R
     message: "Depth {value} mm of {feature} < {limit} mm"
     note: Measured from the start of the bend. Advice that measures from the bend line asks for less.
+  weld_length:
+    label: Weld length
+    kinds: [weld]
+    measure: size_mm
+    limit_is: mm
+    default: 30.0
+    message: "Length {value} mm of {feature} < {limit} mm"
+    note: >-
+      EN 1993-1-8 gives no load to a fillet weld shorter than 30 mm or 6 throats. This checks the length only,
+      not the strength of the weld.
   tool_access:
     label: Tool access clearance
     kinds: [bolt_hole]

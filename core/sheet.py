@@ -38,6 +38,7 @@ class Panel(Strict):
     angle: Formula = 90.0                 # degrees the sheet turns through at the bend
     bend_tag: str | None = None
     offset: Formula = 0.0                 # sideways shift along the parent's edge
+    beyond: dict[Literal["left", "right"], Formula] = {}      # how far the panel reaches past the ends of its bend
     cut: dict[Corner, tuple[Formula, Formula]] = {}      # straight cut across a corner: size along, size across
 
 
@@ -68,6 +69,12 @@ class FaceTag(Strict):
     side: Literal["bottom", "top"]
 
 
+class Weld(Strict):
+    """Two panels that touch, joined over their whole contact. The solid treats them as one piece of sheet metal."""
+    tag: str
+    panels: tuple[str, str]
+
+
 class Sheet(Strict):
     thickness: Formula
     inside_radius: Formula
@@ -75,6 +82,7 @@ class Sheet(Strict):
     panels: dict[str, Panel] = Field(min_length=1)
     relief: Relief | None = None
     holes: tuple[Hole, ...] = ()
+    welds: tuple[Weld, ...] = ()
     faces: dict[str, FaceTag] = {}
 
     @model_validator(mode="after")
@@ -83,8 +91,8 @@ class Sheet(Strict):
         for name, panel in self.panels.items():
             joined = (panel.joins, panel.edge, panel.bend)
             if not seen:
-                if any(joined) or panel.width is None:
-                    raise ValueError(f"panel '{name}' comes first, so it needs a width and no 'joins', 'edge' or 'bend'")
+                if any(joined) or panel.beyond or panel.width is None:
+                    raise ValueError(f"panel '{name}' comes first, so it needs a width and no 'joins', 'edge', 'bend' or 'beyond'")
             elif {"start_left", "start_right"} & panel.cut.keys():
                 raise ValueError(f"panel '{name}' is bent at its start edge, so only its end corners can be cut")
             elif not all(joined) or panel.joins not in seen:
@@ -96,15 +104,19 @@ class Sheet(Strict):
         for item in [*self.holes, *self.faces.values()]:
             if item.panel not in self.panels:
                 raise ValueError(f"unknown panel '{item.panel}'")
-        tags = [item.tag for item in self.holes] + list(self.faces)
+        for weld in self.welds:
+            if len(set(weld.panels)) != 2 or not set(weld.panels) <= self.panels.keys():
+                raise ValueError(f"weld '{weld.tag}' needs two different panels of this part")
+        tags = [item.tag for item in (*self.holes, *self.welds)] + list(self.faces)
         if len(set(tags)) != len(tags):
-            raise ValueError("two holes or faces have the same tag")
+            raise ValueError("two holes, welds or faces have the same tag")
         return self
 
     def formulas(self) -> list[Formula]:
         return [self.thickness, self.inside_radius, *self.at,
                 *(value for item in self.panels.values()
                   for value in (item.length, item.width, item.offset, item.angle) if value is not None),
+                *(value for item in self.panels.values() for value in item.beyond.values()),
                 *(value for item in self.panels.values() for size in item.cut.values() for value in size),
                 *((self.relief.width, self.relief.depth) if self.relief else ()),
                 *(value for item in self.holes for value in (*item.at, item.diameter, item.length) if value is not None)]
@@ -181,6 +193,7 @@ OUTWARD = {"start": (-1.0, 0.0), "end": (1.0, 0.0), "left": (0.0, 1.0), "right":
 
 
 class _Bend(NamedTuple):
+    child: "_Placed"
     tag: str
     parent: "_Placed"
     edge: str
@@ -206,6 +219,7 @@ class _Cut(NamedTuple):
 class _Notch(NamedTuple):
     tag: str
     panel: "_Placed"
+    corner: tuple[float, float]    # where the bend ends
     width: float
     depth: float
     box: tuple[float, float, float, float] | None      # along from, across from, along to, across to
@@ -297,6 +311,8 @@ class SheetPart:
                 self._hang(name, item)
         self.cuts = [self._cut(item) for item in sheet.holes]
         self.notches = [notch for bend in self.bends.values() for notch in self._reliefs(bend)]
+        self.weld_centres: dict[str, tuple] = {}
+        self.weld_lengths = self._weld_lengths()
 
     def _corner_cuts(self, item: Panel) -> dict[str, tuple[float, float]]:
         return {corner: (self.value(a), self.value(b)) for corner, (a, b) in item.cut.items()}
@@ -317,14 +333,17 @@ class SheetPart:
         centre = _add(middle, parent.n, reach if up else -reach)
         towards = _add((0.0, 0.0, 0.0), parent.n, -1.0 if up else 1.0)
         radial = _turn(towards, out, angle)
-        placed = _Placed(name, self.value(item.length), width, _add(centre, radial, reach),
+        left, right = (self.value(item.beyond.get(side, 0.0)) for side in ("left", "right"))
+        if min(left, right) < 0.0:
+            raise ValueError(f"Panel '{name}' cannot reach a negative distance past its bend.")
+        placed = _Placed(name, self.value(item.length), width + left + right, _add(centre, radial, reach),
                          _turn(out, _add((0.0, 0.0, 0.0), towards, -1.0), angle),
                          _add((0.0, 0.0, 0.0), radial, -1.0 if up else 1.0), self._corner_cuts(item))
-        placed.o = placed.point(0.0, offset)
-        placed.bends["start"] = (-width / 2.0, width / 2.0, angle)
+        placed.o = placed.point(0.0, offset + (left - right) / 2.0)
+        placed.bends["start"] = ((left - right - width) / 2.0, (left - right + width) / 2.0, angle)
         parent.bends[item.edge] = (offset - width / 2.0, offset + width / 2.0, angle)
         self.panels[name] = placed
-        self.bends[name] = _Bend(item.bend_tag or f"{name}_bend", parent, item.edge, up, angle, offset - width / 2.0,
+        self.bends[name] = _Bend(placed, item.bend_tag or f"{name}_bend", parent, item.edge, up, angle, offset - width / 2.0,
                                  offset + width / 2.0, _add(centre, placed.v, offset), towards, out)
 
     def _cut(self, item: Hole) -> _Cut:
@@ -338,31 +357,34 @@ class SheetPart:
         return _Cut(item.tag, item.kind, panel, along, across, width, half if item.runs == "along" else half[::-1])
 
     def _reliefs(self, bend: _Bend):
-        """The notch on each side where a bend stops short of the edge, or meets a bend round the corner.
+        """Notches in both panels of a bend, where it stops short of the edge or meets a bend round the corner.
 
         A side that needs a notch and has none is reported with no width and no depth, so the forming check fails.
         """
-        panel, (first, last) = bend.parent, bend.parent.reach(bend.edge)
         relief = self.sheet.relief
         width, depth = (self.value(relief.width), self.value(relief.depth)) if relief else (0.0, 0.0)
         if relief and min(width, depth) <= 0.0:
             raise ValueError("A bend relief needs a width and a depth above 0.")
-        for number, side, gap, end in ((1, -1.0, bend.low - first, bend.low), (2, 1.0, last - bend.high, bend.high)):
+        sides = []
+        for panel, edge, number in ((bend.parent, bend.edge, 1), (bend.child, "start", 3)):
+            (first, last), (low, high, _) = panel.reach(edge), panel.bends[edge]
+            sides += [(panel, edge, number, -1.0, low - first, low), (panel, edge, number + 1, 1.0, last - high, high)]
+        for panel, edge, number, side, gap, end in sides:
             tag = f"{bend.tag}_relief_{number}"
             if gap <= 1e-9:
-                corner = panel.at_edge(bend.edge, end, 0.0)
-                if self._bends_touching(panel, (*corner, *corner), bend.edge):
-                    yield _Notch(tag, panel, 0.0, 0.0, None)
+                corner = panel.at_edge(edge, end, 0.0)
+                if number < 3 and self._bends_touching(panel, (*corner, *corner), edge):
+                    yield _Notch(tag, panel, panel.at_edge(edge, end, 0.0), 0.0, 0.0, None)
                 continue
             if relief is None:
-                yield _Notch(tag, panel, 0.0, 0.0, None)
+                yield _Notch(tag, panel, panel.at_edge(edge, end, 0.0), 0.0, 0.0, None)
                 continue
-            points = [panel.at_edge(bend.edge, end, 0.0), panel.at_edge(bend.edge, end + side * min(width, gap), depth)]
+            points = [panel.at_edge(edge, end, 0.0), panel.at_edge(edge, end + side * min(width, gap), depth)]
             box = (*map(min, zip(*points)), *map(max, zip(*points)))
-            if self._bends_touching(panel, box, bend.edge) or box[0] < -1e-9 or box[2] > panel.length + 1e-9 \
+            if self._bends_touching(panel, box, edge) or box[0] < -1e-9 or box[2] > panel.length + 1e-9 \
                     or max(-box[1], box[3]) > panel.width / 2.0 + 1e-9:
                 raise ValueError(f"The relief '{tag}' cuts into another bend or right across panel '{panel.name}'.")
-            yield _Notch(tag, panel, width, depth, box)
+            yield _Notch(tag, panel, panel.at_edge(edge, end, 0.0), width, depth, box)
 
     @staticmethod
     def _bends_touching(panel: _Placed, box, own: str) -> bool:
@@ -375,26 +397,59 @@ class SheetPart:
                 return True
         return False
 
-    def solid(self):
-        from build123d import Axis, BuildPart, Face, Plane, Solid, Wire, insert
+    def _block(self, panel, along, across, length, width, low, height):
+        from build123d import Plane, Solid
+        return Solid.make_box(length, width, height, Plane(panel.point(along, across, low), x_dir=panel.u, z_dir=panel.n))
 
-        def block(panel, along, across, length, width, low, height):
-            return Solid.make_box(length, width, height, Plane(panel.point(along, across, low), x_dir=panel.u, z_dir=panel.n))
+    def _panel_solid(self, panel: _Placed):
+        from build123d import Face, Solid, Wire
+
+        if panel.cut:
+            outline = Face(Wire.make_polygon([panel.point(*corner) for corner in panel.outline()], close=True))
+            piece = Solid.extrude(outline, tuple(self.t * value for value in panel.n))
+        else:
+            piece = self._block(panel, 0.0, -panel.width / 2.0, panel.length, panel.width, 0.0, self.t)
+        for notch in self.notches:
+            if notch.panel is panel and notch.box:
+                a, b, c, d = notch.box
+                piece = piece.cut(self._block(panel, a, b, c - a, d - b, -self.t, 3.0 * self.t))
+        return piece
+
+    def _weld_lengths(self) -> dict[str, float]:
+        """Contact area of each weld over the sheet thickness. Panels may only touch where a weld joins them."""
+        from build123d import CenterOf
+
+        solids = {name: self._panel_solid(panel) for name, panel in self.panels.items()} if len(self.panels) > 1 else {}
+        welds, names, found = {frozenset(item.panels): item.tag for item in self.sheet.welds}, list(solids), {}
+        for i, first in enumerate(names):
+            for second in names[i + 1:]:
+                a, b, tag = solids[first], solids[second], welds.get(frozenset((first, second)))
+                touching = a.distance_to(b) < 1e-6
+                if touching and tag is None:
+                    raise ValueError(f"Panels '{first}' and '{second}' run into each other or touch without a weld.")
+                if tag is None:
+                    continue
+                joined = a.fuse(b)
+                contact = (a.area + b.area - joined.area) / 2.0 if touching else 0.0
+                if joined.volume < (a.volume + b.volume) * (1.0 - 1e-6):
+                    raise ValueError(f"The welded panels '{first}' and '{second}' run into each other.")
+                if contact < 1e-3:
+                    raise ValueError(f"The weld '{tag}' has nothing to join: '{first}' and '{second}' share no surface.")
+                found[tag] = contact / self.t
+                # The faces that vanish in the join are the contact, once from each panel.
+                moment = [sum(sign * face.area * getattr(face.center(CenterOf.MASS), axis)
+                              for shape, sign in ((a, 1.0), (b, 1.0), (joined, -1.0)) for face in shape.faces()) for axis in "XYZ"]
+                self.weld_centres[tag] = tuple(round(value / (2.0 * contact), 6) for value in moment)
+        return {item.tag: found[item.tag] for item in self.sheet.welds}
+
+    def solid(self):
+        from build123d import Axis, BuildPart, Face, Plane, Solid, insert
 
         pieces = []
         for name, panel in self.panels.items():
-            if panel.cut:
-                outline = Face(Wire.make_polygon([panel.point(*corner) for corner in panel.outline()], close=True))
-                piece = Solid.extrude(outline, tuple(self.t * value for value in panel.n))
-            else:
-                piece = block(panel, 0.0, -panel.width / 2.0, panel.length, panel.width, 0.0, self.t)
-            for notch in self.notches:
-                if notch.panel is panel and notch.box:
-                    a, b, c, d = notch.box
-                    piece = piece.cut(block(panel, a, b, c - a, d - b, -self.t, 3.0 * self.t))
-            pieces.append(piece)
+            pieces.append(self._panel_solid(panel))
             if bend := self.bends.get(name):
-                section = Face.make_rect(panel.width, self.t, Plane(
+                section = Face.make_rect(bend.high - bend.low, self.t, Plane(
                     _add(bend.centre, bend.towards, self.r + self.t / 2.0), x_dir=panel.v, z_dir=bend.out))
                 pieces.append(Solid.revolve(section, bend.angle, Axis(bend.centre, _cross(bend.towards, bend.out))))
         whole = pieces[0].fuse(*pieces[1:]).clean() if len(pieces) > 1 else pieces[0]
@@ -408,7 +463,7 @@ class SheetPart:
                     cut.panel.point(along, across, -self.t), z_dir=cut.panel.n)))
             if x != y:
                 i, j = (x - r, y) if x > y else (x, y - r)
-                whole = whole.cut(block(cut.panel, cut.along - i, cut.across - j, 2.0 * i, 2.0 * j, -self.t, 3.0 * self.t))
+                whole = whole.cut(self._block(cut.panel, cut.along - i, cut.across - j, 2.0 * i, 2.0 * j, -self.t, 3.0 * self.t))
         with BuildPart() as part:
             insert(whole)
         return part
@@ -461,10 +516,13 @@ class SheetPart:
         for bend in self.bends.values():
             for notch in self.notches:
                 if notch.tag.startswith(f"{bend.tag}_relief_"):
-                    end = bend.low if notch.tag.endswith("1") else bend.high
                     found.append(Feature(tag=notch.tag, kind="relief", axis=notch.panel.n, size_mm=notch.width,
-                                         position_mm=notch.panel.point(*notch.panel.at_edge(bend.edge, end, 0.0), self.t / 2.0),
+                                         position_mm=notch.panel.point(*notch.corner, self.t / 2.0),
                                          measures={"depth_mm": notch.depth}))
+        for weld in self.sheet.welds:
+            panel = self.panels[weld.panels[0]]
+            found.append(Feature(tag=weld.tag, kind="weld", axis=panel.n, size_mm=self.weld_lengths[weld.tag],
+                                 position_mm=self.weld_centres[weld.tag]))
         return found
 
     def regions(self) -> list[TaggedRegion]:
@@ -498,10 +556,12 @@ class SheetPart:
             x, y = OUTWARD[bend.edge]
             out = (x * ux - y * uy, x * uy + y * ux)
             middle = self._flat_point(frame, *bend.parent.at_edge(bend.edge, (bend.low + bend.high) / 2.0, 0.0))
-            placed[name] = (_add(middle, out, strip), out)
-            strips.append((bend, strip, self._corners((middle, out), strip, panel.width),
-                           self._flat_point((middle, out), strip / 2.0, -panel.width / 2.0),
-                           self._flat_point((middle, out), strip / 2.0, panel.width / 2.0)))
+            width, (low, high, _) = bend.high - bend.low, panel.bends["start"]
+            # The bend is off the middle of a panel that reaches further past one end of it.
+            placed[name] = (self._flat_point((middle, out), strip, (low + high) / 2.0), out)
+            strips.append((bend, strip, self._corners((middle, out), strip, width),
+                           self._flat_point((middle, out), strip / 2.0, -width / 2.0),
+                           self._flat_point((middle, out), strip / 2.0, width / 2.0)))
         areas = {**{name: [self._flat_point(placed[name], *corner) for corner in panel.outline()]
                     for name, panel in self.panels.items()},
                  **{bend.tag: corners for bend, _, corners, *_ in strips}}
@@ -564,6 +624,8 @@ def flat_report(sheet: Sheet, params: ConceptParameters, k_factor: float | None)
     return {
         "concept_id": params.concept_id, "units": "mm",
         "status": "CALCULATED" if k_factor is not None else "NOT_EVALUATED",
+        "welds": [{"tag": item.tag, "panels": list(item.panels), "length_mm": round(part.weld_lengths[item.tag], 3)}
+                  for item in sheet.welds],
         "note": None if k_factor is not None else
                 "No K-factor is stated for this sheet and press, so the blank size is only a range.",
         "blank_range_mm": {"k_factor": [round(k, 3) for k in K_RANGE], "low": low, "high": high},

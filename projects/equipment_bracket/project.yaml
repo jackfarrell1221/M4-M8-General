@@ -39,6 +39,7 @@ dfm:
     hole_to_bend: {requirement: EQB-MFG-001}
     relief_width: {requirement: EQB-MFG-001}
     relief_depth: {requirement: EQB-MFG-001}
+    weld_length: {requirement: EQB-MFG-001}
     bolt_edge_distance: {requirement: EQB-MFG-001}
     bolt_spacing: {requirement: EQB-MFG-001}
 

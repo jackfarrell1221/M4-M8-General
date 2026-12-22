@@ -17,11 +17,11 @@ HOLES = ("bolt_hole", "locating_hole", "slot")
 class Feature(Strict):
     """One formed or cut feature. ``measures`` holds the distances its template knows, in mm."""
     tag: str
-    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief"]
+    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld"]
     position_mm: tuple[float, float, float]
     axis: tuple[float, float, float]
-    size_mm: float = Field(ge=0.0, description="Hole diameter, slot width, inside bend radius, flat flange length or "
-                                               "relief width. A relief of 0 is one that the bend needs and lacks")
+    size_mm: float = Field(ge=0.0, description="Hole diameter, slot width, inside bend radius, flat flange length, "
+                                               "weld length or relief width. A relief of 0 is one that the bend needs and lacks")
     measures: dict[str, float] = {}
 
     def value(self, measure: str) -> float | None:
@@ -47,8 +47,8 @@ class Rule(Strict):
     label: str
     kinds: tuple[str, ...]
     measure: str
-    limit_is: Literal["factor_t", "formula", "diameter_mm"] = "formula"
-    default: str | None = None
+    limit_is: Literal["factor_t", "formula", "diameter_mm", "mm"] = "formula"
+    default: str | float | None = None
     message: str = "{feature}: {value} mm < {limit} mm"
     limit_decimals: int = 2
     metric: str | None = None
@@ -87,6 +87,8 @@ def rule_limit(rule: Rule, source, sizes: dict[str, float]) -> float:
         raise ValueError(f"The rule '{rule.label}' has no limit.")
     if isinstance(source, str):
         return sum(factor * sizes[name] for name, factor in formula(source).items())
+    if rule.limit_is == "mm":
+        return float(source)
     return float(source) * sizes["t"] if rule.limit_is == "factor_t" else float(source) / 2.0
 
 

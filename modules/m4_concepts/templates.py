@@ -79,4 +79,8 @@ def generate_concept(
     elif draft_locators and review.draft_locators:
         dfm_res.warnings.append(review.draft_locators)
     dfm_res.warnings.extend(review.open_items)
+    if welds := [item for item in features if item.kind == "weld"]:
+        dfm_res.warnings.append(
+            "ASSUMPTION: " + ", ".join(f"{item.tag} ({item.size_mm:.1f} mm)" for item in welds) + " join the full sheet thickness. "
+            "Weld size, weld strength, heat effects and distortion are not checked.")
     return artifact, dfm_res

@@ -151,6 +151,38 @@ templates:
       faces:
         base_bottom: {panel: base, side: bottom}
         upright_outer_face: {panel: upright, side: bottom}
+  L_welded_gussets:
+    label: L with welded side gussets
+    parameters: *gus
+    editable: *gus
+    # The gussets are bent up from the sides of the base. They and the upright reach past
+    # their bends, so each gusset meets the inner face of the upright and is welded to it.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t + R, 0, 0]
+      relief: {width: relief_width_mm, depth: relief_depth_mm}
+      panels:
+        base: {length: base_length_mm - t - R, width: base_width_mm}
+        upright: {joins: base, edge: start, bend: up, bend_tag: base_bend, length: height_mm - t - R,
+                  beyond: {left: t + R, right: t + R}}
+        gusset_left: {joins: base, edge: left, bend: up, length: gusset_height_mm - t - R, width: gusset_length_mm,
+                      offset: (base_length_mm - t - R - gusset_length_mm) / 2 - gusset_gap_mm,
+                      beyond: {left: gusset_gap_mm + R},
+                      cut: {end_right: [gusset_height_mm - t - R - gusset_tip_mm, gusset_length_mm - gusset_tip_mm]}}
+        gusset_right: {joins: base, edge: right, bend: up, length: gusset_height_mm - t - R, width: gusset_length_mm,
+                       offset: gusset_gap_mm - (base_length_mm - t - R - gusset_length_mm) / 2,
+                       beyond: {right: gusset_gap_mm + R},
+                       cut: {end_left: [gusset_height_mm - t - R - gusset_tip_mm, gusset_length_mm - gusset_tip_mm]}}
+      holes:
+        - {tag: bolt_hole_left, panel: base, at: [bolt_from_upright_mm - R, -bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+        - {tag: bolt_hole_right, panel: base, at: [bolt_from_upright_mm - R, bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+      welds:
+        - {tag: weld_left, panels: [gusset_left, upright]}
+        - {tag: weld_right, panels: [gusset_right, upright]}
+      faces:
+        base_bottom: {panel: base, side: bottom}
+        upright_outer_face: {panel: upright, side: bottom}
 
 # Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
 aliases:

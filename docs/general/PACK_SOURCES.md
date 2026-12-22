@@ -11,6 +11,7 @@ The pack is a DRAFT. No engineer has approved it. The full research note, with l
 | Flange length 4t | The Fabricator, Protolabs | Guide |
 | Bolt centre to edge 1.2 d, bolt spacing 2.4 d | EN 1993-1-8 summary. Spacing is 2.2 d along the load and 2.4 d across it | Building-steel standard, used as screening advice |
 | Bend relief 1.5t wide, t + R deep | SendCutSend, Protocase and handbook advice, read as search extracts. Widths run from 0.5t to 1.5t | Guide. Not confirmed on the full pages |
+| Weld length 30 mm | EN 1993-1-8 4.5.1(2), for fillet welds, read as search extracts. The clause asks for the larger of 30 mm and 6 throats | Not confirmed in the standard. Building-steel rule, used as screening advice |
 | Failure modes | Published bracket failure studies, SSAB bending advice, weld-nut test procedure | Springback and edge corrosion are engineering judgement |
 | Random vibration and shock tests | ISO 16750-3 (2007 and 2012 text), VW 80000 (December 2022) | The 2023 edition of ISO 16750-3 was not available |
 

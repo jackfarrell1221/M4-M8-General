@@ -33,12 +33,14 @@ angled_tab:
 | `length`, `width` | Flat sizes, without the bend. Without a width, the panel is as wide as the edge it is on. `offset` moves it along that edge |
 | `angle` | Degrees the sheet turns through, 90 if left out. At 90 degrees a flat length is the outside size less `t + R` for each bend |
 | `cut` | Straight cut across a corner, for a taper or a gusset: `cut: {end_left: [along, across]}`. Corners are `end_left`, `end_right` and, on the first panel only, `start_left` and `start_right`. Two cuts can meet at a point |
+| `beyond` | How far a panel reaches past the `left` or `right` end of its bend, so that it can meet another panel |
+| `welds` | `{tag: weld_left, panels: [gusset_left, upright]}`. The two panels must touch. They are joined over their whole contact at full thickness, which is an assumption |
 | `at` of a hole | Distance from the panel's start edge, then sideways from its middle. The start edge is where the panel joins its parent |
 | Slot | Give a hole a `length`. `runs` is `along` or `across`. Use `kind: slot` for a locating slot. A bolt in a slot stays a bolt hole, and is measured at its worst position |
 | `relief` | One size for every notch. A notch is cut on each side where a bend stops short of the edge. Depth runs from the start of the bend |
 | `faces` | Tags for the faces that a project clamps or loads. `bottom` and `top` follow the sheet round its bends |
 
-The builder refuses a part whose panels run into each other when bent, or overlap when flat. A cut flange is checked at its shortest side, so one that ends in a point at its bend fails the flange rule. Two bends that meet at a corner need both flanges shortened, with relief between them.
+The builder refuses a part whose panels run into each other or touch without a weld when bent, or overlap when flat. A cut flange is checked at its shortest side, so one that ends in a point at its bend fails the flange rule. Two bends that meet at a corner need both flanges shortened, with relief between them.
 
 Raise `version` in `family.yaml` when the pack changes, and `family_version` in each project.
 
@@ -46,7 +48,7 @@ Raise `version` in `family.yaml` when the pack changes, and `family_version` in 
 
 Copy `projects/equipment_bracket/` and edit its files. Point each interface at a hole or face tag of the new shape, choose the forming rules, and list the concepts. Every value needs a source. Mark the ones that have none as assumptions.
 
-- List `relief_width` and `relief_depth` in `dfm.rules`. Without them a missing relief is not checked.
+- List `relief_width`, `relief_depth` and `weld_length` in `dfm.rules` for a shape that has them. A feature that no rule covers does not pass M4.
 - A rule that cannot be measured does not pass. For example, a part with a single bolt has no bolt spacing. Name that hole under `not_checked` with the reason.
 - For an exact flat size, set `k_factor` to the place of the K-factor in the requirements file. Without it only a range is given.
 
@@ -60,6 +62,8 @@ This does not solve anything. The flat pattern is in `m4_concepts/<concept>_flat
 
 ## Not covered
 
-Ribs, embosses, hems, welds, curved outlines and holes across a bend. These need a builder in `templates.py`.
+Ribs, embosses, hems, curved outlines and holes across a bend. These need a builder in `templates.py`.
 
-A bent gusset is joined to the part only at its own bend. Without a weld to the upright it adds little stiffness.
+A bent gusset is joined to the part only at its own bend. Without a weld to the upright it adds little stiffness: compare `L_side_gussets` with `L_welded_gussets`.
+
+Weld strength, heat effects and distortion are not checked. Stress at the end of a weld is not reliable, because the model has a sharp corner there. The DFMEA and the test plan do not mention welds yet.

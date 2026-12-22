@@ -199,13 +199,24 @@ Jack approved this on 22 December 2026 as the standard way to add brackets. `doc
 - `L_side_gussets`, an L with two bent, tapered gussets, was added as data only. It runs M4 to M8 without solving, and its three decks pass preflight.
 - A bend too short for 3 elements at the normal size gets a finer mesh. In `angled_tab`, bends of 10, 20, 30, 45 and 60 degrees now get 3 or 4 elements across. Before, those below 60 got 1 or 2. C5's bends are long enough, so its mesh is unchanged.
 
-**What the bent gussets do.** They are joined only at their own bend, not to the upright. In the M5 screen, vertical stiffness goes from 3.61 to 4.02 kN/mm and fore-aft from 0.839 to 0.850, for 54 g more. Useful gussets need a weld to the upright, which the description cannot model yet.
+- `L_welded_gussets` has the same gussets, reaching the upright and welded to it. It runs M4 to M8 without solving, and its three decks pass preflight.
+
+**What the gussets do, from the M5 screen.** Invented sizes, 42 mm high and 28 mm long, 3 mm sheet. No solve.
+
+| | Plain L | Bent gussets | Welded gussets |
+|---|---|---|---|
+| Mass, limit 400 g | 315.1 g | 359.5 g | 395.6 g |
+| Vertical stiffness | 3.61 kN/mm | 3.83 kN/mm | 5.53 kN/mm |
+| Fore-aft stiffness | 0.838 kN/mm | 0.830 kN/mm | 2.92 kN/mm |
+| First mode | 120 Hz | 120 Hz | 196 Hz |
 
 **Choices to review**
 
 | Choice | Why | If wrong |
 |---|---|---|
 | A tapered flange is measured at its shortest side | The press tool has to hold the whole bend | Pointed gussets fail the flange rule |
+| A weld joins the full thickness over the whole contact | The simplest join. Every output lists it as an assumption | Stiffness is too high for a smaller weld |
+| Weld length at least 30 mm | EN 1993-1-8 gives no load to a shorter fillet weld. Read as search extracts, not in the standard | Short welds fail that a shop would accept |
 | Relief width at least 1.5t | Shop advice runs from 0.5t to 1.5t. Taken from search extracts, not from a standard | Good parts with a narrow notch fail |
 | Relief depth at least t + R from the start of the bend | Shop advice gives t + R from the bend line, which asks for less | Notches slightly deeper than needed |
 | A flange that needs relief and has none fails | A missing notch must not pass | None |
@@ -218,4 +229,5 @@ Jack approved this on 22 December 2026 as the standard way to add brackets. `doc
 - The flat size needs a K-factor for the sheet and press. None is stated, so the L-bracket blank is a range, 134.0 to 135.1 mm by 100 mm.
 - Shallow bends make large models. `angled_tab` has 110,000 nodes at 60 degrees, 213,000 at 20 and 443,000 at 10. None of these has been solved.
 - Tool access is not evaluated beside a bend of more than 90 degrees.
-- Ribs, embosses, hems and welds are not covered.
+- Weld strength is not checked, and no failure mode or test covers a weld.
+- Ribs, embosses and hems are not covered.
