@@ -80,7 +80,7 @@ class RunnerTests(DraftingCase):
         self.assertEqual(draft.no_failure_mode[0].requirement_id, "SRB-QUA-002")
         saved = DraftFile.model_validate_json((self.out / "dfmea_draft.json").read_text(encoding="utf-8"))
         self.assertEqual(saved, draft)
-        steps = [json.loads(line) for line in (self.out / "ai_steps.jsonl").read_text(encoding="utf-8").splitlines()]
+        steps = [json.loads(line) for line in (self.out / "dfmea_steps.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(steps), 2)
         for field in ("model", "model_sha256", "prompt_sha256", "source_sha256", "reply", "checks", "attempt", "seconds"):
             self.assertIn(field, steps[0])
