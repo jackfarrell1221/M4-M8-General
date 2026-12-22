@@ -86,7 +86,9 @@ function render() {
     "<details><summary>Requirements: " + states.filter(([, items]) => items.length).map(([label, items]) => items.length + " " + label.toLowerCase()).join(", ") +
     "</summary>" + states.filter(([, items]) => items.length).map(([label, items]) => "<p><strong>" + label + "</strong></p><ul>" + items.map(([id, item]) =>
       "<li>" + escapeHtml(id + " · " + (item.failure_modes?.join(", ") || item.note)) + "</li>").join("") + "</ul>").join("") + "</details></article>" +
-    section("dfmea", "Failure modes") + section("test_plan", "Tests");
+    section("dfmea", "Failure modes") + section("test_plan", "Tests") +
+    '<article class="card" id="use"><h2>Use the approved lines</h2><p>This saves the approved lines to the project folder. No run uses them until you ask for it.</p>' +
+    '<button data-save>Save approved lines</button><pre id="saved" hidden></pre></article>';
 }
 async function load(name) {
   editing = "";
@@ -117,6 +119,15 @@ function changes(form, item) {
 $("draft").addEventListener("click", event => {
   const button = event.target.closest("button"), id = button?.closest("article")?.id;
   if (!id) return;
+  if (button.hasAttribute("data-save")) {
+    api("/api/drafts/" + encodeURIComponent(view.name) + "/save-approved", {}).then(saved => {
+      message("");
+      $("saved").hidden = false;
+      $("saved").textContent = saved.lines + " lines saved to " + saved.file + "\n\nuv run --no-sync python -m scripts.run_project " +
+        saved.project + " --all-concepts --with-approved " + saved.file + " --out runs/<name>";
+    }).catch(error => message(error.message));
+    return;
+  }
   if (button.hasAttribute("data-cancel")) { editing = ""; render(); return; }
   const action = button.dataset.action;
   if (action === "edit") { editing = id; render(); $(id).querySelector("textarea").focus(); return; }

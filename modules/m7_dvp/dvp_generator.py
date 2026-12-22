@@ -107,6 +107,8 @@ def generate_dvp_from_spec(
     requirements = spec["requirements"]
     planned = [PlannedVerification.model_validate(row) for row in
                (project.lookup(project.verification.planned) if project.verification.planned else [])]
+    planned += [PlannedVerification.model_validate(row) for needs, row in project.approved_tests
+                if needs is None or feature_kinds is None or needs in feature_kinds]
     activities = {case.dvp_id: case for case in [*cae_cases, *physical_tests, *planned]}
     if len(activities) != len(cae_cases) + len(physical_tests) + len(planned):
         raise ValueError("Duplicate DVP activity ID")

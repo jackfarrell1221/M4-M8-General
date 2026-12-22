@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from copy import copy
@@ -20,6 +21,7 @@ from core.family import (
 from schemas.pipeline import ConceptParameters, Interface
 
 PROJECTS = ROOT / "projects"
+APPROVED_LINES = "approved_lines.json"   # a run's own copy of the approved lines it used
 
 
 class ProjectParameter(Limits):
@@ -249,6 +251,7 @@ class Project:
         for file in (self.requirements_path, self.sop_path):
             if not file.is_file():
                 raise ConfigError(f"{path}: file not found: {file}")
+        self.approved, self.approved_bytes, self.approved_source, self.approved_tests = None, b"", None, ()
         self.wording = self._read_wording()
         self.failure_modes, self.load_cases, self.verification = (
             read_content(name, self.folder, self.family.folder) for name in FILES)
@@ -417,6 +420,29 @@ class Project:
         other.spec = self.spec.model_copy(update={"cad_review": review})
         return other
 
+    def with_approved(self, path: Path, *, sha256: str | None = None) -> Project:
+        """This project with the drafted lines an engineer approved, after its own rows.
+
+        Every line is checked against today's sources. A saved run passes the hash it recorded instead, so that it
+        reopens with exactly the lines it used.
+        """
+        from modules.agents import approved
+
+        if self.approved:
+            raise ConfigError("Approved lines are already loaded.")
+        content = Path(path).read_bytes()
+        if sha256 and hashlib.sha256(content).hexdigest() != sha256:
+            raise ConfigError(f"{path} changed since this run was made.")
+        file = approved.read_approved(content, self)
+        if not sha256:
+            approved.confirm(file, approved.book_of_part(file.part, self))
+        other = copy(self)
+        other.approved, other.approved_bytes, other.approved_source = file, content, Path(path)
+        other.failure_modes = self.failure_modes.model_copy(
+            update={"modes": (*self.failure_modes.modes, *approved.failure_modes(file))})
+        other.approved_tests = approved.planned_tests(file)
+        return other
+
     @cached_property
     def aliases(self) -> dict[str, tuple[str, ...]]:
         """Words for each dimension, in match order."""
@@ -440,7 +466,10 @@ def run_project(run: Path) -> Project:
         saved = None
     if not saved:
         return load_project()
-    return load_project(ROOT / saved["file"] if saved.get("file") else saved["id"])
+    project = load_project(ROOT / saved["file"] if saved.get("file") else saved["id"])
+    if lines := saved.get("approved_lines"):
+        return project.with_approved(run / lines["file"], sha256=lines["sha256"])
+    return project
 
 
 def available_projects(root: Path = PROJECTS) -> tuple[list[Project], dict[str, str]]:

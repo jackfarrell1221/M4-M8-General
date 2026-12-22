@@ -403,10 +403,12 @@ function renderM6(data) {
     const suggestion = data.dfmea_suggestions?.[item.item_id];
     const ratings = current || item;
     const priority = current?.action_priority || "PENDING_REVIEW";
+    const drafted = data.manifest?.project?.approved_lines?.rows?.includes(item.item_id);
+    const unrated = drafted && [ratings.severity, ratings.occurrence, ratings.detection].every(value => value == null);
     const ratingsNote = suggestion && [ratings.severity, ratings.occurrence, ratings.detection].some(value => value == null) ?
       '<small class="muted">Suggested ' + [suggestion.severity, suggestion.occurrence, suggestion.detection].join(" / ") + '</small>' : '';
     return row([
-    escapeHtml(item.item_id), "<strong>" + escapeHtml(item.failure_mode) + "</strong>" +
+    escapeHtml(item.item_id) + (drafted ? '<small class="muted">AI draft, approved</small>' : ""), "<strong>" + escapeHtml(item.failure_mode) + "</strong>" +
       '<details><summary>Effect, cause and controls</summary>' +
       list([item.failure_effect, item.failure_cause, item.prevention_control, item.detection_control]) +
       '<p class="small">' + escapeHtml([...item.function_and_req_ids, item.linked_dvp_id].filter(Boolean).join(" · ")) + "</p></details>" +
@@ -414,7 +416,7 @@ function renderM6(data) {
         escapeHtml(item.item_id) + '">' + (current ? "Edit review" : "Review") + '</button>' : "") +
       (current ? '<p class="muted">' + escapeHtml([current.review_status === "DRAFT" ? "Draft review" : "Engineer reviewed",
         current.owner, current.due_date].filter(Boolean).join(" · ")) + '</p>' : ""),
-    [ratings.severity, ratings.occurrence, ratings.detection].map(escapeHtml).join(" / ") + ratingsNote,
+    (unrated ? "Not rated" : [ratings.severity, ratings.occurrence, ratings.detection].map(escapeHtml).join(" / ")) + ratingsNote,
     badge(dfmeaPriority[priority], priority === "H" ? "bad" : "warn") +
       (priority === "PENDING_REVIEW" && suggestion ? '<small class="muted">Demo ' +
         escapeHtml(dfmeaPriority[suggestion.action_priority]) + '</small>' : ''),

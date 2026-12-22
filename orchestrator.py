@@ -12,7 +12,7 @@ from pathlib import Path
 
 from core.family import ROOT
 from core.features import read_holes, read_kinds
-from core.project import Project, load_project, source_files
+from core.project import APPROVED_LINES, Project, load_project, source_files
 from modules.m4_concepts.templates import generate_concept
 from modules.m4_concepts.topo_opt import project_load_path
 from modules.m5_screening.screener import screen_concepts
@@ -69,13 +69,18 @@ def _run_m4_to_m8_pipeline(
     spec_name, sop_name = project.spec.requirements, project.spec.cae_sop
 
     run_dir.mkdir(parents=True, exist_ok=True)
+    about = {"id": project.id, "file": hash_files([project.path])[0]["path"], "family": project.family.id, "family_version": project.family.spec.version}
+    if project.approved:
+        (run_dir / APPROVED_LINES).write_bytes(project.approved_bytes)
+        about["approved_lines"] = {"file": APPROVED_LINES, "sha256": hashlib.sha256(project.approved_bytes).hexdigest(),
+                                   "source": hash_files([project.approved_source])[0]["path"]}
     manifest_path.write_text(json.dumps({
         "run_id": run_id,
         "status": "RUNNING",
         "started_at": run_started.isoformat(),
         "python_version": platform.python_version(),
         "calculix_binary": find_ccx_binary(),
-        "project": {"id": project.id, "file": hash_files([project.path])[0]["path"], "family": project.family.id, "family_version": project.family.spec.version},
+        "project": about,
         "source_inputs": hash_files(project.input_files()),
         "source_code": hash_files(source_files()),
     }, indent=2), encoding="utf-8")
@@ -193,6 +198,12 @@ def _run_m4_to_m8_pipeline(
     # --- M6: Design Risk Analysis (DFMEA) ---
     print(f"\n=== [M6] Drafting AIAG-VDA 7-step DFMEA for {selected_id} ===")
     m6_dir = run_dir / "m6_dfmea"
+    if project.approved:
+        from modules.agents.approved import confirm_for_part
+        from modules.agents.run_input import read_run_features
+
+        about["approved_lines"]["rows"] = confirm_for_part(project, read_run_features(m4_dir, selected_id), selected_artifact.parameters)
+        generated_paths.append(run_dir / APPROVED_LINES)
     dfmea_rows = generate_dfmea(
         selected_artifact, out_dir=m6_dir, project=project,
         feature_kinds=(kinds := read_kinds(m4_dir / f"{selected_id}_features.json")),
@@ -329,7 +340,7 @@ def _run_m4_to_m8_pipeline(
         "completed_at": now().isoformat(),
         "python_version": platform.python_version(),
         "calculix_binary": find_ccx_binary(),
-        "project": {"id": project.id, "file": hash_files([project.path])[0]["path"], "family": project.family.id, "family_version": project.family.spec.version},
+        "project": about,
         "source_inputs": hash_files(project.input_files()),
         "source_code": hash_files(source_files()),
         "selected_concept_id": selected_id,

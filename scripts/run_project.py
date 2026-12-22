@@ -48,6 +48,12 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
         request_data["assumption"] = (f"{nominal.concept_id} modelled at {thickness:g} mm instead of its nominal "
                                       f"{nominal.thickness_mm:g} mm. This thickness is an assumption, not an approved tolerance.")
         print(f"ASSUMPTION: {request_data['assumption']}")
+    if lines := getattr(args, "with_approved", None):
+        try:
+            project = project.with_approved(lines)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        print(f"Approved lines: {', '.join(item.line.line_id for item in project.approved.lines)} from {lines}")
     run_m4_to_m8_pipeline(run_dir=args.out, concept_parameters=concepts, project=project)
     request = args.out / "workbench_request.json"
     write_json(request, request_data)
@@ -84,6 +90,8 @@ def main() -> int:
                        help="Screen every concept, and take the one M5 recommends through M6 to M8")
     parser.add_argument("--assume-thickness", type=float, metavar="MM",
                         help="Model the concept in this sheet thickness, as a recorded assumption")
+    parser.add_argument("--with-approved", type=Path, metavar="FILE",
+                        help="Add the drafted failure modes and tests that an engineer approved, from projects/<id>/approved/")
     parser.add_argument("--solve", metavar="CASE",
                         help="Run one nominal, exploratory case, or all of them, with the installed CalculiX "
                              "executable, then write the M9 report")

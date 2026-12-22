@@ -19,9 +19,10 @@ from pathlib import Path
 from threading import Lock, RLock
 from urllib.parse import unquote, urlsplit
 
-from core.project import available_projects, load_project, run_project
+from core.project import APPROVED_LINES, PROJECTS, available_projects, load_project, run_project
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, is_working_load, read_plan, record_report, solve_and_record
+from modules.agents.approved import write_approved
 from modules.agents.review import Decision, decide, read_drafts, review_view
 from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
 from modules.m8_cae_prep.preflight import current_preflight, run_m8_preflight
@@ -475,6 +476,8 @@ class WorkbenchServer(ThreadingHTTPServer):
         run_id = "run-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
         path = RUNS / run_id
         path.mkdir(parents=True)
+        if "parent" in body and project.approved:
+            (path / APPROVED_LINES).write_bytes(project.approved_bytes)
         write_json(path / "workbench_request.json", request)
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
         try:
@@ -716,6 +719,13 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError("A run can be stopped while it is waiting at a review gate.")
                         write_json(path / "workbench_stop.json", {"timestamp": now()})
                         self.send_json({"stopping": True})
+                    elif len(parts) == 4 and parts[:2] == ["api", "drafts"] and parts[3] == "save-approved":
+                        folder = draft_path(parts[2])
+                        project = draft_project(folder)
+                        target = PROJECTS / project.id / "approved" / f"{folder.name}.json"
+                        saved = write_approved(folder, project, target)
+                        self.send_json({"file": target.relative_to(PROJECTS.parent).as_posix() if target.is_relative_to(PROJECTS.parent)
+                                        else target.name, "project": project.id, "lines": len(saved.lines)}, HTTPStatus.CREATED)
                     elif len(parts) == 4 and parts[:2] == ["api", "drafts"] and parts[3] == "decision":
                         folder = draft_path(parts[2])
                         decide(folder, draft_project(folder), Decision.model_validate(body))

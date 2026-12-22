@@ -19,7 +19,11 @@ def concept_of(run: Path) -> str:
 
 def features_of(run: Path) -> list[Feature]:
     """Features that the run's concept reported."""
-    path = run / "m4_concepts" / f"{concept_of(run)}_features.json"
+    return read_run_features(run / "m4_concepts", concept_of(run))
+
+
+def read_run_features(folder: Path, concept_id: str) -> list[Feature]:
+    path = folder / f"{concept_id}_features.json"
     if not path.is_file():
-        raise ValueError(f"{run} has no feature list for its concept.")
+        raise ValueError(f"{path} is missing. The concept reported no features.")
     return [Feature.model_validate(item) for item in json.loads(path.read_text(encoding="utf-8"))["features"]]

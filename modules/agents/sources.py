@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, field
 
 from core.content import applies
-from core.family import read_yaml
+from core.family import ROOT, read_yaml
 from core.features import Feature
 from core.project import Project
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
@@ -17,6 +18,26 @@ def _measure(name: str, value: float) -> str:
     base, _, unit = name.rpartition("_")
     place = " distance" if base in ("edge", "bend", "tool") else ""
     return f"{base.replace('_', ' ')}{place} {value:g} {'%' if unit == 'pct' else unit}"
+
+
+RECALLS = ROOT / "knowledge" / "recalls.json"
+
+
+def record_sha256(record: dict) -> str:
+    """The parts of a public record that an acceptance covers."""
+    kept = {key: record[key] for key in ("date", "component", "text", "consequence")}
+    return hashlib.sha256(json.dumps(kept, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def accepted_records(project: Project) -> list[Source]:
+    """Public failure records that a person accepted for this project and that have not changed since."""
+    if not RECALLS.is_file():
+        return []
+    data = json.loads(RECALLS.read_text(encoding="utf-8"))
+    if project.id not in data["projects"]:
+        return []
+    return [Source("public_record", key, f"{item['component']}, {item['date']}: {item['text']} {item['consequence']}")
+            for key, item in data["records"].items() if (given := item["accepted"]) and given["sha256"] == record_sha256(item)]
 
 
 class NoWording(ValueError):
@@ -97,6 +118,7 @@ class SourceBook:
             found.append(Source("test", item.dvp_id, f"{item.name}. {item.acceptance_criterion} Samples: {item.sample_plan}.",
                                 requirement_ids=tuple(item.req_ids)))
 
+        found += accepted_records(project)
         sources = {(item.kind, item.id): item for item in found}
         if len(sources) != len(found):
             raise ValueError("Two sources have the same ID.")

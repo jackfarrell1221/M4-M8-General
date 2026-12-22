@@ -50,11 +50,14 @@ def read_part(folder: Path) -> dict:
     return json.loads((folder / PART).read_text(encoding="utf-8"))
 
 
-def book_of_draft(folder: Path, project: Project) -> SourceBook:
+def book_of_part(part: dict, project: Project) -> SourceBook:
     """Today's wording, library and tests, with the part as it was drafted for."""
-    part = read_part(folder)
     concept = project.concept(part["concept"]) if part["concept"] else None
     return SourceBook.from_project(project, [Feature.model_validate(item) for item in part["features"]], concept)
+
+
+def book_of_draft(folder: Path, project: Project) -> SourceBook:
+    return book_of_part(read_part(folder), project)
 
 
 def read_drafts(folder: Path) -> dict[str, DraftFile]:
@@ -81,35 +84,43 @@ class Reviewed(BaseModel):
     edited: bool
     history: list[dict]
     content_sha256: str
+    cited: list[tuple[str, str]]
+
+
+def judge(role: str, line: DfmeaLine | TestLine, history: list[dict], edited: bool, others: dict[str, Reviewed],
+          book: SourceBook) -> Reviewed:
+    """Check a line against these sources and work out whether its last decision still holds.
+
+    ``others`` holds the failure modes judged before a test line, because a test is approved for one exact failure mode.
+    """
+    findings = check_line(line, book, by_engineer=edited)
+    cited = {(c.source_kind, c.source_id): source.sha256 for c in claims(line).values()
+             if (source := book.get(c.source_kind, c.source_id))}
+    content = {"line": line.model_dump(mode="json"), "edited": edited,
+               "sources": {f"{kind}:{key}": digest for (kind, key), digest in cited.items()}}
+    if isinstance(line, TestLine):
+        if (mode := others.get(line.failure_line_id)) is None:
+            findings.append(Finding("link", "failure_line_id", f"There is no drafted failure mode {line.failure_line_id}."))
+        else:
+            content["failure_mode"] = mode.content_sha256
+    digest, last, state = _digest(content), history[-1] if history else None, "open"
+    if last and last["action"] != "edit":
+        state = {"approve": "approved", "reject": "rejected"}[last["action"]]
+        if last["content_sha256"] != digest or (state == "approved" and label(findings) == "Needs fixing"):
+            state = "lapsed"
+    return Reviewed(role=role, line=line, state=state, label=label(findings), findings=findings, edited=edited,
+                    history=history, content_sha256=digest, cited=list(cited))
 
 
 def reviewed_lines(folder: Path, project: Project) -> dict[str, Reviewed]:
-    """Check every line again against today's sources and work out whether its last decision still holds."""
+    """Every line of a draft as it stands today, with its last edit applied."""
     book, history, result = book_of_draft(folder, project), read_history(folder), {}
     for role, draft in read_drafts(folder).items():
         for item in draft.lines:
             line, decisions = item.line, history.get(item.line.line_id, [])
-            edits = [entry for entry in decisions if entry["action"] == "edit"]
-            if edits:
+            if edits := [entry for entry in decisions if entry["action"] == "edit"]:
                 line = type(line).model_validate(edits[-1]["line"])
-            findings = check_line(line, book, by_engineer=bool(edits))
-            cited = {f"{c.source_kind}:{c.source_id}": source.sha256 for c in claims(line).values()
-                     if (source := book.get(c.source_kind, c.source_id))}
-            content = {"line": line.model_dump(mode="json"), "sources": cited}
-            if isinstance(line, TestLine):
-                mode = result.get(line.failure_line_id)
-                if mode is None:
-                    findings.append(Finding("link", "failure_line_id", f"There is no drafted failure mode {line.failure_line_id}."))
-                else:
-                    content["failure_mode"] = mode.content_sha256
-            digest, last = _digest(content), decisions[-1] if decisions else None
-            state = "open"
-            if last and last["action"] != "edit":
-                state = {"approve": "approved", "reject": "rejected"}[last["action"]]
-                if last["content_sha256"] != digest or (state == "approved" and label(findings) == "Needs fixing"):
-                    state = "lapsed"
-            result[line.line_id] = Reviewed(role=role, line=line, state=state, label=label(findings), findings=findings,
-                                            edited=bool(edits), history=decisions, content_sha256=digest)
+            result[line.line_id] = judge(role, line, decisions, bool(edits), result, book)
     return result
 
 

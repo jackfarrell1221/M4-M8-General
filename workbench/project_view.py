@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from core.project import Project, load_project, run_project
+from core.project import APPROVED_LINES, Project, load_project, run_project
 
 CORE = ("thickness_mm", "height_mm", "base_length_mm", "base_width_mm")
 
@@ -12,7 +12,9 @@ CORE = ("thickness_mm", "height_mm", "base_length_mm", "base_width_mm")
 def project_of(path: Path, request: dict) -> Project:
     """The project of a run. A run that has not written its manifest yet is known by its request."""
     if request.get("project") and not (path / "run_manifest.json").is_file():
-        return load_project(request["project"])
+        project = load_project(request["project"])
+        lines = path / APPROVED_LINES
+        return project.with_approved(lines) if lines.is_file() else project
     return run_project(path)
 
 
