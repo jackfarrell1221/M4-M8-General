@@ -13,7 +13,7 @@ Jack wants the pipeline to work for all similar stamped or sheet-metal parts, wi
 | Starting point | Stays as it is. The general version is a separate project | Jack |
 | Build order | General core first, agents after it | Jack chose this on 22 December |
 | Whole plan (`PLAN.md`) | Proposed, not approved | Jack has approved only the build order |
-| Detailed phase 1 build plan | Not written. Jack stopped that work and moved it to this project | Next task |
+| Phase 1 build plan | Approved by Jack on 22 December and built on branch `phase1-build-plan`. Not pushed or merged | See section 9 |
 
 ## 2. Starting point
 
@@ -55,7 +55,7 @@ The reference files are in `baseline/c5`. `scripts/compare_c5_baseline.py` compa
 1. **Crash cases are screening only.** LC1, LC2, LC4 and LC7 solve, but the model has no plasticity data. LC4 peaks at about 13,000 MPa, which has no physical meaning. They need an approved elastic-plastic curve from coupon tests.
 2. **Permanent set is not evaluated.** An elastic model always springs back to zero, so that reading proves nothing.
 3. **Requirements have no wording.** `inputs/srb_req_001.json` has 94 IDs with section, priority and method, but no requirement sentences. The M6 and M7 agents need the full SRB-REQ-001 Rev B text.
-4. **Floor contact is simplified.** Every deck clamps the floor bolt area. Only the working-load deck also supports the rest of the floor pad, because its load is purely downward. The other seven use the clamp alone, so fore-aft stiffness and first mode are conservative. Contact with bolt preload is not modelled. `docs/m9-m13-handoff.md` wrongly says the vertical-stiffness deck has the pad support too. That deck pulls upward, so it does not.
+4. **Floor contact is simplified.** Every deck clamps the floor bolt area. Only the working-load deck also supports the rest of the floor pad, because its load is purely downward. The other seven use the clamp alone, so fore-aft stiffness and first mode are conservative. Contact with bolt preload is not modelled. `docs/m9-m13-handoff.md` now says this correctly.
 5. **C5's gussets are fused boxes with no bend.** C5 has no true flat pattern. This matters for M11, not for M4 to M8.
 6. **Geometry uses nominal thickness.** Minimum-tolerance thickness, weld-nut mass, bend relief and vehicle interfaces are open.
 7. **There is little AI today.** A model is called for dimension edits, the workbench assistant and mesh notes. `ai_log.jsonl` records ordinary code steps only. If the model is missing, these calls fall back to rules.
@@ -66,7 +66,7 @@ The reference files are in `baseline/c5`. `scripts/compare_c5_baseline.py` compa
 
 ## 5. What ties the code to C5
 
-Read from the code at `d461c45`. This is the work list for phase 1.
+Read from the code at `d461c45`. Phase 1 removed these. The table is kept as the record of what changed.
 
 | Place | What is fixed |
 |---|---|
@@ -93,11 +93,7 @@ Read from the code at `d461c45`. This is the work list for phase 1.
 
 ## 6. What to do next
 
-### Now
-1. Confirm the folder works: install, run the tests, rebuild C5 without solving, compare with the reference.
-2. Write the detailed phase 1 build plan and show it to Jack. Change no pipeline code before he approves it.
-
-### Phase 1, general core (proposed order, for the build plan to confirm)
+### Phase 1, general core (built, see section 9)
 
 | Step | Build | Done when |
 |---|---|---|
@@ -132,3 +128,36 @@ C5 keeps its current fused-gusset shape, so results can be compared like for lik
 - `docs/m9-m13-handoff.md`: the files that downstream modules read.
 - `docs/general/PLAN.md`: proposed architecture, family packs, agents, gates and local model options.
 - The project files also hold the pipeline modules PDF (M0 to M20), if Jack uploaded it.
+
+## 9. Phase 1 as built
+
+**Verified on 22 December 2026, on Jack's laptop**
+
+- The seat riser runs M4 to M8 from `inputs/srb_req_001.json`. All 14 compared C5 files match `baseline/c5`, apart from the approved plan additions (`dvp_package` 1.1.0, interface list, named probes).
+- The eight saved C5 solver outputs, read through the named probes, give the same values and outcomes as the reference M9 report. No C5 case was solved again.
+- C1 to C5 match `baseline/general`, apart from one decision. Jack decided that locating holes count in the hole-to-bend check. C4 now fails it, 8.40 mm against 9.50 mm, and C2, which failed before, now reports 9.75 mm against 11.00 mm.
+- The L-bracket in `projects/equipment_bracket` runs M4 to M8, passes its forming rules, and all three decks pass preflight.
+- One L-bracket case was solved, `EQB-DVP-02-SHOCK-Z`, 584 N down with an 11.97 N m moment. The bolt reactions add up to 584.0 N. M9 reads the same values as a direct read of the output file.
+- The workbench opens both projects, and starts a run of either.
+
+**L-bracket result. Every input is an assumption, so this tests the software and not a design.**
+
+| Quantity | Value | Limit | Reading |
+|---|---|---|---|
+| Peak von Mises stress, M8 | 878 MPa | below 355 MPa | FAIL, screening only |
+| Highest stress 2 mm or more outside the clamp edge | about 270 MPa | | Not a check |
+| Hand estimate, full base width in bending | 228 MPa | | Not a check |
+| Coarse M5 stress, 99.5th percentile | 122 MPa | below 355 MPa | Pass |
+| Loaded face movement | 0.71 mm | none stated | Reported |
+
+The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge makes that stress depend on the mesh, so it is not a strength figure. It is not proof of strength either. The M5 pass and the M8 fail differ because M5 leaves out the top 0.5% of elements.
+
+**Seat requirements.** All 94 are linked to a planned check, test or review. Only three have a numeric simulation limit: SRB-PER-001, SRB-PER-005 and SRB-PER-006. Ten more appear in screening cases with no configured limit. The rest rely on tests, system analyses, inspections and document reviews, which have not been done.
+
+**Open, not changed in code**
+
+- The Action Priority formula in M6 is a demonstration rule. It disagrees with the published table on 276 of 1,000 rating combinations.
+- C5's first mode may fall to about 19.7 Hz at the minimum sheet thickness of 2.57 mm, against 20 Hz. This is an estimate, not a solve.
+- C5's 12 mm clamp radius is larger than standard hardware for its bolt.
+- The bend is meshed with about three elements across its arc. Refine it before quoting a bend stress.
+- The old Streamlit page, `app.py`, still works on C5 only.

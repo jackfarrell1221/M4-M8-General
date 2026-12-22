@@ -130,7 +130,7 @@ def run_topology_load_path(
     draw = ImageDraw.Draw(rgb)
     resultant = (force_x_N**2 + force_z_N**2) ** 0.5
     draw.text((8, 8), f"M4 Topology Load Path ({width_mm:g}x{height_mm:g} mm XZ | {load_path.case} {resultant / 1000:g} kN)", fill=(20, 30, 50))
-    # Mark load arrow & floor supports
+    # Mark load arrow & supports
     lx, ly = load_col * scale, 32 + 4 + load_row * scale
     tip = (lx + 26 * int(np.sign(force_x_N)), ly - 18 * int(np.sign(force_z_N)))
     draw.line([(lx, ly), tip], fill=(220, 40, 40), width=3)

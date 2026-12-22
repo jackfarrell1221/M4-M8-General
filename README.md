@@ -4,6 +4,8 @@ VAIPER takes the **rear-inboard driver-seat riser foot** in `SRB-REQ-001` Rev B 
 
 The companion documents are *VAIPER Project 1: AI-led Seat Bracket Demonstrator – Pipeline Modules* and *Driver Seat Riser Bracket – Requirements Specification*. The runnable requirements are in [`inputs/srb_req_001.json`](inputs/srb_req_001.json).
 
+This repository is the general version. The part now lives in a project file, [`projects/seat_riser/`](projects/seat_riser/project.yaml), and the rules for formed, bolted brackets live in a family pack, [`families/formed_bolted_bracket/`](families/formed_bolted_bracket/family.yaml). A second project, [`projects/equipment_bracket/`](projects/equipment_bracket/project.yaml), shows a plain L-bracket. Every value in it is an assumption for testing the software.
+
 Contributors can start with the [reproducible C5 example](examples/c5/README.md) and the [M9–M13 handoff](docs/m9-m13-handoff.md). The example regenerates CAD, the DVP and RTM, and all eight C5 CalculiX decks from the tracked inputs.
 
 ## Start locally
@@ -26,6 +28,14 @@ uv run --no-sync python orchestrator.py
 uv run --no-sync streamlit run app.py
 uv run --no-sync python -m unittest discover -s tests -v
 ```
+
+### Run another project
+
+```powershell
+uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>
+```
+
+This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the project beside the run list before selecting **Run M4–M8**. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A shape that no template covers needs a new builder in the family pack.
 
 ### Assistant
 
@@ -198,7 +208,7 @@ Minimum SICN and inverse gamma are the mesh quality measures used here. The repo
 
 ## Read a baseline run
 
-1. **M4** generates five concepts for the same rear-inboard foot. The heavy hat variant flags a hole-to-bend violation.
+1. **M4** generates five concepts for the same rear-inboard foot. The heavy hat (C2) and the U-channel (C4) flag hole-to-bend violations. Locating holes and slots count in that check.
 2. **M5** ranks the concepts using DFM, mass and structural estimates.
 3. **M6 → M7** produces the selected bracket’s risk draft and traces the verification plan back to requirements such as `SRB-SAF-003`.
 4. **M8** produces eight solver decks. The workbench displays the mesh report and provides the two include files used by the decks.
