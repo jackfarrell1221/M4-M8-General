@@ -45,6 +45,10 @@ dfm:
     pressed_to_bend: {requirement: EQB-MFG-001}
     pressed_to_hole: {requirement: EQB-MFG-001}
     pressed_spacing: {requirement: EQB-MFG-001}
+    bend_rib_reach: {requirement: EQB-MFG-001}
+    bend_rib_to_hole: {requirement: EQB-MFG-001}
+    bend_rib_to_edge: {requirement: EQB-MFG-001}
+    bend_rib_spacing: {requirement: EQB-MFG-001}
     bolt_edge_distance: {requirement: EQB-MFG-001}
     bolt_spacing: {requirement: EQB-MFG-001}
 

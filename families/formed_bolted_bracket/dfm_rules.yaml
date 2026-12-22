@@ -104,6 +104,36 @@ rules:
     default: 3.0*t
     message: "Distance {value} mm from {feature} to the next pressed shape < {limit} mm"
     note: Engineering judgement. It uses the same distance as a hole.
+  bend_rib_reach:
+    label: Reach of a rib across a bend
+    kinds: [bend_rib]
+    measure: reach_mm
+    bound: at_most
+    default: 4.0*t
+    message: "Reach {value} mm of {feature} > {limit} mm"
+    note: Shop advice for a 45 degree gusset, read as the length of its flat side. Measured from the end of the bend.
+  bend_rib_to_hole:
+    label: Rib across a bend to hole distance
+    kinds: [bend_rib]
+    measure: hole_mm
+    only_if_measured: true
+    default: 8.0*t
+    message: "Distance {value} mm from {feature} to a hole < {limit} mm"
+  bend_rib_to_edge:
+    label: Rib across a bend to edge distance
+    kinds: [bend_rib]
+    measure: edge_mm
+    only_if_measured: true
+    default: 8.0*t + R
+    message: "Distance {value} mm from {feature} to an edge < {limit} mm"
+  bend_rib_spacing:
+    label: Rib across a bend to the next pressed shape
+    kinds: [bend_rib]
+    measure: pressed_mm
+    only_if_measured: true
+    default: 8.0*t
+    message: "Distance {value} mm from {feature} to the next pressed shape < {limit} mm"
+    note: Engineering judgement. It uses the same distance as a hole.
   tool_access:
     label: Tool access clearance
     kinds: [bolt_hole]

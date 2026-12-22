@@ -17,7 +17,7 @@ HOLES = ("bolt_hole", "locating_hole", "slot")
 class Feature(Strict):
     """One formed or cut feature. ``measures`` holds the distances its template knows, in mm."""
     tag: str
-    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld", "pressed"]
+    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld", "pressed", "bend_rib"]
     position_mm: tuple[float, float, float]
     axis: tuple[float, float, float]
     size_mm: float = Field(ge=0.0, description="Hole diameter, slot width, inside bend radius, flat flange length, "
@@ -127,8 +127,9 @@ def run_rule(name: str, rule: Rule, use: RuleUse, source, features: list[Feature
 
 
 def read_kinds(path: Path) -> set[str]:
-    """Kinds of feature that a concept reported."""
-    return {item["kind"] for item in json.loads(path.read_text(encoding="utf-8"))["features"]}
+    """Kinds of feature that a concept reported. A rib across a bend is pressed too, so it counts as both."""
+    kinds = {item["kind"] for item in json.loads(path.read_text(encoding="utf-8"))["features"]}
+    return kinds | {"pressed"} if "bend_rib" in kinds else kinds
 
 
 def read_holes(path: Path) -> dict[str, str]:

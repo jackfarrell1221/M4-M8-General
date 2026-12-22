@@ -188,7 +188,7 @@ The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge make
 
 Jack approved this on 22 December 2026 as the standard way to add brackets. `docs/general/ADD_A_BRACKET.md` explains how. C1 to C5 keep their own code.
 
-`core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from one description in `family.yaml`. It covers flat panels with cut corners, bends of any angle below 180 degrees, round holes, slots, bend relief, welds between touching panels, and ribs and round embosses on a flat panel.
+`core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from one description in `family.yaml`. It covers flat panels with cut corners, bends of any angle below 180 degrees, round holes, slots, bend relief, welds between touching panels, ribs and round embosses on a flat panel, and ribs across a bend.
 
 **Verified**
 
@@ -222,10 +222,25 @@ Jack approved this on 22 December 2026 as the standard way to add brackets. `doc
 
 Supplier sheets give S355MC a minimum elongation of 23% (A5) at 3 mm and 19% (A80) below 3 mm. The average stretch of the 5 mm rib is close to that, and its walls stretch more, so it may split. The volumes of ribs and embosses agree with hand calculations.
 
+**What a rib across the bend does, from the M5 screen.** `L_bend_rib`: one rib in the middle of the bend, reach 12 mm, 3 mm sheet. Invented sizes, no solve. Both widths run M4 to M8, and their three decks pass preflight.
+
+| | Plain L | 24 mm wide | 36 mm wide |
+|---|---|---|---|
+| Mass | 315.1 g | 314.9 g | 313.3 g |
+| Vertical stiffness | 3.61 kN/mm | 3.83 kN/mm | 3.82 kN/mm |
+| Fore-aft stiffness | 0.838 kN/mm | 1.203 kN/mm | 1.196 kN/mm |
+| First mode | 120 Hz | 138 Hz | 138 Hz |
+| M5 stress, limit 355 MPa | 122 MPa | 128 MPa | 125 MPa |
+| Growth of the sheet straight across the rib | - | 33% | 15% |
+
+The wide rib gives the same stiffness for less than half the stretch. The volume agrees with a sum over sections worked out by hand, and the outline agrees with the solid for bends up and down, at 45, 90 and 120 degrees and on every edge.
+
 **Choices to review**
 
 | Choice | Why | If wrong |
 |---|---|---|
+| Reach of a rib across a bend at most 4t | Shop advice for the flat side of a 45 degree gusset, from search extracts. The wording is unclear, and it is read here as the reach from the end of the bend | Longer ribs, which are stiffer, are refused |
+| 8t from such a rib to a hole, 8t + R to an edge | The same shop advice | Parts with closer holes are refused |
 | A rib or emboss keeps the full sheet thickness | Real thinning needs a forming simulation or supplier data | Mass, stiffness and strength come out too high |
 | Rib depth at most 3t; 3t to holes and edges, 3t + R to bends | Shop advice from search extracts, for steel in general. Edge advice runs from 2t upwards | A strong steel can split at less than 3t |
 | 3t between two pressed shapes | Engineering judgement | Shapes that fit closer are refused |
@@ -246,6 +261,7 @@ Supplier sheets give S355MC a minimum elongation of 23% (A5) at 3 mm and 19% (A8
 - Tool access is not evaluated beside a bend of more than 90 degrees.
 - Weld strength is not checked. Three failure modes and one inspection cover welds. Their ratings, the weld size, the ISO 5817 quality level and the sample count are open.
 - Splitting and thinning at a rib or emboss are not checked. The depth tolerance, least thickness, sample count and ratings are open.
-- A rib across the bend, a hole inside an emboss, and hems are not covered.
+- A rib across a bend meets the flat sheet at a sharp corner in the model, so stress there is not reliable. A real tool leaves a radius.
+- A hole inside an emboss, and hems, are not covered.
 - The rule of 3 elements across a radius checks the straight sides of a rib, not its round ends or a round emboss.
 - The loaded face of the control-unit bracket is modelled as rigid, so a rib on the upright would show no gain there.

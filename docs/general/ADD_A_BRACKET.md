@@ -38,6 +38,7 @@ angled_tab:
 | `at` of a hole | Distance from the panel's start edge, then sideways from its middle. The start edge is where the panel joins its parent |
 | Slot | Give a hole a `length`. `runs` is `along` or `across`. Use `kind: slot` for a locating slot. A bolt in a slot stays a bolt hole, and is measured at its worst position |
 | `pressed` | Ribs and round embosses: `{tag: base_rib, panel: base, at: [along, across], side: top, depth: .., width: .., length: ..}`. `at` is the middle of the shape. `side` is the side it stands out from. `width` is where the sheet leaves the flat, so it includes the sloping walls. Without a `length` it is a round emboss. `runs` is `along` or `across`. `wall_angle` is the steepest slope, 45 degrees if left out. The bends of the shape use the part's inside radius |
+| `bend_ribs` | A rib pressed into a bend from the outside: `{tag: bend_rib, panel: upright, reach: .., width: .., offset: ..}`. `panel` is the one that starts with the bend. `reach` runs from each end of the bend to where the ridge leaves the outer face. `width` is the opening in the middle of the bend. `offset` moves it sideways |
 | `relief` | One size for every notch. A notch is cut on each side where a bend stops short of the edge. Depth runs from the start of the bend |
 | `faces` | Tags for the faces that a project clamps or loads. `bottom` and `top` follow the sheet round its bends |
 
@@ -53,7 +54,7 @@ Copy `projects/equipment_bracket/` and edit its files. Point each interface at a
 
 - List `relief_width`, `relief_depth` and `weld_length` in `dfm.rules` for a shape that has them. A feature that no rule covers does not pass M4.
 - For a shape with welds, list the three weld failure modes and `weld_inspection` from the pack. `needs: weld` keeps them out of a concept without welds. M6 stops if a concept has welds and the project lists no weld mode.
-- For a shape with ribs or embosses, list the five `pressed_...` rules, the three failure modes with `needs: pressed` and `pressed_inspection`. M6 stops here too if no such mode is listed.
+- For a shape with ribs or embosses, list the five `pressed_...` rules, or the four `bend_rib_...` rules for a rib across a bend, the three failure modes with `needs: pressed` and `pressed_inspection`. M6 stops here too if no such mode is listed.
 - A rule that cannot be measured does not pass. For example, a part with a single bolt has no bolt spacing. Name that hole under `not_checked` with the reason.
 - For an exact flat size, set `k_factor` to the place of the K-factor in the requirements file. Without it only a range is given.
 
@@ -67,10 +68,12 @@ This does not solve anything. The flat pattern is in `m4_concepts/<concept>_flat
 
 ## Not covered
 
-Ribs across a bend, a hole inside an emboss, hems, curved outlines and holes across a bend. These need a builder in `templates.py`.
+A hole inside an emboss, hems, curved outlines and holes across a bend. These need a builder in `templates.py`.
 
 A bent gusset is joined to the part only at its own bend. Without a weld to the upright it adds little stiffness: compare `L_side_gussets` with `L_welded_gussets`.
 
-A pressed shape keeps the full sheet thickness in the model, which is an assumption. A press thins the sheet. `stretch_pct` in the features file is the average stretch if no metal is drawn in from around the shape, and some places stretch more. Compare it with the elongation of the steel. No rule judges it, and splitting is not checked.
+A pressed shape keeps the full sheet thickness in the model, which is an assumption. A press thins the sheet. `stretch_pct` in the features file is the average stretch if no metal is drawn in from around the shape, and some places stretch more. Compare it with the elongation of the steel. For a rib across a bend, `across_pct` is the growth straight across the rib at the bend. That is the larger one, because the ridge itself is shorter than the way round the corner. No rule judges these numbers, and splitting is not checked.
+
+A rib across a bend meets the flat sheet at a sharp corner in the model. Stress along that corner is not reliable.
 
 Weld strength, heat effects and distortion are not checked. Stress at the end of a weld is not reliable, because the model has a sharp corner there.

@@ -36,6 +36,7 @@ parameters:
   gusset_height_mm: {label: Gusset height, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
   gusset_tip_mm: {label: Gusset short side, unit: mm, above: 0.0, control: {min: 3, max: 30, step: 0.5}}
   gusset_gap_mm: {label: Gap from gusset to upright bend, unit: mm, above: 0.0, control: {min: 3, max: 30, step: 0.5}}
+  rib_reach_mm: {label: Rib reach from the bend, unit: mm, above: 0.0, control: {min: 5, max: 40, step: 0.5}}
   rib_length_mm: {label: Rib length, unit: mm, above: 0.0, control: {min: 10, max: 120, step: 0.5}}
   bolt_from_upright_mm: {label: Bolt distance from upright, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
 
@@ -206,6 +207,27 @@ templates:
       faces:
         base_bottom: {panel: base, side: bottom}
         upright_outer_face: {panel: upright, side: bottom}
+  L_bend_rib:
+    label: L with a rib across the bend
+    parameters: &bendrib [thickness_mm, height_mm, base_length_mm, base_width_mm, inside_bend_radius_mm, bolt_hole_dia_mm,
+                          bolt_spacing_mm, bolt_from_upright_mm, rib_reach_mm, rib_width_mm]
+    editable: *bendrib
+    # One rib pressed into the middle of the bend from the outside.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t + R, 0, 0]
+      panels:
+        base: {length: base_length_mm - t - R, width: base_width_mm}
+        upright: {joins: base, edge: start, bend: up, bend_tag: base_bend, length: height_mm - t - R}
+      holes:
+        - {tag: bolt_hole_left, panel: base, at: [bolt_from_upright_mm - R, -bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+        - {tag: bolt_hole_right, panel: base, at: [bolt_from_upright_mm - R, bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+      bend_ribs:
+        - {tag: bend_rib, panel: upright, reach: rib_reach_mm, width: rib_width_mm}
+      faces:
+        base_bottom: {panel: base, side: bottom}
+        upright_outer_face: {panel: upright, side: bottom}
 
 # Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
 aliases:
@@ -229,6 +251,7 @@ aliases:
   base_length_mm: [base length, footprint length, length]
   base_width_mm: [base width, width]
   rib_depth_mm: [rib depth, gusset depth, rib]
+  rib_reach_mm: [rib reach]
   rib_length_mm: [rib length]
   rib_width_mm: [rib width, gusset width]
   thickness_mm: [sheet thickness, thickness, gauge]

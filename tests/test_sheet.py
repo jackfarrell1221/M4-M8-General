@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from core.family import ConfigError, load_family
-from core.features import RuleUse, run_rule
+from core.features import RuleUse, read_kinds, run_rule
 from core.project import load_project
 from core.sheet import Sheet, SheetPart, evaluate, flat_report
 from modules.m4_concepts.dfm_check import run_rules
@@ -347,6 +347,84 @@ class TestSheet(unittest.TestCase):
                 ([{}, {"at": [35, 0]}], {}, "another pressed shape"), ([{"side": "bottom"}], {}, "has to stay flat")):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 self.pressed(*shapes, **more)
+
+    def bend_rib(self, front=None, relief=None, holes=(), faces=None, **rib):
+        data = simple(front=front, relief=relief, holes=holes).model_dump()
+        data.update(faces=faces or {}, bend_ribs=[{"tag": "rib", "panel": "front", "reach": 10, "width": 14, **rib}])
+        return SheetPart(Sheet.model_validate(data), l_params("plain_L"))
+
+    def test_a_rib_across_a_bend_has_the_volume_of_its_sections(self):
+        """Slice the part square to the bend. In each slice the tool and the sheet over it end at two straight lines."""
+        part = SheetPart(FAMILY.sheets["L_bend_rib"], l_params("L_bend_rib", rib_reach_mm=12.0, rib_width_mm=24.0))
+        plain = SheetPart(FAMILY.sheets["plain_L"], l_params("plain_L")).solid().part.volume
+        rib, t, r = part.bend_ribs[0], 3.0, 3.0
+
+        def corner(cut, radius):
+            """Area of a rounded square corner on the bend's side of a 45 degree line, from the line's reach along each side."""
+            to_line = (2 * radius - cut) / math.sqrt(2)          # from the centre of the rounding
+            if to_line >= radius:
+                return 0.0
+            if cut >= radius:
+                return cut ** 2 / 2 - (1 - math.pi / 4) * radius ** 2
+            return radius ** 2 * math.acos(to_line / radius) - to_line * math.sqrt(radius ** 2 - to_line ** 2)
+
+        def below(y, radius):
+            y = abs(y)
+            if y <= radius * math.cos(rib.slope):
+                return radius - math.sqrt(radius ** 2 - y ** 2)
+            return radius + (y - radius / math.cos(rib.slope)) / math.tan(rib.slope)
+
+        steps, wide = 20000, 40.0
+        added = 0.0
+        for i in range(steps):
+            y = wide * (i + 0.5) / steps
+            tool = 12.0 + t + r - math.sqrt(2) * below(y, r)                    # reach on the outer faces
+            over = 12.0 + t + r + math.sqrt(2) * (t - below(y, r + t)) - 2 * t   # reach on the inner faces
+            added += 2 * wide / steps * (corner(over, r) - corner(tool, r + t))
+        solid = part.solid().part
+        self.assertAlmostEqual(solid.volume - plain, added, delta=0.05)
+        self.assertTrue(solid.is_valid)
+        self.assertAlmostEqual(solid.center().Y, 0.0, places=5)
+
+    def test_a_rib_across_a_bend_follows_the_bend(self):
+        from build123d import Vertex
+
+        for front, relief in (({}, None), ({"bend": "down"}, None), ({"angle": 45}, None), ({"angle": 120}, None),
+                              ({"edge": "start"}, None), ({"edge": "left"}, None), ({"edge": "right", "bend": "down"}, None),
+                              ({"width": 30, "offset": 4, "beyond": {"left": 1}}, (3, 6))):
+            with self.subTest(front=front):
+                part = self.bend_rib(front, relief, offset=3)
+                solid, rib = part.solid().part, part.bend_ribs[0]
+                inner = part.t if rib.bend.up else 0.0
+                # The printed outline is where the rib really leaves the inner faces of both panels.
+                creases = [edge for edge in solid.edges() if edge.length < 40]
+                for name, outline in rib.prints.items():
+                    for point in outline[2:-2:6]:
+                        spot = Vertex(*part.panels[name].point(*point, inner))
+                        self.assertLess(min(edge.distance_to(spot) for edge in creases), 0.02)
+                part.flat(0.4)
+
+    def test_a_rib_across_a_bend_measures_and_refuses(self):
+        hole = {"tag": "hole", "panel": "base", "at": [30, 0], "diameter": 6}
+        rib = self.bend_rib(holes=[hole]).features()[-1]
+        self.assertEqual((rib.kind, rib.measures["reach_mm"]), ("bend_rib", 10.0))
+        # On the inner face the ridge ends further out: t / sin 45 along the panel, less the thickness.
+        tip = 10 + 2 * math.sqrt(2) - 2
+        self.assertAlmostEqual(rib.measures["hole_mm"], 60 - 30 - 3 - tip, places=3)
+        with tempfile.TemporaryDirectory() as folder:
+            for reach, passed in ((12.0, True), (12.5, False)):
+                params = l_params("L_bend_rib", rib_reach_mm=reach, rib_width_mm=24.0)
+                artifact, result = generate_concept(params, Path(folder), project=load_project("equipment_bracket"))
+                self.assertEqual(result.passed, passed, result)
+                self.assertTrue(any("sharp corner" in item for item in result.warnings))
+            self.assertIn("pressed", read_kinds(Path(folder) / f"{params.concept_id}_features.json"))
+        near = {**hole, "at": [48, 0]}
+        for options, message in (({"width": 5}, "too small"), ({"reach": 0}, "above 0"), ({"holes": [near]}, "a hole"),
+                                 ({"reach": 25}, "the edge of its panel"), ({"offset": 15}, "the edge of its panel"),
+                                 ({"panel": "base"}, "starts with a bend"),
+                                 ({"faces": {"face": {"panel": "base", "side": "top"}}}, "has to stay flat")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.bend_rib(**options)
 
     def test_welded_gussets_join_the_upright_and_touching_without_a_weld_is_refused(self):
         params = l_params("L_welded_gussets", **{**GUSSETS, "relief_width_mm": 6.0})

@@ -83,10 +83,13 @@ def generate_concept(
         dfm_res.warnings.append(
             "ASSUMPTION: " + ", ".join(f"{item.tag} ({item.size_mm:.1f} mm)" for item in welds) + " join the full sheet thickness. "
             "Weld size, weld strength, heat effects and distortion are not checked.")
-    if pressed := [item for item in features if item.kind == "pressed"]:
+    if pressed := [item for item in features if item.kind in ("pressed", "bend_rib")]:
         dfm_res.warnings.append(
             "ASSUMPTION: " + ", ".join(
-                f"{item.tag} ({item.measures['depth_mm']:g} mm deep, sheet {item.measures['stretch_pct']:.0f}% longer on average)"
+                f"{item.tag} ({item.measures['depth_mm']:.1f} mm deep, sheet {item.measures['stretch_pct']:.0f}% longer on average)"
                 for item in pressed) + " keep the full sheet thickness. A press thins the sheet there, more in some places than the "
             "average, so mass, stiffness and strength can be lower than calculated. Splitting is not checked.")
+        if any(item.kind == "bend_rib" for item in pressed):
+            dfm_res.warnings.append("ASSUMPTION: a rib across a bend meets the flat sheet at a sharp corner in the model. "
+                                    "Stress along that corner is not reliable.")
     return artifact, dfm_res
