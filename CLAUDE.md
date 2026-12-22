@@ -21,6 +21,7 @@ uv run --no-sync python -m scripts.run_c5_example --out runs/<name>    # M4 to M
 uv run --no-sync python -m scripts.compare_c5_baseline runs/<name>     # must report MATCH
 uv run --no-sync python -m scripts.compare_general_baseline runs/<name> # C1 to C5 and the C5 run files
 uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>  # any project
+uv run --no-sync python -m scripts.run_project seat_riser --all-concepts --solve all --fast --out runs/<name>  # ask first: solves, about 15 minutes
 uv run --no-sync python -m workbench.server                            # http://127.0.0.1:8876
 ```
 

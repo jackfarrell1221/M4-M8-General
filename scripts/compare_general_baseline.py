@@ -47,9 +47,11 @@ def snapshot_concepts(only: set[str] | None = None) -> dict:
     """Build, check, screen and draft the DFMEA for the default concepts, or only for those named."""
     with TemporaryDirectory() as directory:
         out = Path(directory)
-        built = [generate_concept(params, out_dir=out) for params in load_project().concepts()
+        # The reference was saved before missing locating features failed M4. The gate has its own tests.
+        project = load_project().without_locator_gate()
+        built = [generate_concept(params, out_dir=out, project=project) for params in project.concepts()
                  if only is None or params.concept_id in only]
-        screening = screen_concepts(built, out_dir=out / "m5")
+        screening = screen_concepts(built, out_dir=out / "m5", project=project)
         return json.loads(json.dumps({
             "m4": [{"artifact": artifact.model_dump(exclude=PATH_KEYS), "dfm": dfm.model_dump()}
                    for artifact, dfm in built],

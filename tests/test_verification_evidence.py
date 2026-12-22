@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, read_plan, record_report, solve_and_record
+from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, fast_settings, read_plan, record_report, solve_and_record
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
 from modules.m8_cae_prep.ccx_runner import CcxRunResult
 from workbench.server import run_detail, workbench_artifacts
@@ -106,6 +106,33 @@ class TestVerificationEvidence(unittest.TestCase):
         self.assertEqual(len(evidence["inputs"]), 3)
         self.assertIn(evidence["output_files"][0], workbench_artifacts(self.run))
         self.assertFalse((mesh / "C5_PER_WORK.dat").exists())
+
+    def test_fast_settings_keep_the_model_and_only_elastic_decks_lose_their_increments(self):
+        deck = ("*ELASTIC\n210000, 0.3\n*STEP, NLGEOM, INC=100\n*STATIC, SOLVER=PARDISO\n0.1, 1.0, 1e-4, 0.2\n"
+                "*CLOAD\n1, 1, 5.0\n*END STEP\n")
+        fast, changes = fast_settings(deck)
+        self.assertEqual(fast, deck.replace("0.1, 1.0, 1e-4, 0.2", "1.0, 1.0, 1e-4, 1.0"))
+        self.assertEqual(changes, ["whole load in one increment"])
+        for card in ("*PLASTIC\n355.0, 0.0\n", "*CONTACT PAIR, INTERACTION=PAD\nA, B\n"):
+            self.assertEqual(fast_settings(card + deck), (card + deck, []))
+        linear = "*STEP\n*STATIC\n*CLOAD\n1, 1, 5.0\n*END STEP\n*STEP\n*FREQUENCY\n10\n*END STEP\n"
+        self.assertEqual(fast_settings(linear)[0], linear.replace("*STATIC\n", "*STATIC, SOLVER=PARDISO\n")
+                         .replace("*FREQUENCY\n", "*FREQUENCY, SOLVER=PARDISO\n"))
+
+    def test_a_fast_solve_leaves_the_saved_deck_alone_and_records_the_deck_it_ran(self):
+        mesh = self.run / "m8_cae"
+        mesh.mkdir()
+        (mesh / "mesh_report.json").write_text('{"concept_id":"C5"}', encoding="utf-8")
+        deck = write_preflight_deck(mesh)
+        deck.write_text(deck.read_text(encoding="utf-8") + "\n*STEP\n*STATIC\n*END STEP\n", encoding="utf-8")
+        before = deck.read_bytes()
+        result = CcxRunResult(job_name="C5_PER_WORK", ccx_available=True, completed=True, acceptance_status="EXPLORATORY_ONLY")
+        with patch("modules.m7_dvp.evidence.run_calculix_deck", return_value=result):
+            record = solve_and_record(self.run, "DVP-04-WORK", allow_exploratory=True, fast=True)
+        self.assertEqual(deck.read_bytes(), before)
+        self.assertIn("SOLVER=PARDISO", (self.run / record["execution"]["deck_file"]).read_text(encoding="utf-8"))
+        self.assertIn(record["execution"]["deck_file"], record["output_files"])
+        self.assertEqual(self.status("SRB-PER-001"), "EVALUATED")
 
     def test_working_load_verification_requires_approved_inputs_and_assembly(self):
         mesh = self.run / "m8_cae"

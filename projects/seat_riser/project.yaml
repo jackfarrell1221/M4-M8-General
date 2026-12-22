@@ -71,6 +71,7 @@ dfm:
 cad_review:
   locating_features: [locating_hole_B, locating_slot_C]
   missing_locators: "SRB-INT-008: Concept has no modeled B/C locating features."
+  locators_required: true  # Jack Farrell, 22 December 2026: a concept without them fails M4.
   draft_locators: "SRB-INT-008: Draft locator centers and slot orientation need the vehicle mating drawing."
   open_items:
     - "SRB-CST-001: CAD mass covers the bracket solid. Verify the assembled foot and four-foot set."

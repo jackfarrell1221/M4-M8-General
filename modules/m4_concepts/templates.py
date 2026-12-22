@@ -75,7 +75,11 @@ def generate_concept(
     review = project.spec.cad_review
     tags = {region.tag for region in regions}
     if review.missing_locators and not set(review.locating_features) <= tags:
-        dfm_res.warnings.append(review.missing_locators)
+        if review.locators_required:
+            dfm_res.violations.append(review.missing_locators)
+            dfm_res.passed = False
+        else:
+            dfm_res.warnings.append(review.missing_locators)
     elif review.draft_locators and (draft_locators or project.family.template(params.template_name).draft_layout):
         dfm_res.warnings.append(review.draft_locators)
     dfm_res.warnings.extend(review.open_items)

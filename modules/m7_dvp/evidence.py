@@ -213,8 +213,27 @@ def record_report(run: Path, submission: EvidenceSubmission) -> dict:
     return _save(run, record)
 
 
+def fast_settings(deck: str) -> tuple[str, list[str]]:
+    """Solver settings that shorten a run without changing the model: PARDISO, and the whole load in one increment.
+
+    One increment is only safe while the part is elastic and has no contact. The answer then depends on the final
+    load alone, and CalculiX still cuts the increment if it does not converge. Other decks keep their increments.
+    """
+    changes = []
+    for card in ("STATIC", "FREQUENCY"):
+        deck, count = re.subn(rf"(?im)^\*{card}[ \t]*$", f"*{card}, SOLVER=PARDISO", deck)
+        if count:
+            changes.append(f"*{card} solved with PARDISO")
+    if not re.search(r"(?im)^\*(PLASTIC|CONTACT PAIR|CONTACT|CREEP|USER MATERIAL|DEFORMATION PLASTICITY)\b", deck):
+        deck, count = re.subn(r"(?im)^(\*STATIC\b[^\n]*\n)[ \t]*[\d.eE+-]+[ \t]*,[ \t]*1\.0[ \t]*,[ \t]*([\d.eE+-]+)[ \t]*,[^\n]*$",
+                              r"\g<1>1.0, 1.0, \g<2>, 1.0", deck)
+        if count:
+            changes.append("whole load in one increment")
+    return deck, changes
+
+
 def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = False,
-                     timeout_s: int | None = None, static_solver: Literal["ITERATIVE CHOLESKY"] | None = None,
+                     timeout_s: int | None = None, fast: bool = False, static_solver: Literal["ITERATIVE CHOLESKY"] | None = None,
                      cancel: Event | None = None, log_path: Path | None = None,
                      expected_inputs: dict[str, str | None] | None = None) -> dict:
     plan, digest = read_plan(run)
@@ -280,9 +299,18 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
             return _save(run, record)
         execution_deck = work / names[0]
         raw_files = []
+        if fast and not assembly:
+            configured, changes = fast_settings(execution_deck.read_text(encoding="utf-8"))
+            if changes:
+                execution_deck.write_text(configured, encoding="utf-8")
+                snapshot = evidence_dir / (record["id"] + ".inp")
+                shutil.copyfile(execution_deck, snapshot)
+                record["execution"] = {"changes": changes, "deck_file": snapshot.relative_to(run).as_posix(),
+                                       "deck_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest()}
+                raw_files.append(snapshot.relative_to(run).as_posix())
         if static_solver is not None:
-            if assembly:
-                raise ValueError("The reviewed assembly must run without deck overrides.")
+            if assembly or fast:
+                raise ValueError("The reviewed assembly must run without deck overrides, and only one override can apply.")
             if static_solver != "ITERATIVE CHOLESKY":
                 raise ValueError("Unsupported static solver override.")
             source = execution_deck.read_text(encoding="utf-8")

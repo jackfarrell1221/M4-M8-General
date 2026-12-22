@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from copy import copy
 from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Literal
@@ -51,6 +52,7 @@ class LoadPath(Strict):
 class CadReview(Strict):
     locating_features: tuple[str, ...] = ()
     missing_locators: str | None = None
+    locators_required: bool = False
     draft_locators: str | None = None
     open_items: tuple[str, ...] = ()
 
@@ -406,6 +408,13 @@ class Project:
 
     def reference_concept(self) -> ConceptParameters:
         return next(item for item in self.concepts() if item.concept_id == self.spec.reference_concept)
+
+    def without_locator_gate(self) -> Project:
+        """This project with missing locating features as a warning. Only for rebuilding results saved before the gate."""
+        other = copy(self)
+        review = self.spec.cad_review.model_copy(update={"locators_required": False})
+        other.spec = self.spec.model_copy(update={"cad_review": review})
+        return other
 
     @cached_property
     def aliases(self) -> dict[str, tuple[str, ...]]:

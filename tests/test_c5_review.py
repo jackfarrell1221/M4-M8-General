@@ -22,7 +22,7 @@ class TestC5Review(unittest.TestCase):
             self.assertAlmostEqual(nominal.mass_g - draft.mass_g, 2.56, places=2)
             self.assertEqual(nominal.bbox_mm, draft.bbox_mm)
             self.assertTrue({"locating_hole_B", "locating_slot_C"} <= {item.tag for item in draft.tagged_regions})
-            self.assertTrue(any("no modeled B/C" in warning for warning in saved_dfm.warnings))
+            self.assertTrue(any("no modeled B/C" in item for item in saved_dfm.violations))
             self.assertTrue(any("mating drawing" in warning for warning in draft_dfm.warnings))
 
     def test_review_requires_sensitivity_disposition_and_completed_dfmea_workshop(self):

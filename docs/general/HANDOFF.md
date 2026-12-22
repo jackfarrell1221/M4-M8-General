@@ -60,7 +60,10 @@ The reference files are in `baseline/c5`. `scripts/compare_c5_baseline.py` compa
 6. **Geometry uses nominal thickness.** Minimum-tolerance thickness, weld-nut mass, bend relief and vehicle interfaces are open.
 7. **There is little AI today.** A model is called for dimension edits, the workbench assistant and mesh notes. `ai_log.jsonl` records ordinary code steps only. If the model is missing, these calls fall back to rules.
 
-**CalculiX settings that work.** Use 8 threads, one per physical core. More was up to three times slower. PaStiX is the fastest for linear and modal decks. The nonlinear decks need PARDISO, because PaStiX crashes after the first increment. `inputs/cae_sop.yaml` and `ccx_runner.py` already set this. Linear decks take about 90 seconds, modal 1.5 to 3.5 minutes, and nonlinear 30 to 35 minutes each. Install the solver with `uv run --no-sync python -m scripts.setup_calculix`.
+**CalculiX settings that work.** Use 8 threads, one per physical core. More was up to three times slower. PARDISO was fastest when timed on C6 on 22 December 2026: 38 seconds for a linear deck, against 66 to 109 for PaStiX, with the same displacements. The nonlinear decks need PARDISO, because PaStiX crashes after the first increment. `inputs/cae_sop.yaml` and `ccx_runner.py` already set this. As generated, linear decks take about 90 seconds, modal 1.5 to 3.5 minutes, and nonlinear 30 to 35 minutes each.
+
+**Fast solves.** `run_project ... --solve all --fast` solves with PARDISO, and puts the whole load of an elastic deck without contact in one increment. The generated deck does not change. The run keeps a copy of the deck as solved, with its hash. On C5, LC4 took 3 minutes and gave the saved 13,048.68 MPa and 3.96557 mm, and the first mode gave the saved 22.426 Hz. The other C5 cases were not repeated. All 8 C6 decks took about 10 minutes, one at a time. A solve needs about 6 to 7 GB, so do not run two at once. Decks with plasticity or contact keep their increments.
+ Install the solver with `uv run --no-sync python -m scripts.setup_calculix`.
 
 **Cloud threads.** Gmsh needs a system library there: `sudo apt-get install -y libglu1-mesa libgl1 libxrender1 libxcursor1 libxft2 libxinerama1`. CalculiX set-up is Windows only.
 
@@ -273,5 +276,6 @@ SRB-REQ-001 Rev B was compared with the pipeline on 22 December 2026. `REQUIREME
 - **Verified:** 94 of 96 requirements match. The cost ones, SRB-CST-002 and SRB-CST-003, are absent.
 - **Verified:** the document's wording and assumptions load from `projects/seat_riser/requirement_wording.json` and show in the workbench. They change no number.
 - **Verified in the M5 screen only:** with the hole and slot that SRB-INT-008 asks for, C5 reaches 20.6 Hz, and 18.5 Hz at 2.57 mm, against 20 Hz.
-- **Verified, no solves:** C6 (`C6_located_L_3p0`), approved by Jack, runs M4 to M8. The M5 screen gives 23.8 Hz, and 21.0 Hz at 2.72 mm. Run it with `python -m scripts.run_project seat_riser --concept C6_located_L_3p0 --out runs/<name>`.
-- **Proposed, not approved:** failing concepts without locating features, decks at minimum thickness, the cost requirements, and solving C6.
+- **Verified:** C6 (`C6_located_L_3p0`), approved by Jack, runs M4 to M8, and all 8 decks were solved and read by M9. Three cases pass, the working load stays incomplete because permanent set needs a plastic curve, and the four crash cases are screening only. `REQUIREMENTS_CHECK.md` has the numbers. The M5 screen gives 23.8 Hz, and 21.0 Hz at 2.72 mm. Run it with `python -m scripts.run_project seat_riser --concept C6_located_L_3p0 --out runs/<name>`.
+- **Verified:** a seat concept without the locating hole and slot fails M4, by Jack's decision (`locators_required` in the project file). C3 and C5 fail it, so `run_project seat_riser` needs `--concept` or `--all-concepts`. The C5 rebuild and the C1 to C5 comparison turn this gate off, because their reference is older.
+- **Proposed, not approved:** decks at minimum thickness and the cost requirements.

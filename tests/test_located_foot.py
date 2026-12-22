@@ -8,6 +8,7 @@ from pathlib import Path
 
 from core.project import load_project
 from modules.m4_concepts.templates import generate_concept
+from modules.m5_screening.screener import screen_concepts
 
 
 class LocatedFootTests(unittest.TestCase):
@@ -46,6 +47,21 @@ class LocatedFootTests(unittest.TestCase):
         c = self.concept
         nearest_slot_end = c.locator_from_web_mm - 1.0 - c.bolt_from_web_mm   # 10 mm slot: end arcs centred 1 mm in
         self.assertGreater(math.hypot(nearest_slot_end, c.locator_offset_mm) - 4.0, radius)
+
+    def test_a_concept_without_locating_features_fails_m4_and_is_not_screened(self):
+        # Decided by Jack on 22 December 2026. The rebuild of the saved C5 results still reports a warning.
+        concept = self.project.reference_concept()
+        with tempfile.TemporaryDirectory() as directory:
+            built = generate_concept(concept, Path(directory), project=self.project)
+            score = screen_concepts([built], Path(directory) / "m5", project=self.project).scores[0]
+            _, saved = generate_concept(concept, Path(directory), project=self.project.without_locator_gate())
+        missing = self.project.spec.cad_review.missing_locators
+        self.assertFalse(built[1].passed)
+        self.assertEqual(built[1].violations, [missing])
+        self.assertEqual((score.gate_status, score.coarse_first_mode_Hz), ("FLAGGED", None))
+        self.assertTrue(saved.passed)
+        self.assertIn(missing, saved.warnings)
+        self.assertTrue(self.project.spec.cad_review.locators_required)
 
     def test_the_reference_concept_is_still_c5(self):
         self.assertEqual(self.project.reference_concept().concept_id, "C5_gusseted_L_2p8")

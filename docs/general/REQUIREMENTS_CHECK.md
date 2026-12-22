@@ -13,7 +13,7 @@ Compared on 22 December 2026: SRB-REQ-001 Rev B (Word document, dated 2 December
 | Item | Document | Pipeline |
 |---|---|---|
 | SRB-CST-002, SRB-CST-003, A24 | Price at most ₹50 a foot, tooling paid back over 3 years | Absent. Adding them changes the plan that M9 reads |
-| SRB-INT-008 (must) | One 8 mm hole and one 8 x 10 mm slot on every foot | C5 and C3 have none. M4 only warns |
+| SRB-INT-008 (must) | One 8 mm hole and one 8 x 10 mm slot on every foot | C5 and C3 have none, so they now fail M4. C6 has both, in a draft layout |
 | SRB-MAT-008 (must), SRB-SAF-007 (should) | Analyse at minimum thickness and minimum yield, with capacity at least 1.2 x load | Minimum yield is used. Thickness is nominal, and no 1.2 check is run |
 | SRB-SAF-003 (must) | 13 kN belt share plus the seat's inertia share | 13 kN only, split equally forward and up. The split is a demo assumption |
 | SRB-PER-004 (must) | 1,500 N and 600 N misuse, set at most 1 mm | Rig test and system analysis only. The share per foot is missing |
@@ -47,13 +47,26 @@ Jack approved C6 the same day. It is C5 in 3.0 mm sheet with the hole and slot. 
 | 2.77 mm | 262.7 g | 8.3 | 4.1 | 21.3 Hz |
 | 2.72 mm | 258.6 g | 8.0 | 3.9 | 21.0 Hz |
 
-These are M5 screens of one foot. All 8 decks pass preflight at 3.0 mm, and none was solved. An M10 weld nut adds about 9 g (a stainless catalogue weight), so the foot is near 291 g before coating. Bend radius and floor bolt distance sit exactly on their limits. The gussets are still fused blocks, as in C5.
+These are M5 screens of one foot. All 8 decks pass preflight at 3.0 mm. An M10 weld nut adds about 9 g (a stainless catalogue weight), so the foot is near 291 g before coating. Bend radius and floor bolt distance sit exactly on their limits. The gussets are still fused blocks, as in C5.
 
-M5 scores C5 at 76.3 and C6 at 72.7, because C6 is heavier and M4 only warns about C5's missing locators. A run of all concepts therefore still recommends C5.
+**Gate.** Jack decided on 22 December 2026 that a seat concept without the hole and slot fails M4. In a run of all six concepts, C3 and C5 fail this gate, C2 and C4 fail hole-to-bend, C1 is flagged in M5, and C6 is the only eligible one (score 72.7). The rebuild of the saved C5 results still reports a warning, so it can be compared.
+
+**Solves.** All 8 C6 decks were solved at 3.0 mm the same day and read by M9. All completed, on the current model.
+
+| Check | C6 | C5, saved | Limit | Outcome |
+|---|---|---|---|---|
+| Working-load stress | 58.3 MPa | 59.2 MPa | below 355 MPa | Pass |
+| Permanent set | - | - | at most 0.1 mm | Not evaluated: the model is elastic |
+| Vertical stiffness | 10.25 kN/mm | 10.60 kN/mm | at least 5 | Pass |
+| Fore-aft stiffness | 5.16 kN/mm | 4.21 kN/mm | at least 2 | Pass |
+| First mode, one foot | 23.86 Hz | 22.43 Hz | at least 20 Hz | Pass, screening only |
+| LC1, LC2, LC4, LC7 | Solved | Solved | None | Screening only. The stresses are not strength results |
+
+M9 marks every result as exploratory, because the material curve and the joints are not validated. A pass here does not close a requirement.
 
 ## Decisions for Jack, most important first
 
-1. **Add C6.** Done, see above. C5 stays unchanged as the reference. Open: whether a concept without locating features should fail M4, which would rule out C5 and C3.
+1. **Add C6.** Done, see above. C5 stays unchanged as the reference. A concept without locating features now fails M4, which rules out C5 and C3.
 2. **Analyse at minimum thickness (SRB-MAT-008).** Recommended for C6 onwards. The decks still use nominal. It needs an approved sheet tolerance.
 3. **Where the hole-to-bend distance starts.** The document says "bend line" and cites PTC Creo, without defining it. A search found no Creo page that settles it. The pipeline measures 10.5 mm on C5, against 10.0 mm. From the true start of the bend it is 9.1 mm, which fails. C6 uses the true start, and C1 to C5 keep the old measurement.
 4. **Add the two cost requirements.** Recommended, with a planned cost review. They need the plan file to change, so tell the M9 to M13 team.
@@ -122,7 +135,7 @@ M5 scores C5 at 76.3 and C6 at 72.7, because C6 is heavier and M4 only warns abo
 | SRB-INT-005 | M | - | DVP-09-WELDNUT (test) | - |
 | SRB-INT-006 | M | - | DVP-11-JOINT (system test) | A18 |
 | SRB-INT-007 | M | - | DVP-10-DRAWING (inspection) | - |
-| SRB-INT-008 | M | Warning only. C3 and C5 have no locating features | DVP-10-CMM (test), DVP-10-DRAWING (inspection) | a value marked assumed |
+| SRB-INT-008 | M | A concept without both fails M4 (C3 and C5). Positions are not checked | DVP-10-CMM (test), DVP-10-DRAWING (inspection) | a value marked assumed |
 | SRB-INT-009 | M | - | DVP-10-CMM (test), DVP-10-DRAWING (inspection) | - |
 | SRB-INT-010 | M | - | DVP-10-CMM (test), DVP-10-DRAWING (inspection) | a value marked assumed |
 | SRB-INT-011 | M | - | DVP-10-CMM (test), DVP-10-DRAWING (inspection) | a value marked assumed |

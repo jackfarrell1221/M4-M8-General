@@ -34,7 +34,7 @@ class TestFormingRules(unittest.TestCase):
     def test_a_hole_that_no_rule_covers_keeps_the_concept_open(self):
         project = load_project()
         with tempfile.TemporaryDirectory() as folder:
-            artifact, result = generate_concept(project.concepts()[4], Path(folder))
+            artifact, result = generate_concept(project.concepts()[5], Path(folder))   # C6
             saved = json.loads((Path(folder) / f"{result.concept_id}_features.json").read_text(encoding="utf-8"))
         self.assertTrue(result.passed)
         features = [Feature.model_validate(item) for item in saved["features"]]

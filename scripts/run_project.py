@@ -30,9 +30,10 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
     known = {item.concept_id: item for item in project.concepts()}
     if named and named not in known:
         parser.error(f"{named} is not a concept of {project.spec.id}. Use one of: {', '.join(known)}.")
-    concept = known[named] if named else project.reference_concept()
+    concepts = (list(known.values()) if getattr(args, "all_concepts", False)
+                else [known[named] if named else project.reference_concept()])
     started = datetime.now(timezone.utc).isoformat()
-    run_m4_to_m8_pipeline(run_dir=args.out, concept_parameters=[concept], project=project)
+    run_m4_to_m8_pipeline(run_dir=args.out, concept_parameters=concepts, project=project)
     request = args.out / "workbench_request.json"
     write_json(request, {"created_at": started, "gated": False})
     refresh_manifest_artifact(args.out, request)
@@ -43,7 +44,8 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
         completed = True
         for activity in activities:
             started_case = datetime.now(timezone.utc)
-            record = solve_and_record(args.out, activity, allow_exploratory=True, timeout_s=3600)
+            record = solve_and_record(args.out, activity, allow_exploratory=True, timeout_s=3600,
+                                      fast=getattr(args, "fast", False))
             for name in [record["file"], *record.get("output_files", [])]:
                 refresh_manifest_artifact(args.out, args.out / name)
             seconds = (datetime.now(timezone.utc) - started_case).total_seconds()
@@ -61,10 +63,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="Folder name under projects/")
     parser.add_argument("--out", type=Path, required=True, help="New run directory")
-    parser.add_argument("--concept", metavar="ID", help="Run this concept instead of the reference one")
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument("--concept", metavar="ID", help="Run this concept instead of the reference one")
+    which.add_argument("--all-concepts", action="store_true",
+                       help="Screen every concept, and take the one M5 recommends through M6 to M8")
     parser.add_argument("--solve", metavar="CASE",
                         help="Run one nominal, exploratory case, or all of them, with the installed CalculiX "
                              "executable, then write the M9 report")
+    parser.add_argument("--fast", action="store_true",
+                        help="Solve with PARDISO, and load elastic decks in one increment. The run keeps a copy of each "
+                             "deck as solved")
     args = parser.parse_args()
     return run(parser, args, load_project(args.project))
 
