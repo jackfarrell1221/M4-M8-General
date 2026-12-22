@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Literal
@@ -134,12 +135,43 @@ class WorkbenchText(Strict):
     assistant_facts: tuple[str, ...] = ()  # paths of requirements the assistant is given
 
 
+class WordedRequirement(Strict):
+    """One requirement as its source document states it."""
+    section: int
+    text: str
+    source_tags: tuple[str, ...]
+    methods: tuple[str, ...]
+    priority: str
+
+    @property
+    def assumption_ids(self) -> list[str]:
+        return sorted(set(re.findall(r"\bA\d+\b", self.text)))
+
+
+class WordedAssumption(Strict):
+    topic: str
+    value: str
+    basis: str
+
+
+class RequirementWording(Strict):
+    """Text copied from the requirements document. The numbers a run uses stay in the requirements file."""
+    document_id: str
+    revision: str
+    document: str
+    document_sha256: str
+    note: str = ""
+    requirements: dict[str, WordedRequirement]
+    assumptions: dict[str, WordedAssumption]
+
+
 class ProjectFile(Strict):
     id: str
     name: str
     family: str
     family_version: str
     requirements: str
+    requirement_wording: str | None = None   # the source document's own text, shown and never used as an input
     cae_sop: str
     concept_group: str
     material: Material
@@ -214,8 +246,30 @@ class Project:
         for file in (self.requirements_path, self.sop_path):
             if not file.is_file():
                 raise ConfigError(f"{path}: file not found: {file}")
+        self.wording = self._read_wording()
         self.failure_modes, self.load_cases, self.verification = (
             read_content(name, self.folder, self.family.folder) for name in FILES)
+
+    def _read_wording(self) -> RequirementWording | None:
+        """Read the document's wording, and refuse it if it disagrees with the requirements file."""
+        if not self.spec.requirement_wording:
+            return None
+        path = ROOT / self.spec.requirement_wording
+        if not path.is_file():
+            raise ConfigError(f"{self.path}: file not found: {path}")
+        wording = parse(RequirementWording, json.loads(path.read_text(encoding="utf-8")), path)
+        for key in ("document_id", "revision"):
+            if getattr(wording, key) != self.requirements[key]:
+                raise ConfigError(f"{path}: {key} differs from {self.spec.requirements}.")
+        for req_id, item in self.requirements["requirements"].items():
+            worded = wording.requirements.get(req_id)
+            if worded is None:
+                raise ConfigError(f"{path}: {req_id} has no wording.")
+            for key in ("section", "source_tags", "methods", "priority", "assumption_ids"):
+                mine, theirs = getattr(worded, key), item[key]
+                if (sorted(mine) != sorted(theirs)) if isinstance(theirs, list) else (mine != theirs):
+                    raise ConfigError(f"{path}: {req_id} {key} differs from {self.spec.requirements}.")
+        return wording
 
     @property
     def requirements_path(self) -> Path:
@@ -362,7 +416,9 @@ class Project:
     def input_files(self) -> list[Path]:
         """Every data file that decides a run's inputs."""
         own = sorted(path for path in self.folder.iterdir() if path.suffix in {".yaml", ".json"})
-        return [self.requirements_path, self.sop_path, *own,
+        wording = [ROOT / self.spec.requirement_wording] if self.spec.requirement_wording else []
+        return [self.requirements_path, self.sop_path, *own, *(path for path in wording if path.resolve() not in
+                                                               {item.resolve() for item in own}),
                 *(path for path in self.family.files() if path.suffix == ".yaml")]
 
 

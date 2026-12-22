@@ -16,6 +16,20 @@ def project_of(path: Path, request: dict) -> Project:
     return run_project(path)
 
 
+def requirement_wording(project: Project) -> dict:
+    """The document's text for each requirement, with the assumptions its values rest on."""
+    if not (wording := project.wording):
+        return {}
+    return {req_id: {
+        "text": item.text,
+        "source": ", ".join(item.source_tags),
+        "assumptions": [{"id": key, **wording.assumptions[key].model_dump()} for key in item.assumption_ids
+                        if key in wording.assumptions],
+        "assumed_value": "assumed" in item.text,
+        "in_run": req_id in project.requirements["requirements"],
+    } for req_id, item in wording.requirements.items()}
+
+
 def project_view(project: Project) -> dict:
     """Labels, slider ranges and notes, all from the project and its family pack."""
     spec, text, family = project.spec, project.spec.workbench, project.family.spec
@@ -32,6 +46,7 @@ def project_view(project: Project) -> dict:
     return {
         "id": project.id,
         "name": spec.name,
+        "requirement_wording": requirement_wording(project),
         "dimensions": dimensions,
         "templates": {name: {
             "label": item.label,

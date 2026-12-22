@@ -178,6 +178,7 @@ details.card > summary .pill { margin-inline: 6px }
 .rtm-filters label { display: grid; gap: 3px }
 .rtm-filters input { min-height: 32px; width: min(100%, 15rem) }
 .rtm-filters output { margin-left: auto }
+.rtm-wording { display: block; width: 26rem; max-width: 50vw; white-space: normal }
 .rtm-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
 #stage-review { margin-top: 8px }
 @media (max-width: 980px) {

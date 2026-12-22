@@ -265,3 +265,12 @@ The wide rib gives the same stiffness for less than half the stretch. The volume
 - A hole inside an emboss, and hems, are not covered.
 - The rule of 3 elements across a radius checks the straight sides of a rib, not its round ends or a round emboss.
 - The loaded face of the control-unit bracket is modelled as rigid, so a rib on the upright would show no gain there.
+
+## 11. The requirements document
+
+SRB-REQ-001 Rev B was compared with the pipeline on 22 December 2026. `REQUIREMENTS_CHECK.md` has every requirement and the decisions left to Jack.
+
+- **Verified:** 94 of 96 requirements match. The cost ones, SRB-CST-002 and SRB-CST-003, are absent.
+- **Verified:** the document's wording and assumptions load from `projects/seat_riser/requirement_wording.json` and show in the workbench. They change no number.
+- **Verified in the M5 screen only:** with the hole and slot that SRB-INT-008 asks for, C5 reaches 20.6 Hz, and 18.5 Hz at 2.57 mm, against 20 Hz.
+- **Proposed, not approved:** a new concept C6 at 3.0 mm with the hole and slot, analysis at minimum thickness, and the hole-to-bend starting point.

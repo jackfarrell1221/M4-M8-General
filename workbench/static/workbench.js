@@ -479,10 +479,16 @@ function requirementEvidence(data, reqId) {
   ]));
   const modalActivities = new Set(data.dvp.cae_load_cases.filter(item => item.analysis_type === "modal").map(item => item.dvp_id));
   const source = data.dvp.requirements[reqId];
+  const wording = view().requirement_wording?.[reqId];
+  const assumed = (wording?.assumptions || []).map(item => '<li>' + escapeHtml(item.id + " · " + item.topic + ": " + item.value) + '</li>');
+  if (wording?.assumed_value) assumed.push('<li>The document marks a value in this requirement as assumed.</li>');
   const latest = records.find(record => !record.stale && record.outcome !== "CANCELLED");
   const history = records.filter(record => record !== latest);
   return '<h3 id="rtm-evidence-title" tabindex="-1">' + escapeHtml(reqId) + ' · Acceptance criteria</h3>' +
-    (source ? '<p class="muted">Source section ' + escapeHtml(source.section) + ' · Priority ' + escapeHtml(source.priority) + '</p>' : "") +
+    (wording ? '<p>' + escapeHtml(wording.text) + '</p>' + (assumed.length ? '<p><strong>Rests on assumptions</strong></p><ul>' +
+      assumed.join("") + '</ul>' : "") : "") +
+    (source ? '<p class="muted">Source section ' + escapeHtml(source.section) + ' · Priority ' + escapeHtml(source.priority) +
+      (wording ? ' · Source ' + escapeHtml(wording.source) : "") + '</p>' : "") +
     (criteria.length ? table(["Activity", "Criterion", "Limit", "Result", "Status", "Evidence"], criteria) : "") +
     (latest ? '<h3>Latest activity evidence</h3>' + evidenceRecord(latest, modalActivities.has(latest.activity_id), true) : "") +
     (history.length ? '<details><summary>Earlier attempts (' + history.length + ')</summary>' +
@@ -554,7 +560,8 @@ function renderM7(data) {
       (orderedRequirements.find(([id]) => hasEvidence(id)) || orderedRequirements[0])?.[0]);
   const rtmRows = orderedRequirements.map(([id]) => {
     const evidence = register.requirements[id] || {status: "PLANNED", record_ids: []};
-    return row([escapeHtml(id),
+    const worded = view().requirement_wording?.[id];
+    return row([escapeHtml(id) + (worded ? '<small class="muted rtm-wording">' + escapeHtml(worded.text) + '</small>' : ""),
       escapeHtml((dvp.rtm_links[id] || []).join(", ")),
       badge(evidence.status.toLowerCase().replaceAll("_", " ").replace(/^./, letter => letter.toUpperCase()), statusTone[evidence.status] || ""),
       '<button type="button" data-rtm-evidence="' + escapeHtml(id) +
