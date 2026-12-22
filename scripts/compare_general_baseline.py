@@ -2,13 +2,15 @@
 
     python -m scripts.compare_general_baseline runs/<c5-run-id>
     python -m scripts.compare_general_baseline runs/<c5-run-id> --write
+    python -m scripts.compare_general_baseline runs/<c6-run-id> --c6
 
 This covers what compare_c5_baseline leaves out: M4 and M5 results and DFMEA
 text for C1 to C5, and hashes of the C5 mesh, node sets, decks, DFMEA table,
 RTM and load-path image. Mesh hashes are only comparable on the platform that
 wrote the reference. ``--write`` replaces the reference. Use it only when a
 change has been approved. ``baseline/general/decisions.json`` lists changes that the
-engineer decided on, with their exact new values. Exit code 0 means everything matched.
+engineer decided on, with their exact new values. ``--c6`` compares one C6 run with
+baseline/c6 instead, and needs a run made with ``--all-concepts``. Exit code 0 means everything matched.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import argparse
 import hashlib
 import json
 import platform
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -26,21 +29,34 @@ from core.project import load_project
 from modules.m4_concepts.templates import generate_concept
 from modules.m5_screening.screener import screen_concepts
 from modules.m6_dfmea.dfmea_generator import generate_dfmea
-from scripts.compare_c5_baseline import CONCEPT, DECKS, PATH_KEYS, AllowedDifference, _apply_allowed, _differences
+from scripts.compare_c5_baseline import (CONCEPT, DECKS, PATH_KEYS, AllowedDifference, _apply_allowed, _differences,
+                                         compare, print_results)
 
 BASELINE = Path(__file__).resolve().parents[1] / "baseline" / "general"
+C6_BASELINE = BASELINE.parent / "c6"
+C6_CONCEPT = "C6_located_L_3p0"
 CONCEPTS_FILE = "concepts.json"
 RUN_FILE = "c5_run_files.json"
+C6_RUN_FILE = "c6_run_files.json"
 DECISIONS_FILE = "decisions.json"
 # The coarse M5 first mode repeats to about 2e-6 from run to run, because its solver starts from a random vector
 # in the reference. Everything else is compared at 1e-6, and a pass or fail must always be identical.
 SCREENING_TOLERANCE = 1e-5
-RUN_FILES = (
-    "m4_concepts/load_path.png", f"m6_dfmea/{CONCEPT}_dfmea.csv", f"m6_dfmea/{CONCEPT}_dfmea.json",
-    f"m6_dfmea/{CONCEPT}_dfmea_method.json", "m7_dvp/rtm_v1.sdoc",
-    f"m8_cae/{CONCEPT}_mesh.inp", f"m8_cae/{CONCEPT}_sets.inp",
-    *(f"m8_cae/{CONCEPT}_{case}.inp" for case in DECKS),
-)
+
+
+def run_files(concept: str = CONCEPT) -> tuple[str, ...]:
+    return ("m4_concepts/load_path.png", f"m6_dfmea/{concept}_dfmea.csv", f"m6_dfmea/{concept}_dfmea.json",
+            f"m6_dfmea/{concept}_dfmea_method.json", "m7_dvp/rtm_v1.sdoc",
+            f"m8_cae/{concept}_mesh.inp", f"m8_cae/{concept}_sets.inp",
+            *(f"m8_cae/{concept}_{case}.inp" for case in DECKS))
+
+
+def c6_reference_files() -> tuple[str, ...]:
+    """Files kept whole in baseline/c6. The mesh and node sets are kept as hashes only, because of their size."""
+    return ("m4_concepts/m4_summary.json", "m5_screening/screening_result.json",
+            f"m6_dfmea/{C6_CONCEPT}_dfmea.json", "m7_dvp/dvp_package.json", "m8_cae/mesh_report.json",
+            "m8_cae/preflight_report.json", *(f"m8_cae/{C6_CONCEPT}_{case}.inp" for case in DECKS),
+            "m9_results/m9_report.json")
 
 
 def snapshot_concepts(only: set[str] | None = None) -> dict:
@@ -67,14 +83,15 @@ def _content_hash(path: Path) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def snapshot_run(run: Path) -> dict:
-    """Hash the files of a C5 run and keep its mesh report. A missing file is recorded as None."""
+def snapshot_run(run: Path, concept: str = CONCEPT) -> dict:
+    """Hash the files of a run and keep its mesh report. A missing file is recorded as None."""
     report = run / "m8_cae" / "mesh_report.json"
     mesh = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else None
     if mesh:
         mesh.pop("mesh_file")
     return {"platform": platform.system(), "mesh_report": mesh,
-            "sha256": {name: _content_hash(run / name) if (run / name).is_file() else None for name in RUN_FILES}}
+            "sha256": {name: _content_hash(run / name) if (run / name).is_file() else None
+                       for name in run_files(concept)}}
 
 
 def _by_concept(snapshot: dict) -> dict:
@@ -112,17 +129,47 @@ def compare_concepts(new: dict, baseline: Path = BASELINE,
     return found
 
 
-def compare_run(new: dict, baseline: Path = BASELINE) -> list[str]:
-    reference = json.loads((baseline / RUN_FILE).read_text(encoding="utf-8"))
-    missing = [f"{name}: missing from the new run" for name, digest in new["sha256"].items() if digest is None]
+def compare_run(new: dict, baseline: Path = BASELINE, name: str = RUN_FILE) -> list[str]:
+    reference = json.loads((baseline / name).read_text(encoding="utf-8"))
+    missing = [f"{file}: missing from the new run" for file, digest in new["sha256"].items() if digest is None]
     return missing or _differences(reference, new, 0.0, ignored=frozenset())
+
+
+def compare_c6(run: Path, baseline: Path = C6_BASELINE) -> dict[str, list[str] | None]:
+    """Compare a C6 run with its reference. A run without solves leaves the M9 report as not run."""
+    return {**compare(run, baseline, allowed=(), concept=C6_CONCEPT),
+            "file hashes": compare_run(snapshot_run(run, C6_CONCEPT), baseline, C6_RUN_FILE)}
+
+
+def write_c6(run: Path, baseline: Path = C6_BASELINE) -> None:
+    """Save a solved C6 run as the reference."""
+    snapshot = snapshot_run(run, C6_CONCEPT)
+    names = c6_reference_files()
+    if missing := [name for name in (*names, *snapshot["sha256"]) if not (run / name).is_file()]:
+        raise ValueError(f"The run is incomplete: {sorted(set(missing))}")
+    for name in names:
+        (baseline / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(run / name, baseline / name)
+    (baseline / C6_RUN_FILE).write_text(json.dumps(snapshot, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("run", type=Path, help="C5 run directory")
+    parser.add_argument("run", type=Path, help="C5 run directory, or a C6 one with --c6")
     parser.add_argument("--write", action="store_true", help="Replace the reference with these results")
+    parser.add_argument("--c6", action="store_true", help="Compare one C6 run with baseline/c6")
     args = parser.parse_args()
+    if args.c6:
+        if args.write:
+            try:
+                write_c6(args.run)
+            except ValueError as error:
+                parser.error(str(error))
+            print(f"Wrote {C6_BASELINE}")
+            return 0
+        results = compare_c6(args.run)
+        print_results(results)
+        return int(any(results.values()))
     concepts, run = snapshot_concepts(None if args.write else reference_ids()), snapshot_run(args.run)
     if args.write:
         if missing := [name for name, digest in run["sha256"].items() if digest is None]:

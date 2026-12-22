@@ -102,7 +102,8 @@ def _deck_lines(path: Path) -> list[str]:
 
 
 def compare(run: Path, baseline: Path = BASELINE,
-            allowed: tuple[AllowedDifference, ...] | None = None) -> dict[str, list[str] | None]:
+            allowed: tuple[AllowedDifference, ...] | None = None,
+            concept: str = CONCEPT) -> dict[str, list[str] | None]:
     """Return the differences for each check. None means the check was not run."""
     results: dict[str, list[str] | None] = {}
     allowed = ALLOWED_DIFFERENCES if allowed is None else allowed
@@ -114,7 +115,7 @@ def compare(run: Path, baseline: Path = BASELINE,
         return tuple(json.loads((root / name).read_text(encoding="utf-8")) for root in (baseline, run))
 
     for name, tolerance in (("m4_concepts/m4_summary.json", 1e-6), ("m5_screening/screening_result.json", 5e-3),
-                            (f"m6_dfmea/{CONCEPT}_dfmea.json", 0.0), ("m7_dvp/dvp_package.json", 1e-9)):
+                            (f"m6_dfmea/{concept}_dfmea.json", 0.0), ("m7_dvp/dvp_package.json", 1e-9)):
         if pair := read(name):
             results[name] = _apply_allowed(name, *pair, allowed) + _differences(*pair, tolerance)
 
@@ -132,7 +133,7 @@ def compare(run: Path, baseline: Path = BASELINE,
             {key: reference[key] for key in ("passed", "failed")}, {key: new[key] for key in ("passed", "failed")}, 0.0)
 
     for case in DECKS:
-        name = f"m8_cae/{CONCEPT}_{case}.inp"
+        name = f"m8_cae/{concept}_{case}.inp"
         if not (run / name).is_file():
             results[name] = ["missing from the new run"]
             continue
@@ -151,16 +152,20 @@ def compare(run: Path, baseline: Path = BASELINE,
     return results
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("run", type=Path)
-    results = compare(parser.parse_args().run)
+def print_results(results: dict[str, list[str] | None]) -> None:
     for name, found in results.items():
         print(f"{'NOT RUN' if found is None else 'DIFFERENT' if found else 'MATCH':<10}{name}")
         for line in (found or [])[:10]:
             print(f"            {line}")
         if found and len(found) > 10:
             print(f"            and {len(found) - 10} more")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("run", type=Path)
+    results = compare(parser.parse_args().run)
+    print_results(results)
     for reason in dict.fromkeys(item.reason for item in ALLOWED_DIFFERENCES):
         print(f"DECLARED  {reason}")
     return 1 if any(results.values()) else 0

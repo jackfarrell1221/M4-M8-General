@@ -10,7 +10,8 @@ from pathlib import Path
 
 from scripts.compare_c5_baseline import ALLOWED_DIFFERENCES, BASELINE, CONCEPT, AllowedDifference, compare
 from scripts.compare_general_baseline import BASELINE as GENERAL
-from scripts.compare_general_baseline import CONCEPTS_FILE, RUN_FILE, compare_concepts, decided_differences, compare_run
+from scripts.compare_general_baseline import (C6_BASELINE, C6_CONCEPT, C6_RUN_FILE, CONCEPTS_FILE, RUN_FILE,
+                                              compare_c6, compare_concepts, compare_run, decided_differences, write_c6)
 
 PLAN = "m7_dvp/dvp_package.json"
 
@@ -88,6 +89,48 @@ class GeneralComparisonTests(unittest.TestCase):
         self.assertIn(name, compare_run(reference)[0])
         reference["sha256"][name] = None
         self.assertEqual(compare_run(reference), [f"{name}: missing from the new run"])
+
+
+class C6ComparisonTests(unittest.TestCase):
+    """The mesh, node sets and tables are kept as hashes, so a copy of the reference reports only those as missing."""
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.run_dir = Path(directory.name) / "run"
+        shutil.copytree(C6_BASELINE, self.run_dir)
+
+    def test_every_saved_file_matches_itself_and_nothing_missing_passes(self) -> None:
+        results = compare_c6(self.run_dir)
+        hashes = results.pop("file hashes")
+        self.assertFalse([name for name, found in results.items() if found])
+        self.assertIn(f"m8_cae/{C6_CONCEPT}_mesh.inp: missing from the new run", hashes)
+
+    def test_changed_deck_and_dfmea_are_named(self) -> None:
+        deck, table = f"m8_cae/{C6_CONCEPT}_LC4.inp", f"m6_dfmea/{C6_CONCEPT}_dfmea.json"
+        path = self.run_dir / deck
+        path.write_text(path.read_text(encoding="utf-8") + "*STEP\n", encoding="utf-8")
+        rows = json.loads((self.run_dir / table).read_text(encoding="utf-8"))
+        (self.run_dir / table).write_text(json.dumps(rows[:-1]), encoding="utf-8")
+        results = compare_c6(self.run_dir)
+        self.assertTrue(results[deck])
+        self.assertTrue(results[table])
+
+    def test_changed_mesh_hash_is_named(self) -> None:
+        saved = json.loads((C6_BASELINE / C6_RUN_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(compare_run(saved, C6_BASELINE, C6_RUN_FILE), [])
+        name = f"m8_cae/{C6_CONCEPT}_mesh.inp"
+        saved["sha256"][name] = "0" * 64
+        self.assertIn(name, compare_run(saved, C6_BASELINE, C6_RUN_FILE)[0])
+
+    def test_an_unsolved_run_is_not_reported_as_matching_the_results(self) -> None:
+        shutil.rmtree(self.run_dir / "m9_results")
+        self.assertIsNone(compare_c6(self.run_dir)["m9_results/m9_report.json"])
+
+    def test_an_incomplete_run_is_not_saved_as_the_reference(self) -> None:
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            write_c6(self.run_dir, self.run_dir.parent / "new")
+        self.assertFalse((self.run_dir.parent / "new").exists())
 
 
 if __name__ == "__main__":
