@@ -1,0 +1,62 @@
+"""Let an agent on this computer draft lines for a person to review. A draft changes no run and approves nothing.
+
+    python -m scripts.draft dfmea seat_riser --run runs/<finished run> --out runs/<new folder> --model qwen3.5-4b
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import Counter
+from contextlib import nullcontext
+from pathlib import Path
+
+from core.project import Project, load_project
+from modules.agents.coverage import coverage, gaps, supplier_questions
+from modules.agents.model_client import ModelUnavailable, ask_json
+from modules.agents.run_input import concept_of, features_of
+from modules.agents.runner import DraftFile, load_role, run_agent
+from modules.agents.sources import NoWording, SourceBook
+from scripts.setup_local_model import HOME, MODELS, served
+
+
+def draft_dfmea(project: Project, run: Path, out: Path, *, ask=ask_json, progress=print) -> tuple[DraftFile, dict]:
+    """Draft failure modes for the requirements that have none. Existing failure modes are kept as they are."""
+    concept = {item.concept_id: item for item in project.concepts()}.get(concept_of(run))
+    book = SourceBook.from_project(project, features_of(run), concept)
+    draft = run_agent(load_role("dfmea"), book, out, project, gaps(project, book), ask=ask, progress=progress)
+    report = {"run": run.name, "concept": concept_of(run), "status": draft.status, "requirements": coverage(project, book, draft),
+              "supplier_questions": supplier_questions(draft)}
+    (out / "coverage.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    return draft, report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("what", choices=["dfmea"])
+    parser.add_argument("project", help="Folder name under projects/")
+    parser.add_argument("--run", type=Path, required=True, help="Finished run. It is read, not changed")
+    parser.add_argument("--out", type=Path, required=True, help="New folder for the draft")
+    parser.add_argument("--model", choices=sorted(MODELS), help="Start this installed model. Without it, one must be running")
+    parser.add_argument("--home", type=Path, default=HOME, help="Folder of the runtime and models")
+    args = parser.parse_args()
+    if args.out.exists():
+        parser.error(f"{args.out} already exists. Pass a new folder with --out.")
+    if args.run.resolve() in args.out.resolve().parents:
+        parser.error("Keep the draft outside the run, so that the run stays as it is.")
+    try:
+        with served(args.model, args.home) if args.model else nullcontext():
+            draft, report = draft_dfmea(load_project(args.project), args.run, args.out)
+    except (NoWording, ModelUnavailable, ValueError) as error:
+        parser.error(str(error))
+    labels = Counter(item.label for item in draft.lines)
+    states = Counter(item["state"] for item in report["requirements"].values())
+    print(f"{draft.status}. {draft.problem}".strip())
+    print("Lines: " + ", ".join(f"{count} {name}" for name, count in labels.items()))
+    print("Requirements: " + ", ".join(f"{count} {name}" for name, count in states.items()))
+    print(f"Nothing is approved. The draft is in {args.out}")
+    return 0 if draft.status == "COMPLETE" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
