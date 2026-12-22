@@ -1,0 +1,134 @@
+# VAIPER General: handoff
+
+Written 22 December 2026 for the new project. It replaces the older `CLAUDE_HANDOFF.md`, which described commit `a4113a6`.
+
+## 1. Goal and scope
+
+Jack wants the pipeline to work for all similar stamped or sheet-metal parts, with an agentic AI workflow. Today it only works for one seat bracket, called C5.
+
+| Item | Position | Source |
+|---|---|---|
+| Modules | M4 to M8. M9 only if strictly needed | Jack |
+| M9 to M13 | Another team, working from the starting-point repository | Jack |
+| Starting point | Stays as it is. The general version is a separate project | Jack |
+| Build order | General core first, agents after it | Jack chose this on 22 December |
+| Whole plan (`PLAN.md`) | Proposed, not approved | Jack has approved only the build order |
+| Detailed phase 1 build plan | Not written. Jack stopped that work and moved it to this project | Next task |
+
+## 2. Starting point
+
+- Repository: https://github.com/jackfarrell1221/M4-M8-Pipeline-Revised (public), branch `main`, commit `d461c45`.
+- `d461c45` changes two documentation files only. The code is `8870b42`, which is the commit the tests and solves cover.
+- The original published snapshot was `a4113a6`. Since then the work added the 50 mm C5 base, versioned schemas, the M9 case report, the CalculiX set-up script and two M8 fixes.
+- Laptop copy: `C:\Users\jackf\projects\IITM\M4-M8`. Its `runs/` folder holds the full solver outputs, which are not on GitHub.
+
+## 3. What is verified
+
+**Code**
+- All 53 tests pass on Jack's laptop.
+- A fresh clone of `d461c45` was installed and tested on Linux on 22 December. All 53 tests passed, C5 rebuilt, and 8 of 8 decks passed preflight.
+- That Linux rebuild matched the laptop run. Seven decks were identical. The eighth, the working-load deck, differed only in mesh node numbers.
+- Not tested: a fresh install on Windows.
+
+**C5, run `c5-v3-20261222`** (`C5_gusseted_L_2p8`, 2.8 mm sheet, 50 mm base)
+
+| Check | Result | Limit | Status |
+|---|---|---|---|
+| CAD mass | 263.6 g | 300 g or less | Pass |
+| DFM rules | No violations | | Pass |
+| Working-load stress, M8 | 59.2 MPa | below 355 MPa | Pass |
+| Permanent set after working load | Not evaluated | 0.1 mm or less | **Open** |
+| Vertical stiffness, M8 | 10.6 kN/mm | 5.0 or more | Pass |
+| Fore-aft stiffness, M8 | 4.21 kN/mm | 2.0 or more | Pass |
+| First mode, M8 | 22.4 Hz | 20 Hz or more | Pass, screening only |
+| LC1, LC2, LC4, LC7 | Solver completed | None configured | **Screening only** |
+
+- M5 agrees on stiffness and first mode: 10.4 kN/mm, 4.17 kN/mm and 22.3 Hz.
+- M5 working stress is 19.2 MPa because M5 reports the 99.5th percentile and M8 reports the maximum. The two are not directly comparable.
+- The run has 10 DFMEA modes, 8 CAE cases, 6 physical tests, 20 other planned activities and 94 linked requirements.
+- Every result is marked `EXPLORATORY_UNVALIDATED_MATERIAL`. All five engineer gates in this run are still pending.
+
+The reference files are in `baseline/c5`. `scripts/compare_c5_baseline.py` compares a new run with them.
+
+## 4. Known limits
+
+1. **Crash cases are screening only.** LC1, LC2, LC4 and LC7 solve, but the model has no plasticity data. LC4 peaks at about 13,000 MPa, which has no physical meaning. They need an approved elastic-plastic curve from coupon tests.
+2. **Permanent set is not evaluated.** An elastic model always springs back to zero, so that reading proves nothing.
+3. **Requirements have no wording.** `inputs/srb_req_001.json` has 94 IDs with section, priority and method, but no requirement sentences. The M6 and M7 agents need the full SRB-REQ-001 Rev B text.
+4. **Floor contact is simplified.** Every deck clamps the floor bolt area. Only the working-load deck also supports the rest of the floor pad, because its load is purely downward. The other seven use the clamp alone, so fore-aft stiffness and first mode are conservative. Contact with bolt preload is not modelled. `docs/m9-m13-handoff.md` wrongly says the vertical-stiffness deck has the pad support too. That deck pulls upward, so it does not.
+5. **C5's gussets are fused boxes with no bend.** C5 has no true flat pattern. This matters for M11, not for M4 to M8.
+6. **Geometry uses nominal thickness.** Minimum-tolerance thickness, weld-nut mass, bend relief and vehicle interfaces are open.
+7. **There is little AI today.** A model is called for dimension edits, the workbench assistant and mesh notes. `ai_log.jsonl` records ordinary code steps only. If the model is missing, these calls fall back to rules.
+
+**CalculiX settings that work.** Use 8 threads, one per physical core. More was up to three times slower. PaStiX is the fastest for linear and modal decks. The nonlinear decks need PARDISO, because PaStiX crashes after the first increment. `inputs/cae_sop.yaml` and `ccx_runner.py` already set this. Linear decks take about 90 seconds, modal 1.5 to 3.5 minutes, and nonlinear 30 to 35 minutes each. Install the solver with `uv run --no-sync python -m scripts.setup_calculix`.
+
+**Cloud threads.** Gmsh needs a system library there: `sudo apt-get install -y libglu1-mesa libgl1 libxrender1 libxcursor1 libxft2 libxinerama1`. CalculiX set-up is Windows only.
+
+## 5. What ties the code to C5
+
+Read from the code at `d461c45`. This is the work list for phase 1.
+
+| Place | What is fixed |
+|---|---|
+| `schemas/pipeline.py`, `ConceptParameters` | Four template names, four seat positions, 2.0 to 3.2 mm sheet, one floor hole and one track hole |
+| `schemas/pipeline.py`, `AcceptanceCheck` | Six allowed metrics, including vertical and fore-aft stiffness |
+| `orchestrator.py` | Requirements path, LC4 for the load path, assumption A17 for the envelope, five default concepts |
+| `m4_concepts/templates.py` | L shapes put bolts at ±19 mm. Each builder writes its own tags |
+| `m4_concepts/topo_opt.py` | Floor pads below, load at top centre |
+| `m4_concepts/dfm_check.py` | Three named holes, limits looked up by assumption number (A17, A22, A23) |
+| `m5_screening/coarse_fea.py` | `floor_mount_hole`, `track_mount_hole`, 12 mm clamp radius, a quarter of the seat mass, stiffness along X and Z |
+| `m5_screening/screener.py` | Limits taken from `PER_STIFF`, `PER_MODAL` and A23 |
+| `m6_dfmea/dfmea_generator.py`, `review.py` | Ten failure modes in code, with starting ratings keyed to those ten |
+| `m7_dvp/dvp_generator.py` | Eight CAE cases and six tests in code. LC1 to LC7 must exist |
+| `m8_cae_prep/mesher.py` | Two couplings, floor and track, with a 12 mm clamp radius |
+| `m8_cae_prep/deck_builder.py` | Fixes the floor and loads the track. Refuses any other tag. Material name HSLA355 |
+| `m8_cae_prep/preflight.py` | Requires floor and track couplings, and `NSET_SEAT_CG` for modal decks |
+| `m8_cae_prep/ccx_runner.py`, `m9_results/assess.py` | Read displacement at the track node sets and stiffness along X and Z |
+| `m7_dvp/evidence.py`, `m8_cae_prep/working_load.py` | DVP-04-WORK and SRB-PER-001 have their own rules |
+| `workbench/` | Seat bracket labels, sliders and assistant prompt |
+
+**Reusable as it is:** run manifests with file hashes, engineer gates, evidence that goes stale when inputs change, the solve queue, mesh quality checks, schema versioning, and M9's separate statuses.
+
+**Watch for:** `AcceptanceCheck` is part of the `dvp_package` schema that the M9 to M13 team reads. Opening the metric list needs a version bump and a note to that team.
+
+## 6. What to do next
+
+### Now
+1. Confirm the folder works: install, run the tests, rebuild C5 without solving, compare with the reference.
+2. Write the detailed phase 1 build plan and show it to Jack. Change no pipeline code before he approves it.
+
+### Phase 1, general core (proposed order, for the build plan to confirm)
+
+| Step | Build | Done when |
+|---|---|---|
+| 1 | Project file and family pack loader. Move C5's data out of code into the first pack, formed bolted brackets | C5 matches the reference |
+| 2 | Interface roles: fixed, loaded, datum, contact, keep-out. Any number of each | C5 matches. No floor or track names in the M5 and M8 core |
+| 3 | Features that carry their own tags, so rules and mesh sets apply to any number of holes and bends | C5 matches. DFM checks every hole found |
+| 4 | Failure modes, load cases and tests as pack data | C5 gives the same 10 modes, 8 cases and 94 links |
+| 5 | Named result probes, with the small M9 reading change | The saved C5 `.dat` files in the `M4-M8` folder still give the values in the reference M9 report, with no new solves |
+| 6 | Second bracket: two fixed bolts, one loaded face | Decks pass preflight and one linear solve is read correctly, with no core code change |
+| 7 | A test that fails if a core module mentions a seat, a track, C5 or an `SRB-` ID | The test passes |
+
+C5 keeps its current fused-gusset shape, so results can be compared like for like. New templates should be bent by construction.
+
+### Later (proposed)
+- **Phase 2:** agents for M6 and M7, with one agent runtime, an AI step record and a review page. Needs the requirement wording.
+- **Phase 3:** agents for M4, M5 and M8. A third bracket goes from project file to checked decks through five gates.
+
+## 7. Open questions for Jack
+
+| Question | Needed for | Until answered |
+|---|---|---|
+| Which real part is the second bracket? | Step 6 | Use a plain L-shaped equipment bracket, with invented values marked as assumptions |
+| Where should the new code be stored on GitHub? | First push | Keep it local. Recommended: a new private repository, `M4-M8-General` |
+| Who can supply the full SRB-REQ-001 Rev B text? | Phase 2 | Do not write requirement text |
+| Which graphics card will run a local model? | Phase 2 | No model choice |
+| Must all part data stay local, or only partner data? | Phase 2 | Treat all part data as local only |
+| Who can supply coupon data for the steel? | Crash cases, permanent set | Keep both open |
+
+## 8. Where things are
+
+- `README.md`: how each stage works. `examples/c5/README.md`: how to rebuild C5.
+- `docs/m9-m13-handoff.md`: the files that downstream modules read.
+- `docs/general/PLAN.md`: proposed architecture, family packs, agents, gates and local model options.
+- The project files also hold the pipeline modules PDF (M0 to M20), if Jack uploaded it.
