@@ -313,3 +313,27 @@ Jack approved `PHASE2_BUILD_PLAN.md` on 22 December 2026, with the AI running on
 **Open:** which model to use. The answer is Jack's. The answer key has now been seen, so a changed prompt or task needs a new key that is written before the next trial.
 
 **Not run:** a real DFMEA or test-plan draft, and any new solve.
+
+## 13. Where each input comes from
+
+Jack asked on 22 December 2026 for every module to rest on engineering evidence and not on AI.
+
+**Verified**
+
+- `basis.yaml` in the family pack and in each project names the source of every rule, limit, score weight, failure mode, load case, test and simulation setting. `core/basis.py` lists the items from the project itself, so a new one without a record shows as "No record", and a test fails.
+- The software works out the level. **Backed** needs a regulation, standard, steel-maker data, measured study, field record or handbook that was opened and covers this very item. A guide, a study of another part, a search extract or a value the requirements document calls assumed gives **Partly backed** at most. **Differs from source** means the pipeline does not do what its source says.
+- The seat riser has 84 items: 16 backed, 37 partly backed, 24 with no source and 7 that differ. The second bracket has 69: 17, 29, 19 and 4.
+- Every run now saves `engineering_basis.json` and `engineering_basis.md`. The workbench shows the same at `/basis`. No existing result changes.
+- **M5:** in the C1 to C6 run only C6 passes the must-have checks, so the weights compared nothing. For passing concepts 56% of the score is always the same, and only mass and stress can separate them (`modules/m5_screening/scoring.py`).
+- **M6:** the demonstration priority formula disagrees with the published AIAG and VDA table for 276 of the 1,000 rating combinations. With the starting ratings, DFMEA-06 and DFMEA-08 would go from Low to Medium and DFMEA-04 from Medium to Low (`modules/m6_dfmea/priority_table.py`). Two copies of the table were read, not the handbook itself.
+- **M7:** the largest sample in the plan is 5. If none fails, that shows 63% reliability at 90% confidence. 22 are needed for 90% (`modules/m7_dvp/samples.py`).
+
+**Proposed, not approved**
+
+1. Use the published priority table in place of the demonstration formula.
+2. Add 20 times the seat weight to LC4 when the belt is fixed to the seat. For a 15 kg seat that is 2.94 kN.
+3. Set the rigid clamp in the decks to the washer or bolt-flange size. It is 12 mm in radius, against 10 to 11 mm for the real parts. This changes stiffness and first mode, so it needs new solves.
+4. Add a forming rule for the weld nut's distance to an edge. One guide asks for more than 3 mm.
+5. Add a failure mode for the wrong bracket, or a bracket in the wrong position, unrated. Recalls 14V-804 and 12V-323 were for a wrong bracket and a wrong riser.
+
+**Open:** the sources that only Jack or the vehicle maker can give are the stiffness limits, the mass target, the fatigue forces, the 30 g of LC7, the 13 kN share of LC4, the bolt preload and the plastic curve.

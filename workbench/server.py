@@ -20,6 +20,7 @@ from threading import Lock, RLock
 from urllib.parse import unquote, urlsplit
 
 from core.project import APPROVED_LINES, PROJECTS, available_projects, load_project, run_project
+from modules.basis_report import run_checks
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, is_working_load, read_plan, record_report, solve_and_record
 from modules.agents.approved import write_approved
@@ -30,6 +31,7 @@ from modules.m8_cae_prep.working_load import (
     ASSEMBLY_DIR, ASSEMBLY_REVIEW, review_assembly, reviewed_assembly, working_load_readiness,
 )
 from workbench.assistant import answer, bracket_context, dimensions_for, proposed_dimensions, provider_info
+from workbench.basis_view import basis_choices, project_basis, run_basis
 from workbench.project_view import project_of, project_view
 from workbench.solve_queue import QUEUE_FILE, SolveQueue
 
@@ -198,6 +200,7 @@ def run_detail(path: Path, *, active: bool) -> dict:
         "screening": screening,
         "m5_mesh_comparisons": mesh_sensitivity_reports(path),
         "screening_notice": "Saved screening predates the current model. Rerun the pipeline to refresh the ranking." if scores and not screening_is_current else "",
+        "basis_checks": run_checks(path, project),
         "dfmea": dfmea,
         "dfmea_suggestions": {
             item["item_id"]: suggestion for item in dfmea
@@ -732,6 +735,14 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_json(review_view(folder, draft_project(folder)), HTTPStatus.CREATED)
                     else:
                         raise FileNotFoundError("Route not found.")
+            elif route == "/basis":
+                self.send_file(STATIC / "basis.html")
+            elif parts == ["api", "basis"]:
+                self.send_json(basis_choices(RUNS))
+            elif len(parts) == 4 and parts[:3] == ["api", "basis", "project"]:
+                self.send_json(project_basis(parts[3]))
+            elif len(parts) == 4 and parts[:3] == ["api", "basis", "run"]:
+                self.send_json(run_basis(run_path(parts[3])))
             elif route == "/drafts":
                 self.send_file(STATIC / "drafts.html")
             elif parts == ["api", "drafts"]:

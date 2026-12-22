@@ -8,6 +8,7 @@ from pathlib import Path
 from core.project import Project, load_project
 from modules.m4_concepts.dfm_check import DfmCheckResult
 from modules.m5_screening.coarse_fea import run_coarse_c3d10_fea
+from modules.m5_screening.scoring import criterion_points, weighted_score
 from schemas.pipeline import (
     ConceptArtifact,
     ConceptScore,
@@ -106,22 +107,7 @@ def screen_concepts(
         gate_status = "FLAGGED" if "FAIL" in statuses else "NOT_EVALUATED" if "NOT_EVALUATED" in statuses else "ELIGIBLE"
         weighted = None
         if all(values[metric] is not None for metric in limits):
-            def points(ratio: float) -> float:
-                return max(0.0, min(100.0, ratio * 100.0))
-
-            mass_pts = points((max_mass_g - artifact.mass_g) / float(scoring["mass_score_headroom_g"]))
-            earned = {}
-            if "stress" in limits:
-                earned["stress"] = min(100.0, limits["stress"] / max(values["stress"], 1.0)
-                                       * float(scoring["stress_score_full_points"]))
-            stiffness = [values[metric] / limits[metric] for metric in ("stiffness_z", "stiffness_x") if metric in limits]
-            if stiffness:
-                earned["stiffness"] = points(min(stiffness))
-            if "first_mode" in limits:
-                earned["modal"] = points(values["first_mode"] / limits["first_mode"])
-            struct_pts = sum(share * earned[name] for name, share in scoring["structural_subweights"].items() if share)
-            weights = scoring["weights"]
-            weighted = round(weights["dfm"] * 100 + weights["mass"] * mass_pts + weights["structure"] * struct_pts, 2)
+            weighted = weighted_score(scoring, criterion_points(scoring, limits, max_mass_g, artifact.mass_g, values))
         scores.append(ConceptScore(
             concept_id=cid, mass_g=artifact.mass_g, dfm_pass=dfm.passed, dfm_violations=dfm.violations,
             coarse_max_von_mises_MPa=values["stress"], coarse_first_mode_Hz=values["first_mode"],

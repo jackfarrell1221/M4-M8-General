@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>VAIPER Basis</title>
+  <link rel="stylesheet" href="/static/workbench.css">
+</head>
+<body class="drafts">
+  <header class="wb-header">
+    <div class="wb-status"><h1>VAIPER <span>Basis</span></h1><span id="counts" role="status">Loading</span></div>
+    <a class="button" href="/">Workbench</a>
+    <label for="basis-select" class="sr-only">Choose a project or run</label><select id="basis-select"></select>
+    <label for="level-select" class="sr-only">Show items</label><select id="level-select"><option value="">All items</option></select>
+  </header>
+  <div class="wb-notice" id="message" role="status" hidden></div>
+  <main id="basis" aria-label="Where each input comes from"></main>
+  <script type="module" src="/static/basis.js"></script>
+</body>
+</html>

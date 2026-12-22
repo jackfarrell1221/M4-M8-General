@@ -245,6 +245,10 @@ function renderMetrics() {
     link("m4_concepts/" + state.concept + ".step", "Download saved STEP") + "</div>";
 }
 
+// What the numbers of a module can and cannot claim, from the engineering basis of the run.
+const basisCheck = (data, module, title) => data.basis_checks?.[module] ? card(title,
+  list(data.basis_checks[module].findings) + '<p><a href="/basis?run=' + encodeURIComponent(state.run) + '">Where each input comes from</a></p>') : "";
+
 function renderM5(data) {
   const scr = data.screening;
   if (data.screening_notice) return card("Screening needs refresh", "<p>" + escapeHtml(data.screening_notice) + "</p>");
@@ -300,6 +304,7 @@ function renderM5(data) {
       "<p>" + escapeHtml(scr.selection_rationale) + "</p>" +
       (scr.selected_concept_id && scr.selected_concept_id !== scr.recommended_concept_id ? "<p>Used downstream: <strong>" +
         escapeHtml(scr.selected_concept_id) + "</strong>.</p>" : "")) +
+    basisCheck(data, "M5", "Is the ranking firm?") +
     (gateDetails.length ? disclosure("screening-gates", "Gate checks and margins", gateDetails.join("")) : "");
 }
 
@@ -398,6 +403,7 @@ function renderM6(data) {
   return card("DFMEA workshop", '<p>' + reviewedCount + " of " + data.dfmea.length +
     ' modes have engineer ratings and Action Priority.</p><p>Review the suggested ratings and linked controls, then record the approved lookup reference and assign actions for open risks.</p>') +
     (selected && editable ? dfmeaReviewForm(data, selected) : "") +
+    basisCheck(data, "M6", "Does the priority match the published table?") +
     card("Failure modes", table(["ID", "Failure mode", "S / O / D", "Action priority", "Special characteristic"], data.dfmea.map(item => {
     const current = data.dfmea_reviews?.[item.item_id]?.at(-1);
     const suggestion = data.dfmea_suggestions?.[item.item_id];
@@ -587,7 +593,7 @@ function renderM7(data) {
       '<div class="rtm-actions"><button id="rtm-more" type="button">Show all matching requirements</button></div>' +
       '<section class="rtm-evidence" id="rtm-evidence" aria-labelledby="rtm-evidence-title"' + (initialRequirement ? "" : " hidden") + '>' +
       (initialRequirement ? requirementEvidence(data, initialRequirement) : "") + "</section>") : "") +
-    loadCases(view().cases_title, dvp.cae_load_cases) + loadCases("Physical test plans", dvp.physical_tests) +
+    basisCheck(data, "M7", "What can the samples show?") + loadCases(view().cases_title, dvp.cae_load_cases) + loadCases("Physical test plans", dvp.physical_tests) +
     (planned.length ? disclosure("planned", "Additional verification (" + planned.length + ")", table(["Activity", "Scope", "Acceptance criterion", "Requirements"],
       planned.map(item => row([escapeHtml(item.dvp_id + " · " + item.name), escapeHtml(item.scope.replaceAll("_", " ")),
         escapeHtml(item.acceptance_criterion), escapeHtml(item.req_ids.join(", "))])))) : "");

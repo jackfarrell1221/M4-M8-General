@@ -3,6 +3,10 @@
 The pack is a DRAFT. No engineer has approved it. The full research note, with links, is
 [Industry basis for the bracket cases](https://claude.ai/artifact/CXAC2jT837CDyP5VvNJXvj).
 
+The software reads the record of each item from `families/formed_bolted_bracket/basis.yaml`, and the part's own loads,
+limits, failure modes and tests from `projects/<id>/basis.yaml`. Those files are newer than the table below and win where
+they differ. See them at `/basis` in the workbench or in `engineering_basis.md` of a run.
+
 | Content | Basis | Status |
 |---|---|---|
 | Inside bend radius 1.0t | HLH bending guide | Guide, not a controlled standard |

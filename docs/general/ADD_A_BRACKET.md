@@ -56,6 +56,7 @@ Copy `projects/equipment_bracket/` and edit its files. Point each interface at a
 - For a shape with welds, list the three weld failure modes and `weld_inspection` from the pack. `needs: weld` keeps them out of a concept without welds. M6 stops if a concept has welds and the project lists no weld mode.
 - For a shape with ribs or embosses, list the five `pressed_...` rules, or the four `bend_rib_...` rules for a rib across a bend, the three failure modes with `needs: pressed` and `pressed_inspection`. M6 stops here too if no such mode is listed.
 - A rule that cannot be measured does not pass. For example, a part with a single bolt has no bolt spacing. Name that hole under `not_checked` with the reason.
+- Record where each limit, load, failure mode and test comes from in the project's `basis.yaml`. Rules from the pack already have a record. A value without a source states its gap. `/basis` in the workbench shows what is still missing as "No record", and `tests/test_basis.py` fails until every item has one.
 - For an exact flat size, set `k_factor` to the place of the K-factor in the requirements file. Without it only a range is given.
 
 ## 3. Run it

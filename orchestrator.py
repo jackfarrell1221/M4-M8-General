@@ -10,9 +10,11 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.basis import read_basis
 from core.family import ROOT
 from core.features import read_holes, read_kinds
 from core.project import APPROVED_LINES, Project, load_project, source_files
+from modules.basis_report import write_run_basis
 from modules.m4_concepts.templates import generate_concept
 from modules.m4_concepts.topo_opt import project_load_path
 from modules.m5_screening.screener import screen_concepts
@@ -67,6 +69,7 @@ def _run_m4_to_m8_pipeline(
     manifest_path = run_dir / "run_manifest.json"
     project = project or load_project()
     spec_name, sop_name = project.spec.requirements, project.spec.cae_sop
+    read_basis(project)  # a wrong source record stops the run here, before any work
 
     run_dir.mkdir(parents=True, exist_ok=True)
     about = {"id": project.id, "file": hash_files([project.path])[0]["path"], "family": project.family.id, "family_version": project.family.spec.version}
@@ -325,7 +328,7 @@ def _run_m4_to_m8_pipeline(
         json.dumps([g.model_dump(mode="json") for g in gates], indent=2),
         encoding="utf-8",
     )
-    generated_paths.extend([log_path, gate_path])
+    generated_paths.extend([log_path, gate_path, *write_run_basis(run_dir, project)])
     review_path = run_dir / "engineer_reviews.json"
     if review_path.is_file():
         generated_paths.append(review_path)
