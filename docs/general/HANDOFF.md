@@ -188,7 +188,7 @@ The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge make
 
 Jack approved this on 22 December 2026 as the standard way to add brackets. `docs/general/ADD_A_BRACKET.md` explains how. C1 to C5 keep their own code.
 
-`core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from one description in `family.yaml`. It covers flat panels with cut corners, bends of any angle below 180 degrees, round holes, slots and bend relief.
+`core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from one description in `family.yaml`. It covers flat panels with cut corners, bends of any angle below 180 degrees, round holes, slots, bend relief, welds between touching panels, and ribs and round embosses on a flat panel.
 
 **Verified**
 
@@ -210,10 +210,25 @@ Jack approved this on 22 December 2026 as the standard way to add brackets. `doc
 | Fore-aft stiffness | 0.838 kN/mm | 0.830 kN/mm | 2.92 kN/mm |
 | First mode | 120 Hz | 120 Hz | 196 Hz |
 
+**What a rib in the base does, from the M5 screen.** `L_ribbed`: one rib 33 mm long and 18 mm wide between the bolts, 3 mm sheet. Invented sizes, no solve. Both depths run M4 to M8, and their three decks pass preflight.
+
+| | Plain L | 3 mm rib | 5 mm rib |
+|---|---|---|---|
+| Mass | 315.1 g | 316.4 g | 317.4 g |
+| Vertical stiffness | 3.61 kN/mm | 3.92 kN/mm | 4.02 kN/mm |
+| Fore-aft stiffness | 0.838 kN/mm | 0.883 kN/mm | 0.896 kN/mm |
+| First mode | 120 Hz | 124 Hz | 125 Hz |
+| Average stretch of the sheet at the rib | - | 10.7% | 19.0% |
+
+Supplier sheets give S355MC a minimum elongation of 23% (A5) at 3 mm and 19% (A80) below 3 mm. The average stretch of the 5 mm rib is close to that, and its walls stretch more, so it may split. The volumes of ribs and embosses agree with hand calculations.
+
 **Choices to review**
 
 | Choice | Why | If wrong |
 |---|---|---|
+| A rib or emboss keeps the full sheet thickness | Real thinning needs a forming simulation or supplier data | Mass, stiffness and strength come out too high |
+| Rib depth at most 3t; 3t to holes and edges, 3t + R to bends | Shop advice from search extracts, for steel in general. Edge advice runs from 2t upwards | A strong steel can split at less than 3t |
+| 3t between two pressed shapes | Engineering judgement | Shapes that fit closer are refused |
 | A tapered flange is measured at its shortest side | The press tool has to hold the whole bend | Pointed gussets fail the flange rule |
 | A weld joins the full thickness over the whole contact | The simplest join. Every output lists it as an assumption | Stiffness is too high for a smaller weld |
 | Weld length at least 30 mm | EN 1993-1-8 gives no load to a shorter fillet weld. Read as search extracts, not in the standard | Short welds fail that a shop would accept |
@@ -230,4 +245,7 @@ Jack approved this on 22 December 2026 as the standard way to add brackets. `doc
 - Shallow bends make large models. `angled_tab` has 110,000 nodes at 60 degrees, 213,000 at 20 and 443,000 at 10. None of these has been solved.
 - Tool access is not evaluated beside a bend of more than 90 degrees.
 - Weld strength is not checked. Three failure modes and one inspection cover welds. Their ratings, the weld size, the ISO 5817 quality level and the sample count are open.
-- Ribs, embosses and hems are not covered.
+- Splitting and thinning at a rib or emboss are not checked. The depth tolerance, least thickness, sample count and ratings are open.
+- A rib across the bend, a hole inside an emboss, and hems are not covered.
+- The rule of 3 elements across a radius checks the straight sides of a rib, not its round ends or a round emboss.
+- The loaded face of the control-unit bracket is modelled as rigid, so a rib on the upright would show no gain there.

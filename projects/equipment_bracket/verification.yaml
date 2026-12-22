@@ -40,3 +40,9 @@ tests:
     req_ids: [EQB-STR-001, EQB-MFG-001]
     load_target_tag: upright_outer_face
     acceptance_criterion: "ASSUMPTION: check every weld by eye and cut sample welds to measure length, size and fusion. The weld size, the ISO 5817 quality level and the sample count are not yet agreed."
+  - from: pressed_inspection   # used only when the selected concept has a rib or emboss
+    dvp_id: EQB-DVP-11-PRESSED
+    load_case_id: PHYS_PRESSED
+    req_ids: [EQB-STR-001, EQB-MFG-001]
+    load_target_tag: base_bottom
+    acceptance_criterion: "ASSUMPTION: check every rib for cracks, and measure its depth and its thinnest point on cut sections. The depth tolerance, the least thickness and the sample count are not yet agreed."

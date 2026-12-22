@@ -71,3 +71,21 @@ library:
     failure_cause: Shrinkage of the weld, or parts not held while they cool
     prevention_control: Weld fixture and a fixed weld sequence
     detection_control: First-article measurement after welding
+  pressed_split:               # the three modes below apply only to a concept with a rib or emboss
+    needs: pressed
+    failure_mode: Sheet splits or thins too much at a rib or emboss
+    failure_cause: Shape too deep, or its radii too tight, for the steel
+    prevention_control: Depth and distance rules, then a forming trial or simulation
+    detection_control: Crack check and thickness measured on cut sections of the first parts
+  pressed_shallow:
+    needs: pressed
+    failure_mode: Rib or emboss is shallower than drawn, so the part is less stiff
+    failure_cause: Springback, a worn tool or too little press force
+    prevention_control: Depth tolerance on the drawing and a tool that bottoms out
+    detection_control: Depth measured on the first parts
+  pressed_warp:
+    needs: pressed
+    failure_mode: Pressing pulls the panel out of flat
+    failure_cause: Metal drawn in unevenly around the shape
+    prevention_control: Distance rules, and the panel held flat while it is pressed
+    detection_control: First-article measurement of the mounting and loaded faces

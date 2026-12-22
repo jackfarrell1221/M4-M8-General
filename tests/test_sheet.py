@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from core.family import ConfigError, load_family
+from core.features import RuleUse, run_rule
 from core.project import load_project
 from core.sheet import Sheet, SheetPart, evaluate, flat_report
 from modules.m4_concepts.dfm_check import run_rules
@@ -286,6 +287,66 @@ class TestSheet(unittest.TestCase):
         base = [y for _, y in flat["panels"]["base"]]
         self.assertAlmostEqual(max(ys) - max(base), 3.0, places=3)
         self.assertAlmostEqual(max(y for _, y in flat["bends"][0]["strip"]) - max(base), -6.0, places=3)
+
+    def pressed(self, *shapes, holes=(), **changes):
+        data = simple(holes=holes).model_dump()
+        data["pressed"] = [{"tag": f"rib_{i}", "panel": "base", "at": [25, 0], "side": "top", "depth": 5, "width": 18, **shape}
+                           for i, shape in enumerate(shapes)]
+        return SheetPart(Sheet.model_validate({**data, **changes}), l_params("plain_L"))
+
+    def test_pressed_shapes_keep_the_sheet_thickness(self):
+        flat = SheetPart(simple(), l_params("plain_L")).solid().part.volume
+        slope, middle = math.pi / 4, 4.0          # 3 mm inside radius and half of the 2 mm sheet
+        wall = (5 - 2 * middle * (1 - math.cos(slope))) / math.sin(slope)
+        side, run = 2 * middle * slope + wall, 2 * middle * math.sin(slope) + wall * math.cos(slope)
+        ends = math.pi * (2 * side * (9 - run / 2) + (9 - run) ** 2)
+        for shape, straight in (({}, 0.0), ({"length": 30}, 12.0), ({"length": 30, "runs": "across"}, 12.0)):
+            with self.subTest(shape=shape):
+                part = self.pressed(shape)
+                solid = part.solid().part
+                area = 2 * straight * (side + 9 - run) + ends
+                outline = 18 * straight + math.pi * 81
+                self.assertAlmostEqual(solid.volume - flat, 2 * (area - outline), delta=1e-3)
+                self.assertTrue(solid.is_valid)
+                self.assertAlmostEqual(part.features()[-1].measures["stretch_pct"], 100 * (area / outline - 1), places=2)
+        # A side of the sheet, a slope that a shallow shape cannot reach, and the marks on the blank.
+        down = self.pressed({"side": "bottom"}, faces={}).solid().part.bounding_box()
+        self.assertAlmostEqual(down.min.Z, -5.0, places=5)
+        self.assertLess(self.pressed({"depth": 1.0}).pressed[0].angle, 45.0)
+        blank, marked = SheetPart(simple(), l_params("plain_L")).flat(0.4), self.pressed({"length": 30}).flat(0.4)
+        self.assertEqual(blank["blank_mm"], marked["blank_mm"])
+        self.assertEqual(marked["pressed"][0]["ends"], [(19.0, 20.0), (31.0, 20.0)])
+
+    def test_pressed_shapes_measure_and_check_what_is_around_them(self):
+        hole = {"tag": "hole", "panel": "base", "at": [50, 0], "diameter": 6}
+        part = self.pressed({"length": 30}, holes=[hole])
+        rib = part.features()[-1]
+        self.assertEqual({key: rib.measures[key] for key in ("edge_mm", "bend_mm", "hole_mm")},
+                         {"edge_mm": 10.0, "bend_mm": 20.0, "hole_mm": 7.0})
+        self.assertNotIn("pressed_mm", rib.measures)
+        rules = FAMILY.rules
+        def check(name, features, thickness=2.0):
+            return run_rule(name, rules[name], RuleUse(requirement="X"), None, features, thickness, 3.0)
+        self.assertEqual([check(name, [rib]).status for name in
+                          ("pressed_depth", "pressed_to_edge", "pressed_to_bend", "pressed_to_hole", "pressed_spacing")],
+                         ["PASS", "PASS", "PASS", "PASS", "NOT_APPLICABLE"])
+        self.assertEqual(check("pressed_depth", [rib], 1.5).status, "FAIL")
+        self.assertEqual(check("pressed_to_hole", [rib], 2.5).status, "FAIL")
+        # The deepest of two shapes decides.
+        deep = rib.model_copy(update={"tag": "deep", "measures": {**rib.measures, "depth_mm": 7.0}})
+        self.assertEqual((check("pressed_depth", [rib, deep]).feature, check("pressed_depth", [deep, rib]).status), ("deep", "FAIL"))
+        pair = self.pressed({"width": 16, "depth": 4, "at": [12, 0]}, {"width": 16, "depth": 4, "at": [40, 0]}).features()[-1]
+        self.assertAlmostEqual(pair.measures["pressed_mm"], 12.0)
+
+    def test_pressed_shapes_that_cannot_be_made_are_refused(self):
+        hole = {"tag": "hole", "panel": "base", "at": [30, 0], "diameter": 6}
+        for shapes, more, message in (
+                ([{"width": 12}], {}, "too narrow"), ([{"depth": 0}], {}, "depth above 0"),
+                ([{"length": 18}], {}, "longer than it is wide"), ([{"at": [5, 0]}], {}, "the edge of its panel"),
+                ([{"at": [55, 0]}], {}, "a bend"), ([{}], {"holes": [hole]}, "a hole"),
+                ([{}, {"at": [35, 0]}], {}, "another pressed shape"), ([{"side": "bottom"}], {}, "has to stay flat")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.pressed(*shapes, **more)
 
     def test_welded_gussets_join_the_upright_and_touching_without_a_weld_is_refused(self):
         params = l_params("L_welded_gussets", **{**GUSSETS, "relief_width_mm": 6.0})

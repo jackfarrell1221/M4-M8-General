@@ -12,3 +12,7 @@ modes:
   - {from: weld_crack, item_id: EQB-FM-09, function_and_req_ids: [EQB-VIB-001], failure_effect: The gusset comes loose and the bracket flexes until it cracks, linked_dvp_id: EQB-DVP-05-VIB}
   - {from: weld_fusion, item_id: EQB-FM-10, function_and_req_ids: [EQB-STR-001], failure_effect: The bracket is weaker and less stiff than the analysis shows, linked_dvp_id: EQB-DVP-10-WELD}
   - {from: weld_distortion, item_id: EQB-FM-11, function_and_req_ids: [EQB-DIM-001], failure_effect: The unit does not line up with its fixing points, linked_dvp_id: EQB-DVP-08-FAI}
+  # Used only when the selected concept has a rib or emboss.
+  - {from: pressed_split, item_id: EQB-FM-12, function_and_req_ids: [EQB-STR-001], failure_effect: The bracket cracks from the rib under load, linked_dvp_id: EQB-DVP-11-PRESSED}
+  - {from: pressed_shallow, item_id: EQB-FM-13, function_and_req_ids: [EQB-MFG-001], failure_effect: The bracket is less stiff than the analysis shows, linked_dvp_id: EQB-DVP-11-PRESSED}
+  - {from: pressed_warp, item_id: EQB-FM-14, function_and_req_ids: [EQB-DIM-001], failure_effect: The bracket does not sit flat or the unit does not line up, linked_dvp_id: EQB-DVP-08-FAI}

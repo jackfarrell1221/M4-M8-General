@@ -1,4 +1,5 @@
-"""Build a bent-sheet part from a description: flat panels joined by bends, with holes and slots cut through.
+"""Build a bent-sheet part from a description: flat panels joined by bends, with holes and slots cut through
+and ribs or embosses pressed in.
 
 The first panel lies flat with its length along X and its width along Y. Every other panel hangs on an edge
 of an earlier one. "bottom" and "top" name the two sides of the sheet and follow it round every bend.
@@ -58,6 +59,19 @@ class Hole(Strict):
         return self
 
 
+class Pressed(Strict):
+    """A rib, or a round emboss when it has no length, pressed out of a flat panel. The sheet keeps its thickness."""
+    tag: str
+    panel: str
+    at: tuple[Formula, Formula]           # its middle, from the middle of the panel's start edge: along, across
+    side: Literal["bottom", "top"]        # the side it stands out from
+    depth: Formula                        # how far the sheet is moved
+    width: Formula                        # where the sheet leaves the flat, so it includes the sloping walls
+    length: Formula | None = None         # overall length of a rib
+    runs: Literal["along", "across"] = "along"
+    wall_angle: Formula = 45.0            # steepest slope of the wall, in degrees from the panel
+
+
 class Relief(Strict):
     """Notch cut beside every bend that stops short of the edge it is on. ``depth`` runs from the start of the bend."""
     width: Formula
@@ -82,6 +96,7 @@ class Sheet(Strict):
     panels: dict[str, Panel] = Field(min_length=1)
     relief: Relief | None = None
     holes: tuple[Hole, ...] = ()
+    pressed: tuple[Pressed, ...] = ()
     welds: tuple[Weld, ...] = ()
     faces: dict[str, FaceTag] = {}
 
@@ -101,15 +116,18 @@ class Sheet(Strict):
                 raise ValueError(f"panel '{name}': the {panel.edge} edge of '{panel.joins}' already has a bend")
             used.add((panel.joins, panel.edge))
             seen.append(name)
-        for item in [*self.holes, *self.faces.values()]:
+        for item in [*self.holes, *self.pressed, *self.faces.values()]:
             if item.panel not in self.panels:
                 raise ValueError(f"unknown panel '{item.panel}'")
+        for item in self.pressed:
+            if any((face.panel, face.side) == (item.panel, item.side) for face in self.faces.values()):
+                raise ValueError(f"'{item.tag}' would stand out from a tagged face, which has to stay flat")
         for weld in self.welds:
             if len(set(weld.panels)) != 2 or not set(weld.panels) <= self.panels.keys():
                 raise ValueError(f"weld '{weld.tag}' needs two different panels of this part")
-        tags = [item.tag for item in (*self.holes, *self.welds)] + list(self.faces)
+        tags = [item.tag for item in (*self.holes, *self.pressed, *self.welds)] + list(self.faces)
         if len(set(tags)) != len(tags):
-            raise ValueError("two holes, welds or faces have the same tag")
+            raise ValueError("two holes, pressed shapes, welds or faces have the same tag")
         return self
 
     def formulas(self) -> list[Formula]:
@@ -119,7 +137,9 @@ class Sheet(Strict):
                 *(value for item in self.panels.values() for value in item.beyond.values()),
                 *(value for item in self.panels.values() for size in item.cut.values() for value in size),
                 *((self.relief.width, self.relief.depth) if self.relief else ()),
-                *(value for item in self.holes for value in (*item.at, item.diameter, item.length) if value is not None)]
+                *(value for item in self.holes for value in (*item.at, item.diameter, item.length) if value is not None),
+                *(value for item in self.pressed for value in (*item.at, item.depth, item.width, item.length, item.wall_angle)
+                  if value is not None)]
 
 
 def evaluate(formula: Formula, values: dict[str, float]) -> float:
@@ -216,6 +236,16 @@ class _Cut(NamedTuple):
     half: tuple[float, float]      # half the size along and across the panel
 
 
+class _Pressing(NamedTuple):
+    """A pressed shape: its outline on the panel and its section. Lengths follow the middle of the sheet."""
+    cut: _Cut
+    top: bool
+    depth: float
+    angle: float        # slope of the wall, in degrees
+    wall: float         # length of the straight part of the wall
+    run: float          # width of one sloping side, seen from above
+
+
 class _Notch(NamedTuple):
     tag: str
     panel: "_Placed"
@@ -310,7 +340,9 @@ class SheetPart:
             else:
                 self._hang(name, item)
         self.cuts = [self._cut(item) for item in sheet.holes]
+        self.pressed = [self._press(item) for item in sheet.pressed]
         self.notches = [notch for bend in self.bends.values() for notch in self._reliefs(bend)]
+        self._keep_apart()
         self.weld_centres: dict[str, tuple] = {}
         self.weld_lengths = self._weld_lengths()
 
@@ -346,15 +378,56 @@ class SheetPart:
         self.bends[name] = _Bend(placed, item.bend_tag or f"{name}_bend", parent, item.edge, up, angle, offset - width / 2.0,
                                  offset + width / 2.0, _add(centre, placed.v, offset), towards, out)
 
-    def _cut(self, item: Hole) -> _Cut:
-        panel, (along, across), width = self.panels[item.panel], map(self.value, item.at), self.value(item.diameter)
+    def _cut(self, item: Hole | Pressed) -> _Cut:
+        hole = isinstance(item, Hole)
+        panel, (along, across) = self.panels[item.panel], map(self.value, item.at)
+        width = self.value(item.diameter if hole else item.width)
         length = width if item.length is None else self.value(item.length)
         if min([*panel.distances(along, across).values(), *panel.cut_distances(along, across)]) <= 0.0:
-            raise ValueError(f"Hole '{item.tag}' is centred outside panel '{item.panel}'.")
+            raise ValueError(f"{'Hole' if hole else 'Pressed shape'} '{item.tag}' is centred outside panel '{item.panel}'.")
         if width <= 0.0 or (item.length is not None and length <= width):
-            raise ValueError(f"'{item.tag}' needs a width above 0, and a slot must be longer than it is wide.")
+            raise ValueError(f"'{item.tag}' needs a width above 0, and a slot or rib must be longer than it is wide.")
         half = (length / 2.0, width / 2.0)
-        return _Cut(item.tag, item.kind, panel, along, across, width, half if item.runs == "along" else half[::-1])
+        return _Cut(item.tag, item.kind if hole else "pressed", panel, along, across, width,
+                    half if item.runs == "along" else half[::-1])
+
+    def _press(self, item: Pressed) -> _Pressing:
+        """Work out the section: a bend at the foot, a straight wall and a bend at the shoulder, all at the inside radius."""
+        cut, depth, angle = self._cut(item), self.value(item.depth), self.value(item.wall_angle)
+        middle = self.r + self.t / 2.0
+        if depth <= 0.0 or not 0.0 < angle <= 90.0:
+            raise ValueError(f"'{item.tag}' needs a depth above 0 and a wall angle of more than 0 and at most 90 degrees.")
+        # A shallow shape is all bend: the wall never reaches the stated slope.
+        slope = min(math.radians(angle), math.acos(max(1.0 - depth / (2.0 * middle), -1.0)))
+        wall = max(0.0, (depth - 2.0 * middle * (1.0 - math.cos(slope))) / math.sin(slope))
+        run = 2.0 * middle * math.sin(slope) + wall * math.cos(slope)
+        if run > cut.width / 2.0 + 1e-9:
+            raise ValueError(f"'{item.tag}' is too narrow: a depth of {depth:g} mm needs a width of at least {2.0 * run:.2f} mm.")
+        return _Pressing(cut, item.side == "top", depth, math.degrees(slope), wall, run)
+
+    @staticmethod
+    def _between(first: _Cut, second: _Cut) -> float:
+        """Gap between the outlines of two holes or pressed shapes on one panel."""
+        apart = (abs(first.along - second.along), abs(first.across - second.across))
+        reach = [a + b - (first.width + second.width) / 2.0 for a, b in zip(first.half, second.half)]
+        return math.hypot(*(max(gap - size, 0.0) for gap, size in zip(apart, reach))) - (first.width + second.width) / 2.0
+
+    def _pressed_gaps(self, item: _Pressing) -> dict[str, float]:
+        """Distances from the outline of a pressed shape to what is around it, where there is something."""
+        cut, panel = item.cut, item.cut.panel
+        free, bends = self._rims(cut)
+        found = {"edge_mm": [rim for _, rim in free], "bend_mm": bends,
+                 "hole_mm": [self._between(cut, other) for other in self.cuts if other.panel is panel],
+                 "pressed_mm": [self._between(cut, other.cut) for other in self.pressed
+                                if other is not item and other.cut.panel is panel]}
+        return {name: min(gaps) for name, gaps in found.items() if gaps}
+
+    def _keep_apart(self) -> None:
+        names = {"edge_mm": "the edge of its panel", "bend_mm": "a bend", "hole_mm": "a hole", "pressed_mm": "another pressed shape"}
+        for item in self.pressed:
+            for name, gap in self._pressed_gaps(item).items():
+                if gap < -1e-9:
+                    raise ValueError(f"The pressed shape '{item.cut.tag}' runs into {names[name]}.")
 
     def _reliefs(self, bend: _Bend):
         """Notches in both panels of a bend, where it stops short of the edge or meets a bend round the corner.
@@ -413,7 +486,71 @@ class SheetPart:
             if notch.panel is panel and notch.box:
                 a, b, c, d = notch.box
                 piece = piece.cut(self._block(panel, a, b, c - a, d - b, -self.t, 3.0 * self.t))
+        for item in self.pressed:
+            if item.cut.panel is panel:
+                piece = self._cut_through(piece, item.cut).fuse(*self._pressed_solids(item)).clean()
         return piece
+
+    def _cut_through(self, whole, cut: _Cut):
+        from build123d import Plane, Solid
+
+        (x, y), r = cut.half, cut.width / 2.0
+        for along, across in {(cut.along + i * (x - r), cut.across + i * (y - r)) for i in (-1, 1)}:
+            whole = whole.cut(Solid.make_cylinder(r, 3.0 * self.t, Plane(
+                cut.panel.point(along, across, -self.t), z_dir=cut.panel.n)))
+        if x != y:
+            i, j = (x - r, y) if x > y else (x, y - r)
+            whole = whole.cut(self._block(cut.panel, cut.along - i, cut.across - j, 2.0 * i, 2.0 * j, -self.t, 3.0 * self.t))
+        return whole
+
+    def _pressed_solids(self, item: _Pressing) -> list:
+        """The displaced sheet. Half the section is pushed along the rib and turned round each end."""
+        from build123d import Axis, Edge, Face, Solid, Wire
+
+        cut, panel, t, r = item.cut, item.cut.panel, self.t, self.r
+        slope, half = math.radians(item.angle), cut.width / 2.0
+        shoulder = half - item.run
+        core = max(cut.half) - half
+        d, e = (panel.u, panel.v) if cut.half[0] >= cut.half[1] else (panel.v, panel.u)
+        middle = panel.point(cut.along, cut.across)
+
+        def section(shift: float, side: float):
+            def at(x, z):
+                return _add(_add(_add(middle, d, shift), e, side * x), panel.n, z if item.top else t - z)
+
+            def foot(radius, angle):
+                return at(half - radius * math.sin(angle), t + r - radius * math.cos(angle))
+
+            def head(radius, angle):
+                return at(shoulder + radius * math.sin(angle), item.depth - r + radius * math.cos(angle))
+
+            edges = []
+            for low, high, level in ((r + t, r, item.depth), (r, r + t, item.depth + t)):
+                edges.append(Edge.make_three_point_arc(foot(low, 0.0), foot(low, slope / 2.0), foot(low, slope)))
+                if item.wall > 1e-9:
+                    edges.append(Edge.make_line(foot(low, slope), head(high, slope)))
+                edges.append(Edge.make_three_point_arc(head(high, slope), head(high, slope / 2.0), head(high, 0.0)))
+                if shoulder > 1e-9:
+                    edges.append(Edge.make_line(at(shoulder, level), at(0.0, level)))
+            edges += [Edge.make_line(at(0.0, item.depth), at(0.0, item.depth + t)), Edge.make_line(at(half, 0.0), at(half, t))]
+            return Face(Wire(edges))
+
+        if core < 1e-9:
+            return [Solid.revolve(section(0.0, 1.0), 360.0, Axis(middle, panel.n))]
+        solids = [Solid.extrude(section(-core, side), tuple(2.0 * core * value for value in d)) for side in (1.0, -1.0)]
+        for end in (1.0, -1.0):
+            solids.append(Solid.revolve(section(end * core, 1.0), 180.0,
+                                        Axis(_add(middle, d, end * core), _cross(e, tuple(end * value for value in d)))))
+        return solids
+
+    def stretch(self, item: _Pressing) -> float:
+        """How much longer the middle of the sheet becomes, as a fraction of the area it covers. An average over the shape."""
+        half, core, slope = item.cut.width / 2.0, max(item.cut.half) - item.cut.width / 2.0, math.radians(item.angle)
+        arcs = 2.0 * (self.r + self.t / 2.0) * slope
+        side, shoulder = arcs + item.wall, half - item.run
+        # Each sloping side is symmetric about its own middle, so its area when turned follows from that middle.
+        area = 4.0 * core * (side + shoulder) + math.pi * (2.0 * side * (half - item.run / 2.0) + shoulder ** 2)
+        return area / (4.0 * core * half + math.pi * half ** 2) - 1.0
 
     def _weld_lengths(self) -> dict[str, float]:
         """Contact area of each weld over the sheet thickness. Panels may only touch where a weld joins them."""
@@ -457,38 +594,41 @@ class SheetPart:
         if len(whole.solids()) != 1 or abs(whole.volume - expected) > 1e-6 * expected:
             raise ValueError("Two panels of this part run into each other when it is bent.")
         for cut in self.cuts:
-            (x, y), r = cut.half, cut.width / 2.0
-            for along, across in {(cut.along + i * (x - r), cut.across + i * (y - r)) for i in (-1, 1)}:
-                whole = whole.cut(Solid.make_cylinder(r, 3.0 * self.t, Plane(
-                    cut.panel.point(along, across, -self.t), z_dir=cut.panel.n)))
-            if x != y:
-                i, j = (x - r, y) if x > y else (x, y - r)
-                whole = whole.cut(self._block(cut.panel, cut.along - i, cut.across - j, 2.0 * i, 2.0 * j, -self.t, 3.0 * self.t))
+            whole = self._cut_through(whole, cut)
         with BuildPart() as part:
             insert(whole)
         return part
+
+    def _rims(self, cut: _Cut) -> tuple[list[tuple[float, float]], list[float]]:
+        """Distances from a hole or pressed shape to every free edge, from its middle and its rim, and from its rim to every bend."""
+        panel = cut.panel
+        # A bolt can sit anywhere along a slot, so its centre is measured from the nearest end of that travel.
+        core = [half - cut.width / 2.0 for half in cut.half]
+        travel = {"start": core[0], "end": core[0], "left": core[1], "right": core[1]}
+        reach = {"start": cut.half[0], "end": cut.half[0], "left": cut.half[1], "right": cut.half[1]}
+        distances = panel.distances(cut.along, cut.across)
+        # An edge that a bend covers only in part still has a free part, so it counts as both.
+        free = [(distances[edge] - travel[edge], distances[edge] - reach[edge]) for edge in distances
+                if edge not in panel.bends or panel.bends[edge][1] - panel.bends[edge][0] < panel.reach(edge)[1] - panel.reach(edge)[0] - 1e-9]
+        slanted = min(panel.cut_distances(cut.along + i * core[0], cut.across + i * core[1]) for i in (-1, 1))
+        free += [(gap, gap - cut.width / 2.0) for gap in slanted]
+        for notch in self.notches:
+            if notch.panel is panel and notch.box:
+                a, b, c, d = notch.box
+                gap = math.hypot(max(a - cut.along - core[0], cut.along - core[0] - c, 0.0),
+                                 max(b - cut.across - core[1], cut.across - core[1] - d, 0.0))
+                free.append((gap, gap - cut.width / 2.0))
+        return free, [distances[edge] - reach[edge] for edge in distances if edge in panel.bends]
 
     def features(self) -> list[Feature]:
         found = []
         for cut in self.cuts:
             panel, centre = cut.panel, (cut.along, cut.across)
-            # A bolt can sit anywhere along a slot, so its centre is measured from the nearest end of that travel.
             core = [half - cut.width / 2.0 for half in cut.half]
-            travel = {"start": core[0], "end": core[0], "left": core[1], "right": core[1]}
-            reach = {"start": cut.half[0], "end": cut.half[0], "left": cut.half[1], "right": cut.half[1]}
             distances = panel.distances(*centre)
+            travel = {"start": core[0], "end": core[0], "left": core[1], "right": core[1]}
             bends = [edge for edge in distances if edge in panel.bends]
-            # An edge that a bend covers only in part still has a free part, so it counts as both.
-            free = [(distances[edge] - travel[edge], distances[edge] - reach[edge]) for edge in distances
-                    if edge not in panel.bends or panel.bends[edge][1] - panel.bends[edge][0] < panel.reach(edge)[1] - panel.reach(edge)[0] - 1e-9]
-            slanted = min(panel.cut_distances(cut.along + i * core[0], cut.across + i * core[1]) for i in (-1, 1))
-            free += [(gap, gap - cut.width / 2.0) for gap in slanted]
-            for notch in self.notches:
-                if notch.panel is panel and notch.box:
-                    a, b, c, d = notch.box
-                    gap = math.hypot(max(a - cut.along - core[0], cut.along - core[0] - c, 0.0),
-                                     max(b - cut.across - core[1], cut.across - core[1] - d, 0.0))
-                    free.append((gap, gap - cut.width / 2.0))
+            free, to_bends = self._rims(cut)
             others = [math.hypot(*(max(abs(p - q) - i - (half - other.width / 2.0), 0.0) for p, q, i, half in
                                    zip(centre, (other.along, other.across), core, other.half))) for other in self.cuts
                       if other is not cut and other.panel is panel and other.kind == cut.kind == "bolt_hole"]
@@ -496,7 +636,7 @@ class SheetPart:
             if free:
                 measures.update(edge_mm=min(rim for _, rim in free), centre_to_edge_mm=min(middle for middle, _ in free))
             if bends:
-                measures["bend_mm"] = min(distances[edge] - reach[edge] for edge in bends)
+                measures["bend_mm"] = min(to_bends)
                 # Past 90 degrees the next panel leans over the hole, so its distance says nothing about the tool.
                 if all(panel.bends[edge][2] <= 90.0 for edge in bends):
                     measures["tool_mm"] = min(distances[edge] - travel[edge] for edge in bends) + self.r
@@ -519,6 +659,12 @@ class SheetPart:
                     found.append(Feature(tag=notch.tag, kind="relief", axis=notch.panel.n, size_mm=notch.width,
                                          position_mm=notch.panel.point(*notch.corner, self.t / 2.0),
                                          measures={"depth_mm": notch.depth}))
+        for item in self.pressed:
+            level = self.t / 2.0 + (item.depth if item.top else -item.depth)
+            found.append(Feature(tag=item.cut.tag, kind="pressed", axis=item.cut.panel.n, size_mm=item.cut.width,
+                                 position_mm=item.cut.panel.point(item.cut.along, item.cut.across, level),
+                                 measures={"depth_mm": item.depth, "length_mm": 2.0 * max(item.cut.half),
+                                           "stretch_pct": round(100.0 * self.stretch(item), 3), **self._pressed_gaps(item)}))
         for weld in self.sheet.welds:
             panel = self.panels[weld.panels[0]]
             found.append(Feature(tag=weld.tag, kind="weld", axis=panel.n, size_mm=self.weld_lengths[weld.tag],
@@ -595,6 +741,12 @@ class SheetPart:
                        **({"slot_ends": [shift(cut.panel, cut.along + i * (cut.half[0] - cut.width / 2.0),
                                                cut.across + i * (cut.half[1] - cut.width / 2.0)) for i in (-1, 1)]}
                           if cut.half[0] != cut.half[1] else {})} for cut in self.cuts],
+            # Only the outline is marked. The blank is not made larger for metal that the press draws in.
+            "pressed": [{"tag": item.cut.tag, "side": "top" if item.top else "bottom", "depth_mm": item.depth,
+                         "width_mm": item.cut.width, "centre": shift(item.cut.panel, item.cut.along, item.cut.across),
+                         "ends": [shift(item.cut.panel, item.cut.along + i * (item.cut.half[0] - item.cut.width / 2.0),
+                                        item.cut.across + i * (item.cut.half[1] - item.cut.width / 2.0)) for i in (-1, 1)]}
+                        for item in self.pressed],
         }
 
     @staticmethod

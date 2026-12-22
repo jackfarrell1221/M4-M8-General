@@ -41,9 +41,10 @@ def generate_dfmea(
     """
     project = project or load_project()
     listed = project.failure_modes.modes
-    if "weld" in (feature_kinds or ()) and not any(mode.needs == "weld" for mode in listed):
-        raise ValueError(f"{concept.parameters.concept_id} has welds, but the project lists no failure mode for a weld. "
-                         "Add the weld modes of the family pack to failure_modes.yaml.")
+    for kind, plural, single in (("weld", "welds", "a weld"), ("pressed", "pressed shapes", "a pressed shape")):
+        if kind in (feature_kinds or ()) and not any(mode.needs == kind for mode in listed):
+            raise ValueError(f"{concept.parameters.concept_id} has {plural}, but the project lists no failure mode for {single}. "
+                             f"Add the modes with 'needs: {kind}' in the family pack to failure_modes.yaml.")
     cid = concept.parameters.concept_id
     values = concept.parameters.model_dump()
 

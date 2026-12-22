@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 import unittest
 from threading import RLock
 from pathlib import Path
@@ -69,6 +70,7 @@ class TestWorkingLoadInputs(unittest.TestCase):
                 return reviewed_assembly(folder, sop_path)
 
             def fake_ccx(command, cwd, timeout_s, cancel, log_path):
+                time.sleep(0.05)      # a file written at once can be stamped just before the start; a real solve takes seconds
                 model = cwd / ASSEMBLY_DECK
                 model.with_suffix(".frd").write_text("Test output", encoding="utf-8")
                 model.with_suffix(".dat").write_text(

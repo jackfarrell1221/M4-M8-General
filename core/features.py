@@ -17,11 +17,11 @@ HOLES = ("bolt_hole", "locating_hole", "slot")
 class Feature(Strict):
     """One formed or cut feature. ``measures`` holds the distances its template knows, in mm."""
     tag: str
-    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld"]
+    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld", "pressed"]
     position_mm: tuple[float, float, float]
     axis: tuple[float, float, float]
     size_mm: float = Field(ge=0.0, description="Hole diameter, slot width, inside bend radius, flat flange length, "
-                                               "weld length or relief width. A relief of 0 is one that the bend needs and lacks")
+                                               "weld length, relief width or the width of a pressed shape. A relief of 0 is one that the bend needs and lacks")
     measures: dict[str, float] = {}
 
     def value(self, measure: str) -> float | None:
@@ -43,12 +43,14 @@ def formula(text: str) -> dict[str, float]:
 
 
 class Rule(Strict):
-    """A forming rule: every feature of these kinds needs at least this much of one measure."""
+    """A forming rule: every feature of these kinds needs at least, or at most, this much of one measure."""
     label: str
     kinds: tuple[str, ...]
     measure: str
     limit_is: Literal["factor_t", "formula", "diameter_mm", "mm"] = "formula"
     default: str | float | None = None
+    bound: Literal["at_least", "at_most"] = "at_least"
+    only_if_measured: bool = False        # a feature without this measure has nothing to measure to
     message: str = "{feature}: {value} mm < {limit} mm"
     limit_decimals: int = 2
     metric: str | None = None
@@ -102,6 +104,9 @@ def run_rule(name: str, rule: Rule, use: RuleUse, source, features: list[Feature
         return result("NOT_EVALUATED")
     matching = [item for item in features if item.kind in rule.kinds]
     skipped = {item.tag: use.not_checked[item.tag] for item in matching if item.tag in use.not_checked}
+    if rule.only_if_measured:
+        skipped.update({item.tag: "Nothing to measure to on this panel." for item in matching
+                        if item.tag not in skipped and item.value(rule.measure) is None})
     checked = [item for item in matching if item.tag not in skipped]
     if not checked:
         return result("NOT_APPLICABLE", not_checked=skipped)
@@ -109,9 +114,10 @@ def run_rule(name: str, rule: Rule, use: RuleUse, source, features: list[Feature
         return result("NOT_EVALUATED", not_checked={**skipped, **unknown})
     rows = [(item.value(rule.measure), rule_limit(rule, source, {"t": thickness, "R": radius, "d": item.size_mm}), item.tag)
             for item in checked]
-    value, limit, tag = min(rows, key=lambda row: row[0] - row[1])
+    sign = 1.0 if rule.bound == "at_least" else -1.0
+    value, limit, tag = min(rows, key=lambda row: sign * (row[0] - row[1]))
     message = None
-    if value < limit - 1e-6:
+    if sign * (value - limit) < -1e-6:
         message = use.message or rule.message
         for key, text in {"feature": tag, "value": f"{value:.2f}", "limit": f"{limit:.{rule.limit_decimals}f}"}.items():
             message = message.replace("{" + key + "}", text)

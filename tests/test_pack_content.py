@@ -43,20 +43,22 @@ class TestPackContent(unittest.TestCase):
         self.assertEqual((len(rows), len(plan.cae_load_cases), len(plan.physical_tests), len(plan.rtm_links)),
                          (10, 8, 6, 94))
 
-    def test_weld_modes_and_the_weld_test_follow_the_welds(self):
+    def test_weld_and_pressed_modes_and_tests_follow_the_features(self):
         project = load_project("equipment_bracket")
         concept = self.concept()
-        for kinds, modes, tests in (({"bend", "weld"}, 11, 6), ({"bend"}, 8, 5), (None, 11, 6)):
+        for kinds, modes, tests in (({"bend", "weld"}, 11, 6), ({"bend", "pressed"}, 11, 6), ({"bend"}, 8, 5), (None, 14, 7)):
             with self.subTest(kinds=kinds):
                 rows = generate_dfmea(concept, project=project, feature_kinds=kinds)
                 plan = generate_dvp_from_spec(project, dfmea_rows=rows, feature_kinds=kinds)
                 self.assertEqual((len(rows), len(plan.physical_tests)), (modes, tests))
-                self.assertEqual(any(test.dvp_id == "EQB-DVP-10-WELD" for test in plan.physical_tests), modes == 11)
+                self.assertEqual(any(test.dvp_id == "EQB-DVP-10-WELD" for test in plan.physical_tests), kinds is None or "weld" in kinds)
+                self.assertEqual(any(test.dvp_id == "EQB-DVP-11-PRESSED" for test in plan.physical_tests), kinds is None or "pressed" in kinds)
                 self.assertTrue(all(row.severity is row.occurrence is row.detection is None for row in rows))
         self.assertEqual(plan.dfmea_links["EQB-FM-10"], ["EQB-DVP-10-WELD"])
         self.assertEqual(plan.physical_tests[-1].sample_size, 0)
-        with self.assertRaisesRegex(ValueError, "has welds, but the project lists no failure mode"):
-            generate_dfmea(concept, project=load_project(), feature_kinds={"weld"})
+        for kind, name in (("weld", "welds"), ("pressed", "pressed shapes")):
+            with self.assertRaisesRegex(ValueError, f"has {name}, but the project lists no failure mode"):
+                generate_dfmea(concept, project=load_project(), feature_kinds={kind})
 
     def test_a_missing_required_case_is_refused(self):
         def drop(data):

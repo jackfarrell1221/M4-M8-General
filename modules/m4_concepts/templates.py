@@ -83,4 +83,10 @@ def generate_concept(
         dfm_res.warnings.append(
             "ASSUMPTION: " + ", ".join(f"{item.tag} ({item.size_mm:.1f} mm)" for item in welds) + " join the full sheet thickness. "
             "Weld size, weld strength, heat effects and distortion are not checked.")
+    if pressed := [item for item in features if item.kind == "pressed"]:
+        dfm_res.warnings.append(
+            "ASSUMPTION: " + ", ".join(
+                f"{item.tag} ({item.measures['depth_mm']:g} mm deep, sheet {item.measures['stretch_pct']:.0f}% longer on average)"
+                for item in pressed) + " keep the full sheet thickness. A press thins the sheet there, more in some places than the "
+            "average, so mass, stiffness and strength can be lower than calculated. Splitting is not checked.")
     return artifact, dfm_res

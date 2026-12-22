@@ -66,6 +66,44 @@ rules:
     note: >-
       EN 1993-1-8 gives no load to a fillet weld shorter than 30 mm or 6 throats. This checks the length only,
       not the strength of the weld.
+  pressed_depth:
+    label: Depth of a pressed rib or emboss
+    kinds: [pressed]
+    measure: depth_mm
+    bound: at_most
+    default: 3.0*t
+    message: "Depth {value} mm of {feature} > {limit} mm"
+    note: Shop advice for embosses. It is not for one steel grade, so a strong steel can split at less.
+  pressed_to_edge:
+    label: Pressed shape to edge distance
+    kinds: [pressed]
+    measure: edge_mm
+    only_if_measured: true
+    default: 3.0*t
+    message: "Distance {value} mm from {feature} to an edge < {limit} mm"
+    note: Published advice runs from 2t to 3t from the rim of the shape, with a few larger values.
+  pressed_to_bend:
+    label: Pressed shape to bend distance
+    kinds: [pressed]
+    measure: bend_mm
+    only_if_measured: true
+    default: 3.0*t + R
+    message: "Distance {value} mm from {feature} to a bend < {limit} mm"
+  pressed_to_hole:
+    label: Pressed shape to hole distance
+    kinds: [pressed]
+    measure: hole_mm
+    only_if_measured: true
+    default: 3.0*t
+    message: "Distance {value} mm from {feature} to a hole < {limit} mm"
+  pressed_spacing:
+    label: Distance between pressed shapes
+    kinds: [pressed]
+    measure: pressed_mm
+    only_if_measured: true
+    default: 3.0*t
+    message: "Distance {value} mm from {feature} to the next pressed shape < {limit} mm"
+    note: Engineering judgement. It uses the same distance as a hole.
   tool_access:
     label: Tool access clearance
     kinds: [bolt_hole]
