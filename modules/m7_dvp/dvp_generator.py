@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Literal
 from pydantic import BaseModel, Field
 
 from schemas.pipeline import AcceptanceCheck, DfmeaRow, DvpLoadCase, ReportCriterion
@@ -21,6 +22,8 @@ class PlannedVerification(BaseModel):
 
 
 class DvpPackage(BaseModel):
+    schema_name: Literal["vaiper.dvp_package"] = "vaiper.dvp_package"
+    schema_version: str = "1.0.0"
     document_id: str
     source_revision: str = ""
     cae_load_cases: list[DvpLoadCase]

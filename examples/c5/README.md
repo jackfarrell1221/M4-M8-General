@@ -13,14 +13,26 @@ Start the [Workbench](http://127.0.0.1:8876) with `uv run --no-sync python -m wo
 
 ## Optional CalculiX run
 
-Put CalculiX `ccx` on `PATH` or set `CCX_BIN` to its executable. The observed C5 Windows runs used CalculiX 2.24. Example on PowerShell:
+Install CalculiX 2.24 with the PARDISO solver once. On Windows, the setup script downloads the official dhondt.de package and Intel's MKL runtime from PyPI, checks their pinned SHA-256 hashes, and unpacks them into the Git-ignored `.tools/` folder.
 
 ```powershell
-$env:CCX_BIN = 'C:\path\to\ccx.exe'
+uv run --no-sync python -m scripts.setup_calculix
+```
+
+The runner uses `CCX_BIN` first, then `ccx` on `PATH`, then the `.tools/` build. It sets the solver thread counts to the number of physical cores unless `OMP_NUM_THREADS`, `MKL_NUM_THREADS` or the `CCX_NPROC_*` variables are already set. Hyper-threads made the solves up to three times slower on an 8-core laptop.
+
+Measured on the C5 mesh (228k nodes, 8 threads): linear static and modal decks run in about 90 s each with the build's default PaStiX solver. PaStiX crashes on the NLGEOM crash decks after the first increment, so `inputs/cae_sop.yaml` selects PARDISO for `nonlinear_static`. PARDISO was no faster for linear decks and about 2.7 times slower for the modal deck. Each nonlinear deck takes about 12 minutes. Solve one case, or all eight, and write the M9 report:
+
+```powershell
 uv run --no-sync python -m scripts.run_c5_example --out runs/c5-stiffness-example --solve DVP-04-STIFF-X
+uv run --no-sync python -m scripts.run_c5_example --out runs/c5-all-cases --solve all
 ```
 
 The optional solve uses the nominal exploratory deck. Its evidence JSON and available `.dat`, `.sta`, and `.frd` outputs are under `verification_evidence/`. Read the acceptance status and engineering validity in the JSON before interpreting the metrics. This example leaves engineering approval pending.
+
+## M9 case report
+
+`python -m modules.m9_results runs/<run-id>` reads the plan, the deck manifest and the saved solver evidence, then writes `m9_results/m9_report.json`. Each case keeps four statuses apart: whether the solver completed, whether the result still matches the current plan and deck inputs, whether the captured values meet the configured checks, and the model's engineering validity. A case without output stays `NOT_EVALUATED`. A value the solver did not print makes the case `INCOMPLETE`. Single-foot modal and crash-sizing cases are flagged as screening evidence.
 
 ## Small parser fixture
 

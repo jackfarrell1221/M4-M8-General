@@ -8,17 +8,22 @@ Use the [C5 reproduction guide](../examples/c5/README.md) to create a run locall
 | --- | --- |
 | `run_manifest.json` | Run identity, selected concept, source input and artifact SHA-256 hashes, automated checks, and engineer gate records. `COMPLETED` means the pipeline finished. |
 | `m4_concepts/m4_summary.json`, `<concept>_metadata.json`, `<concept>.step` | Named parameters, mass in g, envelope in mm, DFM results, tagged regions, and solid geometry. Region selectors describe the saved CAD and should be resolved against the matching STEP. |
-| `m5_screening/screening_result.json` | Weighted ranking, gate values and margins, model method, mesh sensitivity, selected concept and rationale. C5's single-foot comparison crossed the screening frequency limit. |
+| `m5_screening/screening_result.json` | Weighted ranking, gate values and margins, model method, mesh sensitivity, selected concept and rationale. C5's base is 50 mm wide, which gives its single-foot first mode about 2 Hz of margin on both screening meshes. |
 | `m6_dfmea/<concept>_dfmea.json` and optional `<concept>_reviews.json` | Failure mode IDs, linked requirements, prevention and detection controls, and proposed special characteristics. Use the latest review revision when present. Demo ratings and Action Priority suggestions are provisional. |
 | `m7_dvp/dvp_package.json` and `rtm_v1.sdoc` | The JSON is the machine-readable contract. Look up `dvp_id`, `load_case_id`, `req_ids`, `acceptance_checks`, and `rtm_links`. The RTM links requirements to activities. Linked screening cases carry supporting evidence. |
 | `m8_cae/mesh_report.json`, `preflight_report.json`, and `<concept>_<load_case_id>.inp` | C3D10 mesh quality, constraint checks, and solver decks. Keep `<concept>_mesh.inp` and `<concept>_sets.inp` beside the decks. Preflight applies to the recorded file hashes. |
+| `m8_cae/deck_manifest.json` | Every planned deck with its DVP and load-case IDs, requirement IDs, preflight status, screening flag, and the SHA-256 of the deck, mesh and node-set files. |
 | `verification_evidence/<evidence_id>.json` and optional raw outputs | Activity and requirement IDs, model and plan hashes, solver completion, available checks, and engineering validity. Use the optional solve command to generate a local example. |
 
 Keep each downstream output tied to its source run, selected concept and source artifact hashes. Use run-relative paths for outputs and preserve requirement identifiers. Keep units explicit in result fields. C5's deck uses mm, N and MPa. Raw solver outputs and regenerated run folders belong outside regular Git. The tracked [synthetic DAT excerpt](../examples/c5/working-load-synthetic.dat) is for parser tests.
 
+## Schema versions
+
+`dvp_package.json`, `deck_manifest.json`, evidence records and the M9 report carry `schema_name` and `schema_version`. Their JSON Schemas are in [`schemas/json/`](../schemas/json/), and `schemas/versions.py` lists the current versions. Readers accept any version with the same major number. Removing, renaming or redefining a field needs a major bump. Adding an optional field needs a minor bump. Run `python -m scripts.export_schemas` after changing a model. Files written before versioning have no version field and read as `0.0.0`.
+
 ## M9 · Solve and assess
 
-Use the M7 activity definitions and M8 decks to produce a case report with solver status, measured values, units, limits and criterion outcomes. Start with the existing `ccx_runner` and M7 evidence interfaces. Keep solver completion, numerical checks, and engineering verification distinct. Missing output remains unevaluated. For working load, an elastic-only unload reading is visible but cannot establish permanent set. A single-foot modal or crash-sizing result is screening evidence.
+`modules/m9_results` produces `m9_results/m9_report.json` from the M7 activity definitions, the M8 deck manifest and the saved solver evidence. Each case lists its solver status, model currency, measured values with units, limits and criterion outcomes. Keep solver completion, numerical checks, and engineering verification distinct. Missing output remains unevaluated. For working load, an elastic-only unload reading is visible but cannot establish permanent set. A single-foot modal or crash-sizing result is screening evidence.
 
 ## M10 · Parameter studies and optimisation
 

@@ -180,6 +180,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             )
             text = Path(deck.inp_path).read_text(encoding="utf-8")
             self.assertIn("ROT NODE=900003", text)
+            self.assertIn("*STEP, NLGEOM, INC=100\n*STATIC, SOLVER=PARDISO\n", text)
             self.assertIn("MATERIAL_MODEL_STATUS: UNVALIDATED", text)
             self.assertNotIn("*PLASTIC", text)
             blocked = run_calculix_deck(Path(deck.inp_path))
@@ -207,13 +208,21 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertIn("900005,", modal_text)
             self.assertIn("*EQUATION", modal_text)
             self.assertIn("FIXTURE_MODEL_STATUS: IDEALIZED_RIGID_COUPLINGS", modal_text)
-            self.assertIn("*NSET, NSET=NSET_FLOOR_PAD_SUPPORT\n71\n", modal_text)
-            self.assertIn("NSET_FLOOR_PAD_SUPPORT, 3, 3, 0.0", modal_text)
+            # The pad can lift off the floor, so a rocking mode uses the bolt clamp only.
+            self.assertNotIn("NSET_FLOOR_PAD_SUPPORT", modal_text)
             self.assertNotIn("NSET_FLOOR_PAD_BOTTOM, 3, 3", modal_text)
             work = next(case for case in dvp.cae_load_cases if case.load_case_id == "PER_WORK")
             work_deck = build_calculix_deck(work, c1.parameters.concept_id, tmp_dir / "mesh.inp", sets,
                                            c1.tagged_regions, dummy_rep, tmp_dir / "working.inp")
-            loaded, unloaded, end = Path(work_deck.inp_path).read_text(encoding="utf-8").split("*END STEP")
+            work_text = Path(work_deck.inp_path).read_text(encoding="utf-8")
+            # A pure downward working load presses the whole pad onto the floor.
+            self.assertIn("*NSET, NSET=NSET_FLOOR_PAD_SUPPORT\n71\n", work_text)
+            self.assertIn("NSET_FLOOR_PAD_SUPPORT, 3, 3, 0.0", work_text)
+            fore_aft = next(case for case in dvp.cae_load_cases if case.load_case_id == "PER_STIFF_X")
+            fore_aft_deck = build_calculix_deck(fore_aft, c1.parameters.concept_id, tmp_dir / "mesh.inp", sets,
+                                                c1.tagged_regions, dummy_rep, tmp_dir / "stiff_x.inp")
+            self.assertNotIn("NSET_FLOOR_PAD_SUPPORT", Path(fore_aft_deck.inp_path).read_text(encoding="utf-8"))
+            loaded, unloaded, end = work_text.split("*END STEP")
             self.assertIn("900002, 3, -250.00", loaded)
             self.assertIn("*CLOAD, OP=NEW\n900002, 3, 0.0", unloaded)
             self.assertIn("*NODE PRINT, NSET=NSET_TRACK_UNLOAD_REF", unloaded)

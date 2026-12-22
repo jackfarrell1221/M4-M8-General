@@ -182,6 +182,105 @@ class SolverDeckArtifact(BaseModel):
     mesh_report: MeshQualityReport
 
 
+class DeckFile(BaseModel):
+    """One file a solver deck needs, with its run-relative path and SHA-256."""
+    file: str
+    sha256: str
+
+
+class DeckManifestEntry(BaseModel):
+    """One planned CAE case and the exact files its deck consumes."""
+    dvp_id: str
+    load_case_id: str
+    analysis_type: str
+    req_ids: list[str]
+    deck: str
+    files: list[DeckFile]
+    preflight_status: Literal["PASS", "FAIL", "NOT_CHECKED"] = "NOT_CHECKED"
+    screening_only: bool = False
+
+
+class DeckManifest(BaseModel):
+    """M8 output contract: every deck written for the run and its input hashes."""
+    schema_name: Literal["vaiper.deck_manifest"] = "vaiper.deck_manifest"
+    schema_version: str = "1.0.0"
+    run_id: str
+    concept_id: str
+    created_at: datetime
+    plan_file: str = "m7_dvp/dvp_package.json"
+    plan_sha256: str
+    mesh_report_sha256: str
+    units: dict[str, str] = Field(default_factory=lambda: {
+        "length": "mm", "force": "N", "stress": "MPa", "mass": "tonne", "frequency": "Hz"})
+    decks: list[DeckManifestEntry]
+
+
+class VerificationEvidenceRecord(BaseModel):
+    """Core fields of verification_evidence/<id>.json. Solver and review records add more."""
+    model_config = {"extra": "allow"}
+    schema_name: Literal["vaiper.verification_evidence"] = "vaiper.verification_evidence"
+    schema_version: str = "1.0.0"
+    id: str
+    run_id: str
+    activity_id: str
+    requirement_ids: list[str]
+    source: str
+    plan_sha256: str
+    criterion: str
+    recorded_at: datetime
+    closes_requirement: bool = False
+    file: str
+    outcome: str | None = None
+    observed_result: str | None = None
+    inputs: list[DeckFile] = Field(default_factory=list)
+    output_files: list[str] = Field(default_factory=list)
+    solver_result: dict | None = None
+
+
+# --- M9: Solve and assess ---
+
+class M9CriterionResult(BaseModel):
+    """Outcome of one acceptance check for one CAE case."""
+    metric: str
+    operator: str
+    limit: float
+    unit: str
+    value: float | None = None
+    status: Literal["PASS", "FAIL", "NOT_AVAILABLE", "NOT_EVALUATED"]
+    reason: str = ""
+
+
+class M9CaseReport(BaseModel):
+    """Assessment of one planned CAE case, keeping its four statuses separate."""
+    dvp_id: str
+    load_case_id: str
+    analysis_type: str
+    req_ids: list[str]
+    screening_only: bool
+    evidence_id: str | None = None
+    solver_status: Literal["COMPLETED", "NOT_RUN", "BLOCKED", "FAILED", "TIMED_OUT", "CANCELLED"]
+    model_currency: Literal["CURRENT", "STALE_MODEL", "STALE_PLAN", "NO_EVIDENCE"]
+    numeric_results: dict[str, float | None] = Field(default_factory=dict)
+    numeric_units: dict[str, str] = Field(default_factory=dict)
+    criteria: list[M9CriterionResult] = Field(default_factory=list)
+    acceptance_outcome: Literal["PASS", "FAIL", "INCOMPLETE", "NOT_EVALUATED", "NOT_CONFIGURED"]
+    engineering_validity: str = "NOT_ASSESSED"
+    notes: list[str] = Field(default_factory=list)
+
+
+class M9Report(BaseModel):
+    """M9 output contract: criterion-level status for every planned CAE case."""
+    schema_name: Literal["vaiper.m9_case_report"] = "vaiper.m9_case_report"
+    schema_version: str = "1.0.0"
+    run_id: str
+    concept_id: str | None
+    created_at: datetime
+    plan_sha256: str
+    deck_manifest_sha256: str | None = None
+    summary: dict[str, int]
+    cases: list[M9CaseReport]
+
+
 # --- Shared Gate & AI Audit Backbone ---
 
 class GateApproval(BaseModel):

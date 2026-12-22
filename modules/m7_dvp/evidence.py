@@ -22,6 +22,7 @@ from modules.m8_cae_prep.working_load import (
     ASSEMBLY_DECK, ASSEMBLY_DIR, ASSEMBLY_REVIEW, reviewed_assembly, working_load_readiness,
 )
 from schemas.pipeline import AcceptanceCheck
+from schemas.versions import DVP_PACKAGE, VERIFICATION_EVIDENCE, check_schema, schema_tag
 
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
@@ -84,7 +85,9 @@ def read_plan(run: Path) -> tuple[dict, str]:
     if not path.is_file():
         return {}, ""
     raw = path.read_bytes()
-    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+    plan = json.loads(raw)
+    check_schema(plan, DVP_PACKAGE)
+    return plan, hashlib.sha256(raw).hexdigest()
 
 
 def _activity(plan: dict, activity_id: str, *groups: str) -> dict:
@@ -100,6 +103,7 @@ def _activity(plan: dict, activity_id: str, *groups: str) -> dict:
 def _new_record(run: Path, activity: dict, digest: str, requirements: list[str], source: str) -> dict:
     record_id = uuid4().hex
     return {
+        **schema_tag(VERIFICATION_EVIDENCE),
         "id": record_id,
         "run_id": run.name,
         "activity_id": activity["dvp_id"],

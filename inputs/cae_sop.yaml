@@ -13,6 +13,14 @@ mesh:
     min_jacobian_ratio: 0.2
     max_aspect_ratio: 10.0
 
+solver:
+  # Direct solver for NLGEOM decks. The PaStiX default in the CalculiX 2.24
+  # Windows build crashes after the first increment on the C5 crash cases.
+  # PARDISO needs a build linked with Intel MKL (scripts/setup_calculix.py).
+  # Linear static and modal decks keep the build default (PaStiX), which was
+  # as fast as or faster than PARDISO on C5. Set to null to let CalculiX choose.
+  nonlinear_static: "PARDISO"
+
 material_model:
   E_MPa: 210000.0
   nu: 0.3

@@ -223,7 +223,7 @@ The Workbench marks a saved preflight result **Recheck needed** if any deck or i
 
 M5 reports coarse structural screening estimates. M8 checks the configured mesh and connection-set criteria and prepares solver inputs. **M9 owns solver execution, result interpretation and pass/fail against the verification criteria.** Vehicle approval, physical validation and production release are outside this implementation. The demo uses sizing assumptions, nominal CAD gauge and idealized bolt couplings. Nonlinear decks omit plasticity until measured coupon data is supplied.
 
-CalculiX is optional for deck generation. With a local `ccx` on `PATH` or `CCX_BIN` set, the original Streamlit interface can attempt a deck solve. Ollama is optional. Without it, supported dimension instructions and screening explanations use deterministic fallbacks.
+CalculiX is optional for deck generation. `python -m scripts.setup_calculix` installs CalculiX 2.24 with the PARDISO solver into `.tools/` on Windows. The runner uses `CCX_BIN`, then `ccx` on `PATH`, then that build. `python -m modules.m9_results runs/<run-id>` writes the M9 case report from saved solver evidence. See the [C5 example](examples/c5/README.md). Ollama is optional. Without it, supported dimension instructions and screening explanations use deterministic fallbacks.
 
 ## Where to make changes
 

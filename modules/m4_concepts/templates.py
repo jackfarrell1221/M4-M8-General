@@ -96,7 +96,7 @@ def default_rear_inboard_concepts() -> list[ConceptParameters]:
             thickness_mm=2.8,
             height_mm=55.0,
             base_length_mm=76.0,
-            base_width_mm=55.0,
+            base_width_mm=50.0,  # 55 mm left 0.04 Hz first-mode margin; 50 mm gives ~22.3 Hz
             top_flange_length_mm=38.0,
             side_flange_height_mm=50.0,
             inside_bend_radius_mm=3.0,

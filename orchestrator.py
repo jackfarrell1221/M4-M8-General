@@ -17,6 +17,7 @@ from modules.m6_dfmea.dfmea_generator import generate_dfmea
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
 from modules.m8_cae_prep.deck_builder import build_calculix_deck
 from modules.m8_cae_prep.ccx_runner import find_ccx_binary
+from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, write_deck_manifest
 from modules.m8_cae_prep.mesher import mesh_step_for_calculix
 from modules.m8_cae_prep.preflight import run_m8_preflight
 from schemas.pipeline import AiLogEntry, ConceptParameters, GateApproval
@@ -291,6 +292,8 @@ def _run_m4_to_m8_pipeline(
     preflight = run_m8_preflight(m8_dir, selected_id, [case.model_dump() for case in dvp_pkg.cae_load_cases])
     generated_paths.append(m8_dir / "preflight_report.json")
     print(f"  Constraint preflight: {preflight['passed']} passed, {preflight['failed']} failed")
+    write_deck_manifest(run_dir, selected_id, [case.model_dump() for case in dvp_pkg.cae_load_cases], preflight)
+    generated_paths.append(m8_dir / MANIFEST_NAME)
     m8_checks_passed = mesh_rep.sop_compliant and preflight["failed"] == 0
 
     _append_log(

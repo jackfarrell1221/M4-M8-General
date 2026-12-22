@@ -15,3 +15,6 @@ Thumbs.db
 
 # Personal study guide PDF (keep local only)
 VAIPER_M4_M8_Guide.pdf
+
+# Local solver builds installed by scripts/setup_calculix.py
+.tools/

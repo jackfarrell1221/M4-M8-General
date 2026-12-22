@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from threading import Event
@@ -32,9 +34,57 @@ class CcxRunResult(BaseModel):
     message: str = ""
 
 
+LOCAL_TOOLS = Path(__file__).resolve().parents[2] / ".tools"
+THREAD_VARIABLES = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "CCX_NPROC_STIFFNESS",
+                    "CCX_NPROC_EQUATION_SOLVER", "CCX_NPROC_RESULTS")
+
+
 def find_ccx_binary() -> str | None:
-    """Locate CalculiX ccx binary via CCX_BIN env var or system PATH."""
-    return os.environ.get("CCX_BIN") or shutil.which("ccx")
+    """Locate ccx via CCX_BIN, then PATH, then the build installed by scripts.setup_calculix."""
+    found = os.environ.get("CCX_BIN") or shutil.which("ccx")
+    if found:
+        return found
+    local = sorted(LOCAL_TOOLS.glob("calculix-*/ccx_i4.exe"))
+    return str(local[-1]) if local else None
+
+
+@functools.cache
+def physical_core_count() -> int:
+    """Count physical cores. Hyper-threads slow CalculiX's MKL and PaStiX solvers down."""
+    logical = max(1, os.cpu_count() or 1)
+    try:
+        if sys.platform == "win32":
+            output = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "(Get-CimInstance Win32_Processor | Measure-Object NumberOfCores -Sum).Sum"],
+                capture_output=True, text=True, timeout=20, check=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+            cores = int(output.strip())
+        else:
+            text = Path("/proc/cpuinfo").read_text(encoding="utf-8")
+            pairs, physical, core = set(), None, None
+            for line in text.splitlines() + [""]:
+                key, _, value = line.partition(":")
+                if key.strip() == "physical id":
+                    physical = value.strip()
+                elif key.strip() == "core id":
+                    core = value.strip()
+                elif not line.strip() and core is not None:
+                    pairs.add((physical, core))
+                    physical = core = None
+            cores = len(pairs)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return logical
+    return min(cores, logical) if cores > 0 else logical
+
+
+def solver_environment() -> dict[str, str]:
+    """Use one thread per physical core unless the caller already chose thread counts."""
+    env = os.environ.copy()
+    threads = str(physical_core_count())
+    for name in THREAD_VARIABLES:
+        env.setdefault(name, threads)
+    return env
 
 
 def parse_ccx_dat(dat_path: Path) -> tuple[list[float], tuple[float, float, float] | None, float | None, float | None]:
@@ -181,7 +231,7 @@ def _run_logged(command: list[str], cwd: Path, timeout_s: int, cancel: Event, lo
     if cancel.is_set():
         raise InterruptedError("CalculiX cancelled by request.")
     with log_path.open("ab", buffering=0) as output:
-        with subprocess.Popen(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT,
+        with subprocess.Popen(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT, env=solver_environment(),
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
             deadline = time.monotonic() + timeout_s
             while process.poll() is None:
@@ -260,7 +310,7 @@ def run_calculix_deck(
                 log.seek(max(0, log_path.stat().st_size - 1000))
                 output_tail = log.read().decode("utf-8", errors="replace")
         else:
-            proc = subprocess.run(command, cwd=inp_path.parent, capture_output=True,
+            proc = subprocess.run(command, cwd=inp_path.parent, capture_output=True, env=solver_environment(),
                                   text=True, timeout=timeout_s, check=False)
             return_code = proc.returncode
             output_tail = "\n".join(filter(None, [proc.stdout, proc.stderr]))[-1000:]

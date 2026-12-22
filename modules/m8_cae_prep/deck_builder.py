@@ -166,10 +166,21 @@ def build_calculix_deck(
         raise ValueError(f"Missing CAD regions for {dvp_case.dvp_id}: {sorted(missing_regions)}")
     fx, fy, fz = dvp_case.force_vector_N
     mx, my, mz = (value * 1000.0 for value in dvp_case.moment_vector_Nm)
+    # The pad bears on the floor but can lift off. A bilateral vertical
+    # support is only valid when the load presses the whole pad down: a pure
+    # downward force at the track. Lateral, fore-aft or moment loads, and
+    # modal cases, rock the foot, so they use the washer-clamped bolt only
+    # (conservative, and consistent with the M5 screening model).
+    pure_downward = fz < 0.0 and fx == 0.0 and fy == 0.0 and not any((mx, my, mz))
     pad_support_nodes = (
         _pad_support_nodes(sets_inp_path)
-        if "floor_pad_bottom" in dvp_case.fixture_tags and fz <= 0.0 else []
+        if "floor_pad_bottom" in dvp_case.fixture_tags and dvp_case.analysis_type != "modal" and pure_downward
+        else []
     )
+    nonlinear_solver = (sop.get("solver") or {}).get("nonlinear_static")
+    if nonlinear_solver is not None and nonlinear_solver not in {"PARDISO", "SPOOLES", "PASTIX"}:
+        raise ValueError(f"Unsupported nonlinear static solver in the CAE SOP: {nonlinear_solver}")
+    nonlinear_static_card = f"*STATIC, SOLVER={nonlinear_solver}" if nonlinear_solver else "*STATIC"
 
     lines: list[str] = [
         f"** VAIPER M8 CalculiX Deck | Concept: {concept_id} | DVP: {dvp_case.dvp_id} ({dvp_case.load_case_id})",
@@ -278,7 +289,7 @@ def build_calculix_deck(
     elif dvp_case.analysis_type == "nonlinear_static":
         lines.extend([
             "*STEP, NLGEOM, INC=100",
-            "*STATIC",
+            nonlinear_static_card,
             "0.1, 1.0, 1e-4, 0.2",
             "*CLOAD",
             f"{track_ref_id}, 1, {fx:.2f}",
