@@ -9,6 +9,7 @@ from pathlib import Path
 from core.project import load_project
 from modules.m4_concepts.templates import generate_concept
 from modules.m5_screening.screener import screen_concepts
+from scripts.run_project import at_thickness
 
 
 class LocatedFootTests(unittest.TestCase):
@@ -62,6 +63,14 @@ class LocatedFootTests(unittest.TestCase):
         self.assertTrue(saved.passed)
         self.assertIn(missing, saved.warnings)
         self.assertTrue(self.project.spec.cad_review.locators_required)
+
+    def test_another_thickness_changes_only_the_thickness_and_the_name(self):
+        thin = at_thickness(self.project, self.concept, 2.72)
+        self.assertEqual(thin.concept_id, "C6_located_L_3p0_at_2p72")
+        self.assertEqual(thin.model_dump(exclude={"concept_id"}),
+                         self.concept.model_dump(exclude={"concept_id"}) | {"thickness_mm": 2.72})
+        with self.assertRaises(ValueError):
+            at_thickness(self.project, self.concept, 30.0)
 
     def test_the_reference_concept_is_still_c5(self):
         self.assertEqual(self.project.reference_concept().concept_id, "C5_gusseted_L_2p8")

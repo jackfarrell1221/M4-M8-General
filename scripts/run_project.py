@@ -14,7 +14,14 @@ from core.project import Project, load_project
 from modules.m7_dvp.evidence import read_plan, solve_and_record
 from modules.m9_results.assess import REPORT_PATH, assess_run, format_report
 from orchestrator import run_m4_to_m8_pipeline
+from schemas.pipeline import ConceptParameters
 from workbench.server import refresh_manifest_artifact, write_json
+
+
+def at_thickness(project: Project, concept: ConceptParameters, thickness_mm: float) -> ConceptParameters:
+    """The same concept in another sheet thickness, under its own name so that results cannot be mixed up."""
+    name = f"{concept.concept_id}_at_{thickness_mm:g}".replace(".", "p")
+    return project.concept({**concept.model_dump(), "concept_id": name, "thickness_mm": thickness_mm})
 
 
 def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Project) -> int:
@@ -32,10 +39,18 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
         parser.error(f"{named} is not a concept of {project.spec.id}. Use one of: {', '.join(known)}.")
     concepts = (list(known.values()) if getattr(args, "all_concepts", False)
                 else [known[named] if named else project.reference_concept()])
-    started = datetime.now(timezone.utc).isoformat()
+    request_data = {"created_at": datetime.now(timezone.utc).isoformat(), "gated": False}
+    if thickness := getattr(args, "assume_thickness", None):
+        if len(concepts) > 1:
+            parser.error("--assume-thickness needs one concept. Use it with --concept.")
+        nominal = concepts[0]
+        concepts = [at_thickness(project, nominal, thickness)]
+        request_data["assumption"] = (f"{nominal.concept_id} modelled at {thickness:g} mm instead of its nominal "
+                                      f"{nominal.thickness_mm:g} mm. This thickness is an assumption, not an approved tolerance.")
+        print(f"ASSUMPTION: {request_data['assumption']}")
     run_m4_to_m8_pipeline(run_dir=args.out, concept_parameters=concepts, project=project)
     request = args.out / "workbench_request.json"
-    write_json(request, {"created_at": started, "gated": False})
+    write_json(request, request_data)
     refresh_manifest_artifact(args.out, request)
 
     if args.solve:
@@ -67,6 +82,8 @@ def main() -> int:
     which.add_argument("--concept", metavar="ID", help="Run this concept instead of the reference one")
     which.add_argument("--all-concepts", action="store_true",
                        help="Screen every concept, and take the one M5 recommends through M6 to M8")
+    parser.add_argument("--assume-thickness", type=float, metavar="MM",
+                        help="Model the concept in this sheet thickness, as a recorded assumption")
     parser.add_argument("--solve", metavar="CASE",
                         help="Run one nominal, exploratory case, or all of them, with the installed CalculiX "
                              "executable, then write the M9 report")
