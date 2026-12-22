@@ -75,6 +75,7 @@ class TestEquipmentBracket(unittest.TestCase):
             with self.subTest(file=path.name):
                 text = path.read_text(encoding="utf-8")
                 self.assertIn("ASSUMPTION", path.name + text)
+                text = re.sub(r"\b[0-9a-f]{64}\b", "", text)      # a file hash can start with "c5" by chance
                 found = seat_words.search(text)
                 self.assertIsNone(found, found and text[max(0, found.start() - 60):found.end() + 60])
 
