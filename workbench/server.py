@@ -19,6 +19,7 @@ from pathlib import Path
 from threading import Lock, RLock
 from urllib.parse import unquote, urlsplit
 
+from core.project import load_project
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, read_plan, record_report, solve_and_record
 from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
@@ -290,7 +291,6 @@ def wait_for_review(path: Path, stage: str) -> dict:
 def pipeline_worker(run_id: str) -> int:
     from modules.m4_concepts.nl_editor import apply_nl_parameter_edit
     from orchestrator import run_m4_to_m8_pipeline
-    from schemas.pipeline import ConceptParameters
 
     path = run_path(run_id)
     body = read_json(path / "workbench_request.json")
@@ -298,7 +298,7 @@ def pipeline_worker(run_id: str) -> int:
     if "parent" in body:
         parent = run_path(body["parent"])
         saved = read_json(parent / "m4_concepts" / "m4_summary.json", [])
-        params = [ConceptParameters.model_validate(item["artifact"]["parameters"]) for item in saved]
+        params = [load_project().concept(item["artifact"]["parameters"]) for item in saved]
         index = next(i for i, candidate in enumerate(params) if candidate.concept_id == body["concept"])
         original = params[index]
         if body.get("instruction"):
@@ -310,7 +310,7 @@ def pipeline_worker(run_id: str) -> int:
         else:
             changes = body["parameters"]
             note = "Updated bracket dimensions."
-        params[index] = ConceptParameters.model_validate({**original.model_dump(), **changes})
+        params[index] = load_project().concept({**original.model_dump(), **changes})
         if params[index] == original:
             raise ValueError("The edit did not change any supported dimension.")
         print(note)
@@ -656,13 +656,12 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_json(review, HTTPStatus.CREATED)
                     elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "locator-draft":
                         from modules.m4_concepts.templates import generate_concept
-                        from schemas.pipeline import ConceptParameters
 
                         path = run_path(parts[2])
                         if run_summary(path, active=path.name == self.server.active_run())["status"] != "complete":
                             raise ValueError("Finish the pipeline before exporting a separate locating-feature draft.")
                         item = concept_from(read_json(path / "m4_concepts/m4_summary.json", []), str(body.get("concept", "")))
-                        params = ConceptParameters.model_validate(item["artifact"]["parameters"])
+                        params = load_project().concept(item["artifact"]["parameters"])
                         if params.template_name != "gusseted_L" or not SAFE_NAME.fullmatch(params.concept_id):
                             raise ValueError("The draft layout is defined for the gusseted L only.")
                         params = params.model_copy(update={"concept_id": params.concept_id + "_locator_draft"})

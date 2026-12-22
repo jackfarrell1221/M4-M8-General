@@ -1,4 +1,4 @@
-"""M4: Fast 2D SIMP topology optimization in the rear-inboard design space (load-path image)."""
+"""M4: Fast 2D SIMP topology optimization in the project's design space (load-path image)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
+
+from core.project import LoadPath, Project, load_project
 
 
 def _lk_quad(e: float = 210000.0, nu: float = 0.3) -> np.ndarray:
@@ -36,12 +38,13 @@ def run_topology_load_path(
     penal: float = 3.0,
     n_iters: int = 22,
     *,
-    width_mm: float = 140.0,
-    height_mm: float = 80.0,
-    force_x_N: float = 9192.39,
-    force_z_N: float = 9192.39,
+    width_mm: float,
+    height_mm: float,
+    force_x_N: float,
+    force_z_N: float,
+    load_path: LoadPath,
 ) -> Path:
-    """Run 2D SIMP topology optimization using supplied X/Z domain and LC4 load."""
+    """Run 2D SIMP topology optimization using the supplied X/Z domain, supports and load."""
     ke = _lk_quad()
     x = np.full((nely, nelx), volfrac, dtype=float)
     n_dof = 2 * (nelx + 1) * (nely + 1)
@@ -63,15 +66,17 @@ def run_topology_load_path(
     rows = np.repeat(el_dofs, 8, axis=1).ravel()
     cols = np.tile(el_dofs, (1, 8)).ravel()
 
-    # BCs: fix floor mounting pad regions at bottom-left & bottom-right (ely = nely)
+    # BCs: fix the project's support columns on the base (ely = nely)
     fixed_nodes: list[int] = []
-    for elx in list(range(2, 9)) + list(range(nelx - 8, nelx - 1)):
-        fixed_nodes.append((nely + 1) * elx + nely)
+    for support in load_path.supports:
+        first, last = (column if column >= 0 else nelx + column for column in support.columns)
+        fixed_nodes += [(nely + 1) * elx + nely for elx in range(first, last)]
     fixed_dofs = np.array([2 * n for n in fixed_nodes] + [2 * n + 1 for n in fixed_nodes], dtype=int)
     free_dofs = np.setdiff1d(np.arange(n_dof), fixed_dofs)
 
-    # Load: top-center track mount (elx = nelx // 2, ely = 0), using the specified X/Z vector
-    load_node = (nely + 1) * (nelx // 2) + 0
+    # Load: the project's load position, using the specified X/Z vector
+    load_col, load_row = int(load_path.load_at[0] * nelx), round((1.0 - load_path.load_at[1]) * nely)
+    load_node = (nely + 1) * load_col + load_row
     f = np.zeros(n_dof, dtype=float)
     f[2 * load_node] = force_x_N
     f[2 * load_node + 1] = -force_z_N  # image Y points down; positive Z is upward
@@ -124,15 +129,26 @@ def run_topology_load_path(
 
     draw = ImageDraw.Draw(rgb)
     resultant = (force_x_N**2 + force_z_N**2) ** 0.5
-    draw.text((8, 8), f"M4 Topology Load Path ({width_mm:g}x{height_mm:g} mm XZ | LC4 {resultant / 1000:g} kN)", fill=(20, 30, 50))
+    draw.text((8, 8), f"M4 Topology Load Path ({width_mm:g}x{height_mm:g} mm XZ | {load_path.case} {resultant / 1000:g} kN)", fill=(20, 30, 50))
     # Mark load arrow & floor supports
-    lx, ly = (nelx // 2) * scale, 32 + 4
-    draw.line([(lx, ly), (lx + 26, ly - 18)], fill=(220, 40, 40), width=3)
-    draw.text((lx + 30, ly - 18), f"{resultant / 1000:g} kN (LC4)", fill=(200, 30, 30))
-    draw.text((8, nely * scale + 16), "Fixed: Rear Floor Pad", fill=(30, 110, 40))
-    draw.text((nelx * scale - 140, nely * scale + 16), "Fixed: Front Floor Pad", fill=(30, 110, 40))
+    lx, ly = load_col * scale, 32 + 4 + load_row * scale
+    tip = (lx + 26 * int(np.sign(force_x_N)), ly - 18 * int(np.sign(force_z_N)))
+    draw.line([(lx, ly), tip], fill=(220, 40, 40), width=3)
+    draw.text((lx + 30, ly - 18), f"{resultant / 1000:g} kN ({load_path.case})", fill=(200, 30, 30))
+    for index, support in enumerate(load_path.supports):
+        draw.text((8 if index == 0 else nelx * scale - 140, nely * scale + 16), support.label, fill=(30, 110, 40))
 
     out_image_path.parent.mkdir(parents=True, exist_ok=True)
     rgb.save(out_image_path)
     return out_image_path
 
+
+def project_load_path(project: Project | None = None, *, out_image_path: Path, **grid) -> Path:
+    """Draw the load path for the case, envelope and supports named in the project file."""
+    project = project or load_project()
+    setup = project.spec.load_path
+    force = project.load_case(setup.case)[setup.force]
+    envelope = project.lookup(setup.envelope)
+    return run_topology_load_path(
+        out_image_path, width_mm=float(envelope[0]), height_mm=float(envelope[2]),
+        force_x_N=float(force[0]), force_z_N=float(force[2]), load_path=setup, **grid)

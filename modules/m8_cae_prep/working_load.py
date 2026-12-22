@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 
+from core.project import load_project
 from schemas.pipeline import ConceptParameters
 
 ASSEMBLY_DIR = "m8_cae/working_load_assembly"
@@ -109,7 +110,7 @@ def _selected_parameters(run: Path) -> ConceptParameters | None:
     if not isinstance(concept, str) or Path(concept).name != concept:
         return None
     metadata = run / "m4_concepts" / f"{concept}_metadata.json"
-    return ConceptParameters.model_validate(json.loads(metadata.read_bytes())["parameters"]) if metadata.is_file() else None
+    return load_project().concept(json.loads(metadata.read_bytes())["parameters"]) if metadata.is_file() else None
 
 
 def working_load_readiness(run: Path, sop_path: Path = Path("inputs/cae_sop.yaml")) -> dict:

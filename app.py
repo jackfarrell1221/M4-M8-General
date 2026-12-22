@@ -10,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from core.project import load_project
 from modules.m4_concepts.nl_editor import apply_nl_parameter_edit
 from modules.m4_concepts.templates import generate_concept
 from modules.m6_dfmea.dfmea_generator import calculate_action_priority
@@ -17,7 +18,7 @@ from modules.m7_dvp.evidence import evidence_view, read_plan, solve_and_record
 from modules.m8_cae_prep.ccx_runner import find_ccx_binary, run_calculix_deck
 from modules.m8_cae_prep.preflight import inspect_calculix_deck
 from orchestrator import run_m4_to_m8_pipeline
-from schemas.pipeline import AcceptanceCheck, ConceptParameters, DfmeaRow, GateApproval
+from schemas.pipeline import AcceptanceCheck, DfmeaRow, GateApproval
 
 RUN_DIR = Path("runs/full_m4_m8_demo")
 
@@ -132,7 +133,7 @@ with tabs[0]:
     nl_prompt = st.text_input("Instruction (e.g. 'raise height to 62 mm' or 'set thickness to 2.8 mm')", "")
     if st.button("Apply Edit & Rebuild CAD + DFM") and nl_prompt.strip():
         cur_item = next(x for x in m4_summary if x["artifact"]["parameters"]["concept_id"] == target_cid)
-        cur_params = ConceptParameters.model_validate(cur_item["artifact"]["parameters"])
+        cur_params = load_project().concept(cur_item["artifact"]["parameters"])
         try:
             new_params, note, used_llm = apply_nl_parameter_edit(cur_params, nl_prompt)
             new_art, new_dfm = generate_concept(new_params, out_dir=m4_dir, load_path_image_path=str(load_img))

@@ -9,6 +9,7 @@ import re
 
 import requests
 
+from core.project import load_project
 from modules.m4_concepts.nl_editor import explicit_parameter_changes
 from schemas.pipeline import ConceptParameters
 
@@ -41,7 +42,7 @@ def proposed_dimensions(current: dict, changes: dict) -> tuple[ConceptParameters
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
            for v in changes.values()):
         raise ValueError("Dimensions must be finite numeric values in millimeters.")
-    params = ConceptParameters.model_validate({**current, **changes})
+    params = load_project().concept({**current, **changes})
     return params, {key: getattr(params, key) for key in changes if getattr(params, key) != current[key]}
 
 
@@ -158,7 +159,7 @@ def offline_answer(message: str, context: dict) -> tuple[str, dict]:
                 message.strip(), re.I) and not message.rstrip().endswith("?") and concept:
         try:
             edit, _ = parse_parameter_instruction(
-                ConceptParameters.model_validate({**concept["draft_dimensions_mm"], "concept_id": concept["id"],
+                load_project().concept({**concept["draft_dimensions_mm"], "concept_id": concept["id"],
                                                   "template_name": concept["template"]}), message)
             changes = {k: getattr(edit, k) for k, v in concept["draft_dimensions_mm"].items()
                        if getattr(edit, k) != v}

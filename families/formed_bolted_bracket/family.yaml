@@ -1,0 +1,63 @@
+# Family pack: formed, bolted sheet brackets.
+id: formed_bolted_bracket
+name: Formed bolted bracket
+version: 0.1.0
+status: DRAFT
+approved_by: null   # An engineer approves the pack. Nothing in this repository can.
+scope: >-
+  Constant-thickness sheet with straight bends, fixed and loaded through bolted
+  or weld-nut joints or a clamped face. Deep-drawn parts, tubes and castings are out of scope.
+
+# min and max are inclusive. above is an exclusive lower limit. A project can narrow these.
+parameters:
+  thickness_mm: {label: Sheet thickness, unit: mm, min: 2.0, max: 3.2, control: {min: 2.0, max: 3.2, step: 0.05}}
+  height_mm: {label: Height, unit: mm, above: 0.0, control: {min: 15, max: 100, step: 0.5}}
+  base_length_mm: {label: Base length, unit: mm, above: 0.0, control: {min: 55, max: 140, step: 0.5}}
+  base_width_mm: {label: Base width, unit: mm, above: 0.0, control: {min: 25, max: 90, step: 0.5}}
+  top_flange_length_mm: {label: Top flange length, unit: mm, above: 0.0, control: {min: 10, max: 70, step: 0.5}}
+  inside_bend_radius_mm: {label: Inside bend radius, unit: mm, above: 0.0, control: {min: 1, max: 10, step: 0.1}}
+  side_flange_height_mm: {label: Side flange height, unit: mm, min: 0.0, control: {min: 0, max: 60, step: 0.5}}
+  rib_depth_mm: {label: Rib depth, unit: mm, min: 0.0, default: 0.0, control: {min: 0, max: 15, step: 0.5}}
+  rib_width_mm: {label: Rib width, unit: mm, min: 0.0, default: 0.0, control: {min: 0, max: 25, step: 0.5}}
+  floor_hole_dia_mm: {label: Floor hole diameter, unit: mm, default: 11.0}
+  track_hole_dia_mm: {label: Track hole diameter, unit: mm, default: 10.5}
+  locating_hole_dia_mm: {label: Locating hole diameter, unit: mm, default: 8.0}
+
+templates:
+  hat_with_rib:
+    label: Ribbed hat
+    builder: build_hat_with_rib
+    parameters: &two_level [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
+                            side_flange_height_mm, inside_bend_radius_mm, rib_depth_mm, rib_width_mm,
+                            floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
+               inside_bend_radius_mm, rib_depth_mm, rib_width_mm]
+  flanged_L:
+    label: Flanged L
+    builder: build_flanged_l
+    parameters: *two_level
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm]
+  gusseted_L:
+    label: Gusseted L
+    builder: build_gusseted_l
+    options: [draft_locators]
+    parameters: *two_level
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
+               inside_bend_radius_mm, side_flange_height_mm]
+  u_channel:
+    label: U-channel
+    builder: build_u_channel
+    parameters: *two_level
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm]
+
+# Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
+aliases:
+  top_flange_length_mm: [top flange, top pad]
+  side_flange_height_mm: [side flange, flange height, flange]
+  inside_bend_radius_mm: [bend radius, inside radius, radius]
+  base_length_mm: [base length, footprint length, length]
+  base_width_mm: [base width, width]
+  rib_depth_mm: [rib depth, gusset depth, rib]
+  rib_width_mm: [rib width, gusset width]
+  thickness_mm: [sheet thickness, thickness, gauge]
+  height_mm: [bracket height, height]

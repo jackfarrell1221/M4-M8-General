@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
+from core.project import load_project
+from modules.m4_concepts.templates import generate_concept
 from modules.m8_cae_prep.deck_builder import build_calculix_deck
 from modules.m8_cae_prep.mesher import mesh_step_for_calculix
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
@@ -17,7 +18,7 @@ def main() -> None:
 
     print("=== M4: Generating rear-inboard concepts + DFM checks ===")
     passing_artifacts = []
-    for params in default_rear_inboard_concepts():
+    for params in load_project().concepts():
         artifact, dfm = generate_concept(params, out_dir=cad_dir)
         status = "PASS" if dfm.passed else f"FAIL ({dfm.violations})"
         print(

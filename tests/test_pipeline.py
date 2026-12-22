@@ -9,9 +9,10 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+from core.project import load_project
 from modules.m4_concepts.nl_editor import apply_nl_parameter_edit
-from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
-from modules.m4_concepts.topo_opt import run_topology_load_path
+from modules.m4_concepts.templates import generate_concept
+from modules.m4_concepts.topo_opt import project_load_path
 from modules.m4_concepts.dfm_check import check_concept_dfm
 from modules.m5_screening.screener import screen_concepts
 from modules.m6_dfmea.dfmea_generator import calculate_action_priority, generate_dfmea
@@ -30,7 +31,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
         self.assertFalse(review_is_approved({"decision": "needs_changes"}))
         self.assertTrue(review_is_approved({"approved": True}))
         result = check_concept_dfm(
-            params=default_rear_inboard_concepts()[0], mass_g=100.0, bbox_mm=(100.0, 50.0, 60.0),
+            params=load_project().concepts()[0], mass_g=100.0, bbox_mm=(100.0, 50.0, 60.0),
         )
         self.assertFalse(result.passed)
         self.assertIn("Tool access clearance", result.unevaluated_checks)
@@ -88,7 +89,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
     def test_all_concepts_and_dfm_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            results = [generate_concept(p, out_dir=tmp_dir) for p in default_rear_inboard_concepts()]
+            results = [generate_concept(p, out_dir=tmp_dir) for p in load_project().concepts()]
             by_id = {a.parameters.concept_id: (a, d) for a, d in results}
 
             self.assertTrue(by_id["C1_hat_rib_2p5"][1].passed)
@@ -102,7 +103,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertIn(scr.recommended_concept_id, {"C1_hat_rib_2p5", "C4_u_channel_2p6", "C5_gusseted_L_2p8"})
 
     def test_nl_parameter_editor(self) -> None:
-        base = default_rear_inboard_concepts()[0]
+        base = load_project().concepts()[0]
         updated, _, _ = apply_nl_parameter_edit(base, "raise height to 64 mm")
         self.assertEqual(updated.height_mm, 64.0)
         with self.assertRaises(Exception):
@@ -119,7 +120,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
 
     def test_topology_opt_png(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            img = run_topology_load_path(Path(tmp) / "load_path.png", nelx=24, nely=14, n_iters=8)
+            img = project_load_path(out_image_path=Path(tmp) / "load_path.png", nelx=24, nely=14, n_iters=8)
             self.assertTrue(img.exists())
             self.assertGreater(img.stat().st_size, 1000)
 
@@ -137,7 +138,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
     def test_dfmea_dvp_and_deck_builder(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            c1, _ = generate_concept(default_rear_inboard_concepts()[0], out_dir=tmp_dir)
+            c1, _ = generate_concept(load_project().concepts()[0], out_dir=tmp_dir)
             dfmea = generate_dfmea(c1, out_dir=tmp_dir / "m6")
             self.assertGreaterEqual(len(dfmea), 8)
             self.assertEqual(calculate_action_priority(10, 5, 5), "H")
@@ -308,7 +309,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
 
     def test_m5_screening_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            artifact, dfm = generate_concept(default_rear_inboard_concepts()[0], out_dir=Path(tmp))
+            artifact, dfm = generate_concept(load_project().concepts()[0], out_dir=Path(tmp))
             with patch(
                 "modules.m5_screening.screener.run_coarse_c3d10_fea",
                 return_value=(200.0, 25.0, 6.0, 3.0, "test_fixture"),

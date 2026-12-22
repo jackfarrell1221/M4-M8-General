@@ -1,31 +1,36 @@
-"""Pydantic data contracts for VAIPER Project 1 modules M4 through M8."""
+"""Pydantic data contracts for modules M4 through M8."""
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 # --- M4: Requirements to Concepts ---
 
 class ConceptParameters(BaseModel):
-    """Named parametric dimensions for a sheet-metal seat riser foot."""
+    """Named dimensions of one concept.
+
+    The family pack that declares the template also declares the dimensions and their
+    ranges. A project adds text labels and tighter limits: see ``Project.concept``.
+    """
+    model_config = ConfigDict(extra="allow")
+
     concept_id: str
-    template_name: Literal["flanged_L", "u_channel", "hat_with_rib", "gusseted_L"]
-    foot_position: Literal["rear_inboard", "rear_outboard", "front_inboard", "front_outboard"] = "rear_inboard"
-    thickness_mm: float = Field(ge=2.0, le=3.2)
-    height_mm: float = Field(gt=0.0, le=100.0)
-    base_length_mm: float = Field(gt=0.0, le=140.0)
-    base_width_mm: float = Field(gt=0.0, le=90.0)
-    top_flange_length_mm: float = Field(gt=0.0)
-    side_flange_height_mm: float = Field(ge=0.0)
-    inside_bend_radius_mm: float = Field(gt=0.0)
-    rib_depth_mm: float = Field(ge=0.0, default=0.0)
-    rib_width_mm: float = Field(ge=0.0, default=0.0)
-    floor_hole_dia_mm: float = 11.0
-    track_hole_dia_mm: float = 10.5
-    locating_hole_dia_mm: float = 8.0
+    template_name: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def match_the_family_pack(cls, values):
+        from core.family import IDENTITY, family_of_template
+
+        if not isinstance(values, dict) or not isinstance(values.get("template_name"), str):
+            return values
+        labels = {key: value for key, value in values.items() if key in IDENTITY or isinstance(value, str)}
+        numbers = {key: value for key, value in values.items() if key not in labels}
+        template = values["template_name"]
+        return {**labels, **family_of_template(template).check(template, numbers)}
 
 
 class TaggedRegion(BaseModel):

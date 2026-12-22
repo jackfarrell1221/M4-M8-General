@@ -1,0 +1,101 @@
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from core.family import FAMILIES, ConfigError
+from core.project import PROJECTS, load_project, source_files
+from modules.m4_concepts.nl_editor import parse_parameter_instruction
+from orchestrator import hash_files
+from schemas.pipeline import ConceptParameters
+
+SEAT = PROJECTS / "seat_riser" / "project.yaml"
+REFERENCE = Path(__file__).resolve().parents[1] / "baseline" / "general" / "concepts.json"
+
+
+class TestProjectLoader(unittest.TestCase):
+    def edited(self, old: str, new: str) -> Path:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        text = SEAT.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        file = folder / "project.yaml"
+        file.write_text(text.replace(old, new, 1), encoding="utf-8")
+        return file
+
+    def test_default_project_keeps_the_five_reference_concepts(self):
+        reference = [item["artifact"]["parameters"] for item in json.loads(REFERENCE.read_text(encoding="utf-8"))["m4"]]
+        project = load_project()
+        self.assertEqual(project.id, "seat_riser")
+        self.assertEqual([item.model_dump() for item in project.concepts()], reference)
+        self.assertEqual([list(item.model_dump()) for item in project.concepts()], [list(item) for item in reference])
+        self.assertEqual(project.reference_concept().concept_id, "C5_gusseted_L_2p8")
+
+    def test_out_of_range_dimension_names_the_parameter_and_its_range(self):
+        values = load_project().reference_concept().model_dump()
+        with self.assertRaisesRegex(ConfigError, r"thickness_mm = 3.3 mm .*2 to 3.2 mm"):
+            load_project().concept({**values, "thickness_mm": 3.3})
+        with self.assertRaisesRegex(ConfigError, r"height_mm = 101 mm .*100 mm"):
+            load_project().concept({**values, "height_mm": 101})
+        with self.assertRaisesRegex(ConfigError, "foot_position"):
+            load_project().concept({**values, "foot_position": "middle"})
+        for bad in (float("nan"), True, "3"):
+            with self.assertRaisesRegex(ConfigError, "finite number"):
+                load_project().concept({**values, "thickness_mm": bad})
+        # A concept built without a project still meets the pack's own range.
+        with self.assertRaisesRegex(ValidationError, "thickness_mm"):
+            ConceptParameters.model_validate({**values, "thickness_mm": 3.3})
+
+    def test_unknown_template_parameter_and_missing_file_raise_clear_errors(self):
+        values = load_project().reference_concept().model_dump()
+        with self.assertRaisesRegex(ConfigError, "Unknown template 'cast_block'"):
+            load_project().concept({**values, "template_name": "cast_block"})
+        with self.assertRaisesRegex(ConfigError, "no parameter wall_mm"):
+            load_project().concept({**values, "wall_mm": 2.0})
+        with self.assertRaisesRegex(ConfigError, "Project file not found"):
+            load_project(PROJECTS / "no_such_part")
+        with self.assertRaisesRegex(ConfigError, "file not found.*nowhere.json"):
+            load_project(self.edited("inputs/srb_req_001.json", "inputs/nowhere.json"))
+
+    def test_misspelled_key_names_the_key_and_file(self):
+        with self.assertRaisesRegex(ConfigError, r"project\.yaml: .*concept_gruop: unknown key"):
+            load_project(self.edited("concept_group:", "concept_gruop:"))
+        with self.assertRaisesRegex(ConfigError, r"parameters\.height_mm\.maximum: unknown key"):
+            load_project(self.edited("max: 100.0", "maximum: 100.0"))
+
+    def test_project_written_for_another_pack_version_is_refused(self):
+        with self.assertRaisesRegex(ConfigError, "installed pack is 0.1.0"):
+            load_project(self.edited("family_version: 0.1.0", "family_version: 9.0.0"))
+
+    def test_editing_a_pack_file_changes_its_recorded_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            packs = Path(directory)
+            shutil.copytree(FAMILIES / "formed_bolted_bracket", packs / "formed_bolted_bracket",
+                            ignore=shutil.ignore_patterns("__pycache__"))
+            project = load_project(SEAT, families=packs)
+            before = hash_files(project.input_files())
+            pack = packs / "formed_bolted_bracket" / "family.yaml"
+            pack.write_text(pack.read_text(encoding="utf-8") + "# edited\n", encoding="utf-8")
+            after = hash_files(project.input_files())
+            changed = [old["path"] for old, new in zip(before, after) if old != new]
+            self.assertEqual([Path(path).name for path in changed], ["family.yaml"])
+
+    def test_every_pipeline_module_is_hashed(self):
+        names = {path.as_posix().split("M4-M8-General/")[-1].split("/")[-1] for path in source_files()}
+        self.assertTrue({"review.py", "evidence.py", "deck_manifest.py", "working_load.py", "nl_editor.py",
+                         "assess.py", "project.py", "family.py", "versions.py", "solve_queue.py"} <= names)
+
+    def test_dimension_words_come_from_the_pack_and_the_project(self):
+        base = load_project().reference_concept()
+        for words, field in (("riser height", "height_mm"), ("track flange", "top_flange_length_mm"),
+                             ("gauge", "thickness_mm")):
+            value = 3.0 if field == "thickness_mm" else 40.0
+            edited, _ = parse_parameter_instruction(base, f"set {words} to {value} mm")
+            self.assertEqual(getattr(edited, field), value)
+
+
+if __name__ == "__main__":
+    unittest.main()

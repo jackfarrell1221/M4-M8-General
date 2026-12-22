@@ -21,7 +21,8 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image
 
-from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
+from core.project import load_project
+from modules.m4_concepts.templates import generate_concept
 from modules.m5_screening.screener import screen_concepts
 from modules.m6_dfmea.dfmea_generator import generate_dfmea
 from scripts.compare_c5_baseline import CONCEPT, DECKS, PATH_KEYS, _differences
@@ -41,7 +42,7 @@ def snapshot_concepts() -> dict:
     """Build, check, screen and draft the DFMEA for every default concept."""
     with TemporaryDirectory() as directory:
         out = Path(directory)
-        built = [generate_concept(params, out_dir=out) for params in default_rear_inboard_concepts()]
+        built = [generate_concept(params, out_dir=out) for params in load_project().concepts()]
         screening = screen_concepts(built, out_dir=out / "m5")
         return json.loads(json.dumps({
             "m4": [{"artifact": artifact.model_dump(exclude=PATH_KEYS), "dfm": dfm.model_dump()}

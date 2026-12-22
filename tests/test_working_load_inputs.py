@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import yaml
 
-from modules.m4_concepts.templates import default_rear_inboard_concepts
+from core.project import load_project
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, read_plan, record_report, solve_and_record
 from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
@@ -26,7 +26,7 @@ class TestWorkingLoadInputs(unittest.TestCase):
             folder = run / ASSEMBLY_DIR
             folder.mkdir(parents=True)
             (run / "m4_concepts").mkdir()
-            concept = next(item for item in default_rear_inboard_concepts() if item.concept_id.startswith("C5"))
+            concept = load_project().reference_concept()
             write_json(run / "m8_cae/mesh_report.json", {"concept_id": concept.concept_id})
             write_json(run / f"m4_concepts/{concept.concept_id}_metadata.json", {"parameters": concept.model_dump()})
             generate_dvp_from_spec(out_dir=run / "m7_dvp")
@@ -115,7 +115,7 @@ class TestWorkingLoadInputs(unittest.TestCase):
     def test_thickness_and_coupon_validation_hold_for_assembly_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp)
-            concept = next(item for item in default_rear_inboard_concepts() if item.concept_id.startswith("C5"))
+            concept = load_project().reference_concept()
             (run / "m8_cae").mkdir()
             (run / "m8_cae" / "mesh_report.json").write_text(json.dumps({"concept_id": concept.concept_id}))
             (run / "m4_concepts").mkdir()

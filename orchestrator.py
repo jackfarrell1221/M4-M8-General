@@ -10,8 +10,10 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
-from modules.m4_concepts.topo_opt import run_topology_load_path
+from core.family import ROOT
+from core.project import Project, load_project, source_files
+from modules.m4_concepts.templates import generate_concept
+from modules.m4_concepts.topo_opt import project_load_path
 from modules.m5_screening.screener import screen_concepts
 from modules.m6_dfmea.dfmea_generator import generate_dfmea
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
@@ -21,6 +23,17 @@ from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, write_deck_manifest
 from modules.m8_cae_prep.mesher import mesh_step_for_calculix
 from modules.m8_cae_prep.preflight import run_m8_preflight
 from schemas.pipeline import AiLogEntry, ConceptParameters, GateApproval
+
+
+def sha256_file(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def hash_files(paths: list[Path]) -> list[dict]:
+    """Record each file by its path in the repository and its content hash."""
+    return [{"path": (path.relative_to(ROOT) if path.is_relative_to(ROOT) else path).as_posix(),
+             "sha256": sha256_file(path)} for path in paths]
 
 
 def _append_log(log_path: Path, entry: AiLogEntry) -> None:
@@ -40,6 +53,7 @@ def _run_m4_to_m8_pipeline(
     *,
     concept_parameters: list[ConceptParameters] | None = None,
     review_stage: Callable[[str], dict | None] | None = None,
+    project: Project | None = None,
 ) -> None:
     now = lambda: datetime.now(timezone.utc)
     run_started = now()
@@ -50,24 +64,8 @@ def _run_m4_to_m8_pipeline(
         run_id = run_dir.name.removeprefix("run-")
     log_path = run_dir / "ai_log.jsonl"
     manifest_path = run_dir / "run_manifest.json"
-    source_paths = [Path("inputs/srb_req_001.json"), Path("inputs/cae_sop.yaml")]
-    code_paths = [
-        Path("orchestrator.py"), Path("schemas/pipeline.py"),
-        Path("app.py"), Path("workbench/server.py"), Path("modules/m4_concepts/dfm_check.py"),
-        Path("modules/m4_concepts/topo_opt.py"), Path("pyproject.toml"),
-        Path("modules/m4_concepts/templates.py"), Path("modules/m5_screening/screener.py"),
-        Path("modules/m5_screening/coarse_fea.py"), Path("modules/m6_dfmea/dfmea_generator.py"),
-        Path("modules/m7_dvp/dvp_generator.py"), Path("modules/m8_cae_prep/deck_builder.py"),
-        Path("modules/m8_cae_prep/mesher.py"), Path("modules/m8_cae_prep/ccx_runner.py"),
-        Path("modules/m8_cae_prep/preflight.py"),
-    ]
-
-    def sha256_file(path: Path) -> str:
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-        return digest.hexdigest()
+    project = project or load_project()
+    spec_name, sop_name = project.spec.requirements, project.spec.cae_sop
 
     run_dir.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps({
@@ -76,14 +74,9 @@ def _run_m4_to_m8_pipeline(
         "started_at": run_started.isoformat(),
         "python_version": platform.python_version(),
         "calculix_binary": find_ccx_binary(),
-        "source_inputs": [
-            {"path": str(path), "sha256": sha256_file(path)}
-            for path in source_paths if path.is_file()
-        ],
-        "source_code": [
-            {"path": str(path), "sha256": sha256_file(path)}
-            for path in code_paths if path.is_file()
-        ],
+        "project": {"id": project.id, "family": project.family.id, "family_version": project.family.spec.version},
+        "source_inputs": hash_files(project.input_files()),
+        "source_code": hash_files(source_files()),
     }, indent=2), encoding="utf-8")
     if log_path.exists():
         log_path.unlink()
@@ -107,25 +100,18 @@ def _run_m4_to_m8_pipeline(
         return review or {}
 
     # --- M4: Requirements -> Parametric CAD Concepts + Topology Opt + DFM ---
-    print("=== [M4] Running topology load-path opt & generating 5 parametric concepts + DFM ===")
+    print("=== [M4] Running topology load-path opt & generating parametric concepts + DFM ===")
     m4_dir = run_dir / "m4_concepts"
-    spec_for_topology = json.loads(Path("inputs/srb_req_001.json").read_text(encoding="utf-8"))
-    topology_case = next(case for case in spec_for_topology["load_cases"] if case["id"] == "LC4")
-    topology_force = topology_case["force_vector_N"]
-    rear_envelope = spec_for_topology["assumptions"]["A17"]["rear_xyz_mm"]
-    load_path_png = run_topology_load_path(
-        m4_dir / "load_path.png", width_mm=float(rear_envelope[0]),
-        height_mm=float(rear_envelope[2]), force_x_N=float(topology_force[0]),
-        force_z_N=float(topology_force[2]),
-    )
+    load_path_png = project_load_path(project, out_image_path=m4_dir / "load_path.png")
     generated_paths.append(load_path_png)
     print(f"  Topology load-path image saved -> {load_path_png}")
     concepts_with_dfm = []
     m4_summary = []
-    candidates = default_rear_inboard_concepts() if concept_parameters is None else concept_parameters
+    candidates = (project.concepts() if concept_parameters is None
+                  else [project.concept(item.model_dump()) for item in concept_parameters])
     for params in candidates:
         artifact, dfm = generate_concept(
-            params, out_dir=m4_dir, load_path_image_path=str(load_path_png)
+            params, out_dir=m4_dir, load_path_image_path=str(load_path_png), project=project,
         )
         concepts_with_dfm.append((artifact, dfm))
         generated_paths.extend([Path(artifact.step_path), Path(artifact.script_path)])
@@ -145,8 +131,8 @@ def _run_m4_to_m8_pipeline(
         AiLogEntry(
             module_id="M4",
             step_name="parametric_concept_generation_and_dfm",
-            sources_used=["inputs/srb_req_001.json", "modules/m4_concepts/templates.py"],
-            inputs_summary=f"{len(candidates)} rear-inboard concepts",
+            sources_used=[spec_name, project.family.id],
+            inputs_summary=f"{len(candidates)} {project.spec.concept_group} concepts",
             output_path=str(m4_dir),
             deterministic_checks_passed=any(d.passed for _, d in concepts_with_dfm),
             timestamp=now(),
@@ -171,7 +157,7 @@ def _run_m4_to_m8_pipeline(
         AiLogEntry(
             module_id="M5",
             step_name="concept_screening_matrix",
-            sources_used=["inputs/srb_req_001.json", str(m4_dir)],
+            sources_used=[spec_name, str(m4_dir)],
             inputs_summary=f"Ranked {len(screening.scores)} concepts",
             output_path=str(m5_dir / "screening_result.json"),
             deterministic_checks_passed=selected_id is not None,
@@ -218,7 +204,7 @@ def _run_m4_to_m8_pipeline(
         AiLogEntry(
             module_id="M6",
             step_name="aiag_vda_dfmea_draft",
-            sources_used=["inputs/srb_req_001.json", f"{m4_dir}/{selected_id}_metadata.json"],
+            sources_used=[spec_name, f"{m4_dir}/{selected_id}_metadata.json"],
             inputs_summary=f"Selected concept {selected_id}",
             output_path=str(m6_dir / f"{selected_id}_dfmea.csv"),
             deterministic_checks_passed=True,
@@ -242,8 +228,8 @@ def _run_m4_to_m8_pipeline(
         AiLogEntry(
             module_id="M7",
             step_name="dvp_and_rtm_v1_generation",
-            sources_used=["inputs/srb_req_001.json", str(m6_dir / f"{selected_id}_dfmea.json")],
-            inputs_summary="Merged SRB-REQ-001 load cases + DFMEA detections",
+            sources_used=[spec_name, str(m6_dir / f"{selected_id}_dfmea.json")],
+            inputs_summary=f"Merged {project.requirements['document_id']} load cases + DFMEA detections",
             output_path=str(m7_dir / "dvp_package.json"),
             deterministic_checks_passed=True,
             timestamp=now(),
@@ -301,7 +287,7 @@ def _run_m4_to_m8_pipeline(
         AiLogEntry(
             module_id="M8",
             step_name="gmsh_mesh_and_calculix_decks",
-            sources_used=["inputs/cae_sop.yaml", str(m7_dir / "dvp_package.json")],
+            sources_used=[sop_name, str(m7_dir / "dvp_package.json")],
             inputs_summary=f"Meshed {selected_id}, generated {len(deck_paths)} decks",
             output_path=str(m8_dir),
             deterministic_checks_passed=m8_checks_passed,
@@ -334,14 +320,9 @@ def _run_m4_to_m8_pipeline(
         "completed_at": now().isoformat(),
         "python_version": platform.python_version(),
         "calculix_binary": find_ccx_binary(),
-        "source_inputs": [
-            {"path": str(path), "sha256": sha256_file(path)}
-            for path in source_paths if path.is_file()
-        ],
-        "source_code": [
-            {"path": str(path), "sha256": sha256_file(path)}
-            for path in code_paths if path.is_file()
-        ],
+        "project": {"id": project.id, "family": project.family.id, "family_version": project.family.spec.version},
+        "source_inputs": hash_files(project.input_files()),
+        "source_code": hash_files(source_files()),
         "selected_concept_id": selected_id,
         "checks": {
             "mesh_sop_compliant": mesh_rep.sop_compliant,
@@ -366,6 +347,7 @@ def run_m4_to_m8_pipeline(
     *,
     concept_parameters: list[ConceptParameters] | None = None,
     review_stage: Callable[[str], dict | None] | None = None,
+    project: Project | None = None,
 ) -> None:
     """Run the pipeline and ensure failed/stopped runs are finalized in the manifest."""
     target = run_dir or Path("runs") / f"run-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
@@ -376,6 +358,7 @@ def run_m4_to_m8_pipeline(
             approver=approver,
             concept_parameters=concept_parameters,
             review_stage=review_stage,
+            project=project,
         )
     except Exception as exc:
         if manifest_path.exists():

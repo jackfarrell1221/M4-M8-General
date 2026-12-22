@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from modules.m4_concepts.templates import default_rear_inboard_concepts, generate_concept
+from core.project import load_project
+from modules.m4_concepts.templates import generate_concept
 from workbench.server import WorkbenchServer, write_json
 
 
@@ -11,7 +12,7 @@ class TestC5Review(unittest.TestCase):
     def test_locator_draft_cuts_both_features_without_editing_saved_cad(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            concept = next(item for item in default_rear_inboard_concepts() if item.concept_id.startswith("C5"))
+            concept = load_project().reference_concept()
             nominal, saved_dfm = generate_concept(concept, folder)
             step = Path(nominal.step_path)
             before = step.read_bytes()

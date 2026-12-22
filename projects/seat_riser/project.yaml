@@ -1,0 +1,95 @@
+# One part: the driver-seat riser foot. Values come from the requirements file, by path.
+id: seat_riser
+name: Driver-seat riser foot
+family: formed_bolted_bracket
+family_version: 0.1.0
+requirements: inputs/srb_req_001.json
+cae_sop: inputs/cae_sop.yaml
+concept_group: rear-inboard
+
+material:
+  source: material      # E_MPa, nu, density_kg_m3, min_yield_MPa and thickness_range_mm
+  deck_name: HSLA355
+
+parameters:
+  foot_position:
+    label: Foot position
+    choices: [rear_inboard, rear_outboard, front_inboard, front_outboard]
+    default: rear_inboard
+  height_mm: {label: Riser height, max: 100.0, aliases: [riser height]}
+  top_flange_length_mm: {aliases: [track flange]}
+  base_length_mm: {max: 140.0}
+  base_width_mm: {max: 90.0}
+
+load_path:
+  case: LC4
+  force: force_vector_N
+  envelope: assumptions.A17.rear_xyz_mm
+  load_at: [0.5, 1.0]            # fraction of width from the left, fraction of height from the base
+  supports:                      # columns of the 42-column grid, counted from the right when negative
+    - {columns: [2, 9], label: "Fixed: Rear Floor Pad"}
+    - {columns: [-8, -1], label: "Fixed: Front Floor Pad"}
+
+cad_review:
+  locating_features: [locating_hole_B, locating_slot_C]
+  missing_locators: "SRB-INT-008: Concept has no modeled B/C locating features."
+  draft_locators: "SRB-INT-008: Draft locator centers and slot orientation need the vehicle mating drawing."
+  open_items:
+    - "SRB-CST-001: CAD mass covers the bracket solid. Verify the assembled foot and four-foot set."
+    - "SRB-PKG-004 / SRB-ASM-003: Full vehicle keep-outs and axial tool access need an assembly check."
+    - "SRB-MFG-003: Bend relief and prototype bend tolerance need separate verification."
+
+screening:
+  model: screening_model         # weights and mesh-sensitivity settings
+
+reference_concept: C5_gusseted_L_2p8
+concepts:
+  - concept_id: C1_hat_rib_2p5
+    template_name: hat_with_rib
+    thickness_mm: 2.5
+    height_mm: 55.0
+    base_length_mm: 132.0
+    base_width_mm: 50.0
+    top_flange_length_mm: 48.0
+    side_flange_height_mm: 0.0
+    inside_bend_radius_mm: 3.0
+    rib_depth_mm: 5.0
+    rib_width_mm: 6.0
+  - concept_id: C2_hat_heavy_3p0
+    template_name: hat_with_rib
+    thickness_mm: 3.0
+    height_mm: 55.0
+    base_length_mm: 136.0
+    base_width_mm: 52.0
+    top_flange_length_mm: 50.0
+    side_flange_height_mm: 0.0
+    inside_bend_radius_mm: 3.5
+    rib_depth_mm: 4.0
+    rib_width_mm: 8.0
+  - concept_id: C3_flanged_L_2p5
+    template_name: flanged_L
+    thickness_mm: 2.5
+    height_mm: 55.0
+    base_length_mm: 84.0
+    base_width_mm: 56.0
+    top_flange_length_mm: 42.0
+    side_flange_height_mm: 18.0
+    inside_bend_radius_mm: 3.0
+  - concept_id: C4_u_channel_2p6
+    template_name: u_channel
+    thickness_mm: 2.6
+    height_mm: 55.0
+    base_length_mm: 84.0
+    base_width_mm: 58.0
+    top_flange_length_mm: 24.0
+    side_flange_height_mm: 55.0
+    inside_bend_radius_mm: 3.0
+  - concept_id: C5_gusseted_L_2p8
+    template_name: gusseted_L
+    thickness_mm: 2.8
+    height_mm: 55.0
+    base_length_mm: 76.0
+    base_width_mm: 50.0          # 55 mm left 0.04 Hz first-mode margin; 50 mm gives ~22.3 Hz
+    top_flange_length_mm: 38.0
+    side_flange_height_mm: 50.0
+    inside_bend_radius_mm: 3.0

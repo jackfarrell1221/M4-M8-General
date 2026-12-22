@@ -6,7 +6,7 @@ import argparse
 from datetime import datetime, timezone
 from pathlib import Path
 
-from modules.m4_concepts.templates import default_rear_inboard_concepts
+from core.project import load_project
 from modules.m7_dvp.evidence import read_plan, solve_and_record
 from modules.m9_results.assess import REPORT_PATH, assess_run, format_report
 from orchestrator import run_m4_to_m8_pipeline
@@ -24,7 +24,7 @@ def main() -> int:
     if args.out.exists():
         parser.error(f"{args.out} already exists. Pass a new path with --out.")
 
-    concept = next(item for item in default_rear_inboard_concepts() if item.concept_id == "C5_gusseted_L_2p8")
+    concept = load_project().reference_concept()
     started = datetime.now(timezone.utc).isoformat()
     run_m4_to_m8_pipeline(run_dir=args.out, concept_parameters=[concept])
     request = args.out / "workbench_request.json"
