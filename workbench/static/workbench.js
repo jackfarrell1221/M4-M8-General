@@ -8,19 +8,6 @@ const STAGES = {
   M8: ["CAE preparation and results", "CAE"],
   audit: ["Run log & exports", "Logs & exports"],
 };
-const LABELS = {
-  thickness_mm: "Sheet thickness", height_mm: "Riser height", base_length_mm: "Base length",
-  base_width_mm: "Base width", top_flange_length_mm: "Top flange length",
-  side_flange_height_mm: "Side flange height", inside_bend_radius_mm: "Inside bend radius",
-  rib_depth_mm: "Rib depth", rib_width_mm: "Rib width",
-};
-const TEMPLATE_FIELDS = {
-  hat_with_rib: ["rib_depth_mm", "rib_width_mm"],
-  gusseted_L: ["side_flange_height_mm"],
-};
-const TITLE = {
-  hat_with_rib: "Ribbed hat", flanged_L: "Flanged L", u_channel: "U-channel", gusseted_L: "Gusseted L",
-};
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? "-").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -43,14 +30,11 @@ const disclosure = (id, title, html, summary = "") => '<details class="card" dat
 const metric = (label, value) => '<div class="metric"><small>' + escapeHtml(label) +
   "</small><strong>" + escapeHtml(value) + "</strong></div>";
 const conceptId = item => item.artifact.parameters.concept_id;
-const conceptLabel = item => TITLE[item.artifact.parameters.template_name] + " · " + fmt(item.artifact.parameters.thickness_mm) + " mm";
+const conceptLabel = item => view().templates[item.artifact.parameters.template_name].label + " · " + fmt(item.artifact.parameters.thickness_mm) + " mm";
 
-const RANGES = {
-  thickness_mm:[2,3.2,.05], height_mm:[15,100,.5], base_length_mm:[55,140,.5], base_width_mm:[25,90,.5],
-  top_flange_length_mm:[10,70,.5], inside_bend_radius_mm:[1,10,.1], side_flange_height_mm:[0,60,.5],
-  rib_depth_mm:[0,15,.5], rib_width_mm:[0,25,.5],
-};
-const CORE = ["thickness_mm","height_mm","base_length_mm","base_width_mm"];
+// Labels, ranges and notes come from the project of the selected run.
+const view = () => state.data.project_view;
+const labelOf = key => view().dimensions[key]?.label || key;
 const state = {stage:"M4", display:"cad", runs:[], data:null, run:"", concept:"", camera:"iso", draft:{}, drawer:false};
 let viewer, viewKey="", generation=0, busy=false, syncing=false, coreKey="", metricsKey="";
 let noticeSource = "", drawerKey = "", drawerTrigger = "", nextPoll = 0, drawerPending = false;
@@ -108,7 +92,7 @@ function renderCanvas() {
     const image = "m4_concepts/load_path.png";
     $("cad-message").textContent = "";
     $("topology-view").innerHTML = state.data?.files.includes(image) ?
-      '<figure><img src="' + fileUrl(image) + '" alt="SIMP material density map"><figcaption>LC4 · 13 kN sizing load · X–Z design plane</figcaption></figure>' :
+      '<figure><img src="' + fileUrl(image) + '" alt="SIMP material density map"><figcaption>' + escapeHtml(view().load_path_caption) + '</figcaption></figure>' :
       "Run M4 to generate the topology image.";
   } else {
     loadGeometry(item);
@@ -120,7 +104,7 @@ async function loadGeometry(item) {
   const request = ++generation;
   viewKey = key;
   $("cad-message").textContent = item ? "Loading STEP geometry…" : state.data?.status === "running" ?
-    "Generating bracket concepts…" : "Solve to generate seat bracket concepts.";
+    "Generating bracket concepts…" : "Solve to generate bracket concepts.";
   if (!item) { viewer?.clear(); return; }
   try {
     viewer ??= createViewer($("cad-canvas"));
@@ -198,14 +182,14 @@ function renderCore() {
   if (!item) { $("core-panel").textContent = "Solve to generate concepts."; return; }
   const parameters = item.artifact.parameters;
   function slider(key) {
-    const [min,max,step] = RANGES[key], value = state.draft[key] ?? parameters[key];
-    return '<div class="wb-slider"><label class="wb-label" for="input-'+key+'"><span>'+LABELS[key]+
+    const {min,max,step} = view().dimensions[key], value = state.draft[key] ?? parameters[key];
+    return '<div class="wb-slider"><label class="wb-label" for="input-'+key+'"><span>'+escapeHtml(labelOf(key))+
       '</span><input type="number" id="input-'+key+'" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="any" value="'+value+
       '"><span class="wb-unit">mm</span></label><div class="wb-track"><input type="range" id="range-'+key+
-      '" aria-label="'+LABELS[key]+' slider" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="'+step+
+      '" aria-label="'+escapeHtml(labelOf(key))+' slider" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="'+step+
       '" value="'+value+'"></div><div class="wb-scale"><span>'+min+'</span><span>'+max+'</span></div></div>';
   }
-  const extra = ["top_flange_length_mm","inside_bend_radius_mm",...(TEMPLATE_FIELDS[parameters.template_name] || [])];
+  const {core, extra} = view().templates[parameters.template_name];
   const choices = items.map(candidate => {
     const cid = conceptId(candidate);
     return '<option value="'+escapeHtml(cid)+'"'+(cid===state.concept?" selected":"")+">"+
@@ -213,7 +197,7 @@ function renderCore() {
   }).join("");
   $("core-panel").innerHTML = '<div class="wb-core-foot"><label class="sr-only" for="concept-select">Concept</label>'+
     '<select id="concept-select">'+choices+'</select><button id="reset-draft">Reset</button></div>' +
-    CORE.map(slider).join("")+'<details><summary>Additional dimensions</summary>'+extra.map(slider).join("")+'</details>';
+    core.map(slider).join("")+'<details><summary>Additional dimensions</summary>'+extra.map(slider).join("")+'</details>';
 }
 function hudRow(label, value) {
   return '<div class="wb-hud-row"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>';
@@ -225,7 +209,7 @@ function finding(text, kind) {
 
 function locatingFeaturesModeled(item) {
   const tags = new Set(item.artifact.tagged_regions?.map(region => region.tag));
-  return tags.has("locating_hole_B") && tags.has("locating_slot_C");
+  return view().locating.tags.every(tag => tags.has(tag));
 }
 function renderMetrics() {
   const shown = preview || currentConcept();
@@ -242,10 +226,10 @@ function renderMetrics() {
   metricsKey = key;
   $("concept-metrics").innerHTML = [
     hudRow("Geometry", status),
-    hudRow("CAD mass / foot limit", fmt(art.mass_g) + " / 300 g"),
+    hudRow(view().mass_label, fmt(art.mass_g) + " / " + fmt(view().mass_limit_g) + " g"),
     hudRow("Envelope X × Y × Z", art.bbox_mm.map(v => fmt(v)).join(" × ") + " mm"),
     hudRow("Manufacturability", dfm.passed ? "Pass" : "Flagged"),
-    hudRow("SRB-INT-008 locating features", locatingFeaturesModeled(shown) ? "Modeled · inspection pending" : "Open · missing in CAD"),
+    view().locating ? hudRow(view().locating.label, locatingFeaturesModeled(shown) ? "Modeled · inspection pending" : "Open · missing in CAD") : "",
   ].join("");
   const findings = [
     ...dfm.violations.map(text => finding(text, "bad")),
@@ -447,7 +431,7 @@ function evidenceRecord(record, modal, expanded = false) {
     (check.status === "NOT_EVALUATED" ? "Not evaluated — " + check.reason : check.status));
   const measurements = solver ? [
     solver.max_von_mises_MPa == null ? null : "Max von Mises: " + solver.max_von_mises_MPa + " MPa",
-    solver.max_displacement_mm == null ? null : "Track displacement: " + solver.max_displacement_mm + " mm",
+    solver.max_displacement_mm == null ? null : view().displacement_label + " displacement: " + solver.max_displacement_mm + " mm",
     solver.residual_displacement_mm == null ? null : "Residual displacement after unloading: " + solver.residual_displacement_mm + " mm",
     modal && solver.eigenvalues_hz?.length ? "Frequencies: " + solver.eigenvalues_hz.join(", ") + " Hz" : null,
   ].filter(Boolean) : [];
@@ -509,16 +493,15 @@ function verificationActivities(dvp) {
   return [...(dvp.physical_tests || []), ...(dvp.planned_verification || []), ...(dvp.cae_load_cases || [])];
 }
 
+const probesOf = (activity, kind) => (activity?.probes || []).filter(probe => probe.kind === kind).map(probe => probe.name);
+
 function screeningActivity(activity) {
   return activity?.verification_type === "CAE" && ["PARTIAL", "INCOMPLETE"].includes(activity.acceptance_status);
 }
 
 function verificationCriterion(activity) {
-  if (activity.dvp_id === "DVP-06-MODAL") {
-    const limit = activity.acceptance_checks?.find(check => check.metric === "first_frequency_Hz")?.limit;
-    return "Single-foot first-mode screen" + (limit == null ? "" : " · " + limit + " Hz target") +
-      ". See DVP-06-SEAT for installed lateral and fore-aft modes.";
-  }
+  const note = view().case_notes[activity.dvp_id];
+  if (note) return note;
   return (screeningActivity(activity) ? "Screening only. Verification target: " : "") + activity.acceptance_criterion;
 }
 
@@ -553,7 +536,7 @@ function renderM7(data) {
         '<details><summary>Setup</summary>' +
         list([item.analysis_type, "Fixture: " + item.fixture_tags.join(", "), "Load target: " + item.load_target_tag,
           ...(item.force_vector_N.some(Boolean) ? ["Force (N): " + item.force_vector_N.join(", ")] : []),
-          ...(item.unload_after_load ? ["Unload step: remove the applied force and measure residual displacement at the track reference."] : []),
+          ...(item.unload_after_load ? ["Unload step: remove the applied force and measure residual displacement at the loaded reference."] : []),
           ...(item.moment_vector_Nm.some(Boolean) ? ["Moment (N·m): " + item.moment_vector_Nm.join(", ")] : []),
           "Samples: " + (item.sample_size || "To be confirmed"), "Instrumentation: " + (item.instrumentation.join(", ") || "-"),
           ...(item.modeling_limitations || [])]) +
@@ -581,7 +564,7 @@ function renderM7(data) {
   });
   const legacyNote = requirements.length ? "" :
     card("Saved verification plan", "<p>This run predates the requirements audit. Start a new run to generate the current plan.</p>");
-  const testSheet = dvp.physical_tests?.some(item => item.dvp_id === "DVP-11-UTM-RIG") && requirements.length ?
+  const testSheet = dvp.physical_tests?.some(item => item.dvp_id === view().rig_test) && requirements.length ?
     card("Working-load rig test", '<a class="button" href="' + base() +
       '/working-load-test-sheet">Download draft test sheet</a>') : "";
   return legacyNote + testSheet + (requirements.length ? verificationForm(data) + card("Requirements traceability",
@@ -595,7 +578,7 @@ function renderM7(data) {
       '<div class="rtm-actions"><button id="rtm-more" type="button">Show all matching requirements</button></div>' +
       '<section class="rtm-evidence" id="rtm-evidence" aria-labelledby="rtm-evidence-title"' + (initialRequirement ? "" : " hidden") + '>' +
       (initialRequirement ? requirementEvidence(data, initialRequirement) : "") + "</section>") : "") +
-    loadCases("Single-foot CAE cases", dvp.cae_load_cases) + loadCases("Physical test plans", dvp.physical_tests) +
+    loadCases(view().cases_title, dvp.cae_load_cases) + loadCases("Physical test plans", dvp.physical_tests) +
     (planned.length ? disclosure("planned", "Additional verification (" + planned.length + ")", table(["Activity", "Scope", "Acceptance criterion", "Requirements"],
       planned.map(item => row([escapeHtml(item.dvp_id + " · " + item.name), escapeHtml(item.scope.replaceAll("_", " ")),
         escapeHtml(item.acceptance_criterion), escapeHtml(item.req_ids.join(", "))])))) : "");
@@ -647,11 +630,12 @@ function renderSolveBatch(data) {
       if (result.displacement_vector_mm) {
         const axes = (activity?.force_vector_N || []).flatMap((force, axis) => force ? [axis] : []);
         for (const axis of axes.length ? axes : [2]) {
-          metrics.push("Track " + "XYZ"[axis] + " " + fmt(result.displacement_vector_mm[axis], 6) + " mm");
+          metrics.push(view().displacement_label + " " + "XYZ"[axis] + " " + fmt(result.displacement_vector_mm[axis], 6) + " mm");
         }
       }
       if (result.residual_displacement_mm != null) {
-        const residualCheck = result.acceptance_results?.find(check => check.metric === "residual_displacement_mm");
+        const residualNames = ["residual_displacement_mm", ...probesOf(activity, "residual_displacement")];
+        const residualCheck = result.acceptance_results?.find(check => residualNames.includes(check.metric));
         const status = residualCheck?.status === "NOT_EVALUATED" ? " · Not evaluated (elastic model)" : "";
         metrics.push("Residual " + fmt(result.residual_displacement_mm, 6) + " mm" + status);
       }
@@ -659,8 +643,8 @@ function renderSolveBatch(data) {
         metrics.push("First mode " + fmt(result.eigenvalues_hz[0], 3) + " Hz");
       }
       for (const check of result.acceptance_results || []) {
-        if (check.metric.includes("stiffness") && check.value != null) {
-          metrics.push((check.metric.startsWith("vertical") ? "Vertical stiffness " : "Fore-aft stiffness ") +
+        if ((check.metric.includes("stiffness") || probesOf(activity, "stiffness").includes(check.metric)) && check.value != null) {
+          metrics.push(check.metric.replace(/_kN_mm$/, "").replaceAll("_", " ").replace(/^./, letter => letter.toUpperCase()) + " " +
             fmt(check.value) + " " + check.unit);
         }
       }
@@ -722,10 +706,9 @@ function renderM8(data) {
     '<form class="inspector-form" id="working-load-assembly-form">' +
     '<label>Reviewing engineer<input name="reviewer" required maxlength="100"></label>' +
     '<label>Assembly review reference<input name="reference" required maxlength="300"></label>' +
-    '<label><input type="checkbox" name="confirmed" required> I reviewed the lower-gauge geometry, coupon material, bolt and weld-nut joints, fixture, retained clamp and seated measurement reference.</label>' +
+    '<label><input type="checkbox" name="confirmed" required> ' + escapeHtml(view().assembly_confirmation) + '</label>' +
     '<button type="submit">Register reviewed assembly</button></form>' : "";
-  const inputGroups = {thickness: "Minimum sheet thickness", material: "Material coupon curve",
-    floor_joint: "Floor bolt", track_joint: "Track bolt and weld nut", fixture: "Fixture and measurement"};
+  const inputGroups = view().input_groups;
   const readinessCard = readiness ? disclosure("readiness", "Working-load verification",
     '<p>' + (readiness.selected_nominal_mm == null ? "" : "Nominal sheet " + fmt(readiness.selected_nominal_mm) + " mm") +
     (readiness.minimum_mm == null ? "" : " · Minimum sheet " + fmt(readiness.minimum_mm) + " mm") + '</p>' +
@@ -755,7 +738,7 @@ function renderM8(data) {
         item.issues.length ? list(item.issues) : "—",
       ]))) + link("m8_cae/preflight_report.json", "Download preflight report") + '</details>' : ""));
   const solvable = (data.dvp.cae_load_cases || []).filter(item =>
-    (assembly && item.load_case_id === "PER_WORK") ||
+    (assembly && item.unload_after_load) ||
     decks.includes("m8_cae/" + mesh.concept_id + "_" + item.load_case_id + ".inp"));
   const solveForm = data.status === "complete" && !solveActive(data) && data.solve_batch?.status !== "RUNNING" && data.dvp.requirements && solvable.length ?
     disclosure("solve-case", "Run CalculiX", '<form class="inspector-form" id="evidence-solve-form">' +
@@ -783,7 +766,7 @@ function renderAudit(data) {
     escapeHtml(entry.output_path),
   ]))) : '<p class="muted">Stages appear here as they finish.</p>';
   const log = data.log ? disclosure("console", "Pipeline console", "<pre tabindex=\"0\">" + escapeHtml(data.log) + "</pre>") : "";
-  return card("Stage history", audit + '<p><a class="button" href="/api/project" target="_blank" rel="noopener">Requirements data</a></p>') +
+  return card("Stage history", audit + '<p><a class="button" href="' + base() + '/requirements" target="_blank" rel="noopener">Requirements data</a></p>') +
     log + disclosure("exports", "Run downloads (" + data.files.length + ")", fileLinks(() => true));
 }
 
@@ -857,16 +840,16 @@ function renderDrawer(background = false) {
   const content = $("stage-content");
   if (stage==="M4") {
     content.innerHTML = card("Concepts",data?.concepts.length?
-      table(["Concept","Template","Mass (g)","DFM","Locating features · SRB-INT-008"],data.concepts.map(item=>row([
+      table(["Concept","Template","Mass (g)","DFM",...(view().locating ? [view().locating.label] : [])],data.concepts.map(item=>row([
         '<button data-concept="'+escapeHtml(conceptId(item))+'">'+escapeHtml(conceptId(item))+"</button>",
         escapeHtml(conceptLabel(item)),fmt(item.artifact.mass_g),badge(item.dfm.passed?"Pass":"Flagged",item.dfm.passed?"good":"bad"),
-        locatingFeaturesModeled(item) ? badge("Modeled · inspection pending", "warn") :
+        ...(view().locating ? [locatingFeaturesModeled(item) ? badge("Modeled · inspection pending", "warn") :
           badge("Open · missing in saved CAD", "warn") + (
-            item.artifact.parameters.template_name === "gusseted_L" && data.status === "complete" ?
-              '<p>Ø8 mm locator and 8 × 10 mm slot. Confirm layout against the mating drawing.</p>' +
+            view().templates[item.artifact.parameters.template_name].draft_locators && data.status === "complete" ?
+              '<p>' + escapeHtml(view().locating.draft_note) + '</p>' +
               (data.files.includes("m4_concepts/" + conceptId(item) + "_locator_draft.step") ?
                 link("m4_concepts/" + conceptId(item) + "_locator_draft.step", "Download provisional STEP") :
-                '<button type="button" data-locator-draft="' + escapeHtml(conceptId(item)) + '">Generate provisional STEP</button>') : ""),
+                '<button type="button" data-locator-draft="' + escapeHtml(conceptId(item)) + '">Generate provisional STEP</button>') : "")] : []),
       ]))):'<p class="muted">Run M4–M8 to generate concepts.</p>');
   } else {
     content.innerHTML = (data&&showStage(data)) ||
@@ -967,6 +950,7 @@ async function solve() {
   controls();
   try {
     const body={gated:$("run-mode").value==="gated"};
+    if (!hasDraft() && $("project-select").value) body.project=$("project-select").value;
     if (hasDraft()) Object.assign(body,{parent:state.run,concept:state.concept,parameters:state.draft});
     const job=await api("/api/runs",body);
     state.runs.unshift(job);
@@ -1040,7 +1024,7 @@ async function sendChat() {
     if (updates.length) {
       if (state.run===source.run&&state.concept===source.concept&&version===before) {
         setDraft(result.updates);
-        trace="Draft · "+updates.map(([key,value])=>LABELS[key]+" "+value+" mm").join(" / ");
+        trace="Draft · "+updates.map(([key,value])=>labelOf(key)+" "+value+" mm").join(" / ");
       } else {
         trace="Draft discarded · active run, concept, or dimensions changed";
       }
@@ -1062,7 +1046,7 @@ document.addEventListener("click",event=>{
   if (!button) return;
   if (button.dataset.locatorDraft) {
     saveWorkingLoadArtifact("/locator-draft", {concept: button.dataset.locatorDraft}, button,
-      "Provisional locator STEP generated. The saved C5 geometry is unchanged.");
+      "Provisional locator STEP generated. The saved geometry is unchanged.");
     return;
   }
   if (button.hasAttribute("data-use-dfmea-suggestion")) {
@@ -1158,7 +1142,8 @@ $("core-panel").addEventListener("change",event=>{
       setDraft({[key]:event.target.valueAsNumber});
     } else {
       event.target.value=state.draft[key]??currentConcept()?.artifact.parameters[key];
-      message(LABELS[key] + " must be between " + RANGES[key][0] + " and " + RANGES[key][1] + " mm.");
+      const {min,max} = view().dimensions[key];
+      message(labelOf(key) + " must be between " + min + " and " + max + " mm.");
     }
   }
 });
@@ -1329,7 +1314,7 @@ document.addEventListener("change", event => {
   }
   const criterionSelected = Boolean(form.elements.criterion_id.value);
   const outcome = form.elements.outcome;
-  const requiresWorkingLoadEvidence = form.elements.requirement_id.value === "SRB-PER-001";
+  const requiresWorkingLoadEvidence = view().working_load_requirements.includes(form.elements.requirement_id.value);
   const screeningOnly = screeningActivity(activity);
   const passed = outcome.querySelector('option[value="PASSED"]');
   const notApplicable = outcome.querySelector('option[value="NOT_APPLICABLE"]');
@@ -1391,6 +1376,9 @@ document.addEventListener("submit",async event=>{
     if (url===base()) {state.data.reviews=reviews;renderDrawer();message("Engineer review recorded.");}
   } catch (error) {message(error.message);}
 });
-api("/api/project").then(({assistant})=>{$("chat-provider").textContent=assistant.model;}).catch(error=>message(error.message));
+api("/api/project").then(project=>{
+  $("chat-provider").textContent=project.assistant.model;
+  $("project-select").replaceChildren(...project.projects.map(item=>new Option(item.name,item.id,false,item.id===project.default)));
+}).catch(error=>message(error.message));
 sync();
 setInterval(sync,1800);

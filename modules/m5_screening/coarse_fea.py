@@ -6,8 +6,8 @@ import math
 from pathlib import Path
 import gmsh
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import eigsh, splu
+from scipy.sparse import bmat, coo_matrix, csc_matrix, diags
+from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from core.project import Project
 from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes
@@ -169,54 +169,68 @@ def run_coarse_c3d10_fea(
     k_solid, m_diag_solid, b_cent, d_mat, edofs = _assemble_c3d10(
         coords, conn, e=material["E_MPa"], nu=material["nu"], rho=material["density_kg_m3"] * 1e-12
     )
-    k_coo = k_solid.tocoo()
-    k_solid_full = coo_matrix((k_coo.data, (k_coo.row, k_coo.col)), shape=(total_dof, total_dof)).tocsc()
-
     centre = next(region.centroid_mm for region in artifact.tagged_regions if region.tag == loaded.region_tag)
     loaded_nodes = coupled[loaded.id]
     fixed_nodes = np.unique(np.concatenate([coupled[item.id] for item in project.interfaces("fixed")]))
 
-    def build_sys(ref_pt: np.ndarray):
-        pen = 1e8
-        rr, rc, rv = [], [], []
+    # Bolt-washer clamped BC (conservative: contact faces are left free to lift off)
+    is_free = np.ones(total_dof, dtype=bool)
+    is_free[(3 * fixed_nodes[:, None] + np.arange(3)).ravel()] = False
+    free = np.flatnonzero(is_free)
+    n_free_solid = len(free) - 6
+
+    # A penalty ties each loaded node to six rigid-body motions of the reference point. In the solid part of the
+    # matrix it only adds to the diagonal, so that part stays sparse and is factored once, however large the face is.
+    pen = 1e8
+    tied = np.zeros(ndof_solid)
+    tied[(3 * loaded_nodes[:, None] + np.arange(3)).ravel()] = pen
+    k_sparse = (k_solid + diags(tied)).tocsc()[free[:-6], :][:, free[:-6]]
+    lu_solid = splu(k_sparse, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+
+    def system(ref_pt: np.ndarray):
+        """The full matrix, and a solver that eliminates the six rigid-body motions."""
+        motion = np.zeros((ndof_solid, 6))
         for ni in loaded_nodes:
             rx, ry, rz = coords[ni] - ref_pt
-            for terms in [
-                ([(3*ni, 1.0), (ndof_solid, -1.0), (ndof_solid+4, -rz), (ndof_solid+5, ry)]),
-                ([(3*ni+1, 1.0), (ndof_solid+1, -1.0), (ndof_solid+3, rz), (ndof_solid+5, -rx)]),
-                ([(3*ni+2, 1.0), (ndof_solid+2, -1.0), (ndof_solid+3, -ry), (ndof_solid+4, rx)]),
-            ]:
-                for i1, v1 in terms:
-                    for i2, v2 in terms:
-                        rr.append(i1); rc.append(i2); rv.append(pen * v1 * v2)
-        return (k_solid_full + coo_matrix((rv, (rr, rc)), shape=(total_dof, total_dof))).tocsc()
+            motion[3*ni:3*ni + 3] = [[1, 0, 0, 0, rz, -ry], [0, 1, 0, -rz, 0, rx], [0, 0, 1, ry, -rx, 0]]
+        link = -pen * motion[free[:-6]]
+        rigid = pen * motion.T @ motion
+        spread = lu_solid.solve(link)
+        reduced = rigid - link.T @ spread
 
-    # Bolt-washer clamped BC (conservative: contact faces are left free to lift off)
-    fixed = set()
-    for ni in fixed_nodes:
-        fixed.update((3*ni, 3*ni+1, 3*ni+2))
-    free = np.array([i for i in range(total_dof) if i not in fixed], dtype=int)
+        matrix = bmat([[k_sparse, csc_matrix(link)], [csc_matrix(link.T), csc_matrix(rigid)]], format="csc")
 
-    k_stat = build_sys(np.array(centre))[free, :][:, free]
-    lu_stat = splu(k_stat)
+        def eliminate(load: np.ndarray) -> np.ndarray:
+            solid = lu_solid.solve(load[:n_free_solid])
+            motions = np.linalg.solve(reduced, load[n_free_solid:] - link.T @ solid)
+            return np.concatenate([solid - spread @ motions, motions])
+
+        def solve(load: np.ndarray) -> np.ndarray:
+            # One correction step recovers the digits the large penalty cancels in the reduced matrix.
+            answer = eliminate(load)
+            return answer + eliminate(load - matrix @ answer)
+
+        return matrix, solve
+
+    _, solve_static = system(np.array(centre))
     idx_x = np.searchsorted(free, ndof_solid)
     idx_z = np.searchsorted(free, ndof_solid + 2)
 
     # 1. Vertical stiffness Kz (1000 N Z)
     fz = np.zeros(len(free)); fz[idx_z] = 1000.0
-    uz = lu_stat.solve(fz)
+    uz = solve_static(fz)
     kz = 1.0 / max(abs(float(uz[idx_z])), 1e-9)
 
     # 2. Fore-aft stiffness Kx (1000 N X)
     fx = np.zeros(len(free)); fx[idx_x] = 1000.0
-    ux = lu_stat.solve(fx)
+    ux = solve_static(fx)
     kx = 1.0 / max(abs(float(ux[idx_x])), 1e-9)
 
     # Stress case: linear-elastic 99.5th-percentile von Mises stress.
     fw = np.zeros(len(free))
     fw[np.searchsorted(free, ndof_solid + np.arange(3))] = case["force_vector_N"]
     fw[np.searchsorted(free, ndof_solid + 3 + np.arange(3))] = np.array(project.case_moment_Nm(case)) * 1000.0
-    uw_free = lu_stat.solve(fw)
+    uw_free = solve_static(fw)
     uw_full = np.zeros(total_dof, dtype=float)
     uw_full[free] = uw_free
     sig_w = np.einsum("ij,ejk,ek->ei", d_mat, b_cent, uw_full[edofs])
@@ -229,13 +243,15 @@ def run_coarse_c3d10_fea(
     if project.spec.carried_mass is None:
         return vm_work_p99, None, kz, kx, f"coarse_c3d10_fea_{len(conn)}elems"
     # First mode with the carried mass at its centre of mass.
-    k_mod = build_sys(np.array(project.mass_position(centre)))[free, :][:, free]
+    k_mod, solve_modal = system(np.array(project.mass_position(centre)))
     m_full = np.zeros(total_dof, dtype=float)
     m_full[:ndof_solid] = np.maximum(m_diag_solid, 1e-15)
     m_full[ndof_solid:ndof_solid+3] = project.carried_mass_tonne()
     m_full[ndof_solid+3:ndof_solid+6] = 1e-6
     m_ff = coo_matrix((m_full[free], (np.arange(len(free)), np.arange(len(free)))), shape=(len(free), len(free))).tocsc()
-    vals, _ = eigsh(k_mod, k=2, M=m_ff, sigma=0.0, which="LM")
+    inverse = LinearOperator(k_mod.shape, matvec=solve_modal, dtype=float)
+    # A fixed start vector makes a repeat run give the same digits.
+    vals, _ = eigsh(k_mod, k=2, M=m_ff, sigma=0.0, which="LM", OPinv=inverse, v0=np.ones(len(free)))
     f1 = float(np.sqrt(max(float(vals.min()), 0.0)) / (2.0 * math.pi))
 
     return vm_work_p99, f1, kz, kx, f"coarse_c3d10_fea_{len(conn)}elems"

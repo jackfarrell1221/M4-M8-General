@@ -12,7 +12,7 @@ export function createViewer(host) {
   const orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 3000);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.domElement.setAttribute("aria-label", "Interactive seat bracket. Drag to rotate, scroll to zoom, or select an interface.");
+  renderer.domElement.setAttribute("aria-label", "Interactive bracket. Drag to rotate, scroll to zoom, or select an interface.");
   host.append(renderer.domElement);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x637084, 2.1));

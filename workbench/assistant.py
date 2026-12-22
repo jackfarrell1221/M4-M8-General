@@ -9,21 +9,12 @@ import re
 
 import requests
 
-from core.project import load_project
+from core.project import Project
 from modules.m4_concepts.nl_editor import explicit_parameter_changes
 from schemas.pipeline import ConceptParameters
 
 
-COMMON_DIMENSIONS = {
-    "thickness_mm", "height_mm", "base_length_mm", "base_width_mm",
-    "top_flange_length_mm", "inside_bend_radius_mm",
-}
-TEMPLATE_DIMENSIONS = {
-    "hat_with_rib": {"rib_depth_mm", "rib_width_mm"},
-    "gusseted_L": {"side_flange_height_mm"},
-}
-
-SYSTEM = """You are the VAIPER seat-riser bracket workbench assistant. Use the provided run evidence. Give exact values and units. Distinguish measured CAD, analytical M5 screening, M8 mesh checks and M8 CalculiX results. Never infer test results. Return one JSON object with a short string reply and updates as a key-to-number object. For a question or comparison return updates {}. For an explicit edit, use exact keys from draft_dimensions_mm and return every requested change, e.g. {"reply":"I can preview both changes.","updates":{"height_mm":58,"thickness_mm":2.7}}. The user starts the pipeline with Run M4–M8. Drafts are geometry previews and leave the saved run unchanged."""
+SYSTEM = """You are the VAIPER bracket workbench assistant. Use the provided run evidence. Give exact values and units. Distinguish measured CAD, analytical M5 screening, M8 mesh checks and M8 CalculiX results. Never infer test results. Return one JSON object with a short string reply and updates as a key-to-number object. For a question or comparison return updates {}. For an explicit edit, use exact keys from draft_dimensions_mm and return every requested change, e.g. {"reply":"I can preview both changes.","updates":{"height_mm":58,"thickness_mm":2.7}}. The user starts the pipeline with Run M4–M8. Drafts are geometry previews and leave the saved run unchanged."""
 
 EDIT_REQUEST = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:set|raise|lower|increase|decrease|reduce|adjust|change|make)\b",
@@ -31,18 +22,18 @@ EDIT_REQUEST = re.compile(
 )
 
 
-def dimensions_for(template: str) -> set[str]:
-    return COMMON_DIMENSIONS | TEMPLATE_DIMENSIONS.get(template, set())
+def dimensions_for(template: str, project: Project) -> set[str]:
+    return set(project.family.template(template).editable)
 
 
-def proposed_dimensions(current: dict, changes: dict) -> tuple[ConceptParameters, dict]:
-    fields = dimensions_for(current["template_name"])
+def proposed_dimensions(current: dict, changes: dict, project: Project) -> tuple[ConceptParameters, dict]:
+    fields = dimensions_for(current["template_name"], project)
     if not isinstance(changes, dict) or changes.keys() - fields:
         raise ValueError("Choose dimensions supported by this bracket template.")
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
            for v in changes.values()):
         raise ValueError("Dimensions must be finite numeric values in millimeters.")
-    params = load_project().concept({**current, **changes})
+    params = project.concept({**current, **changes})
     return params, {key: getattr(params, key) for key in changes if getattr(params, key) != current[key]}
 
 
@@ -96,7 +87,7 @@ def call_model(messages: list[dict]) -> str:
     return data["choices"][0]["message"]["content"]
 
 
-def bracket_context(run: dict, concept: dict | None, draft: dict, spec: dict) -> dict:
+def bracket_context(run: dict, concept: dict | None, draft: dict, project: Project) -> dict:
     screen = run.get("screening", {})
     mesh = run.get("mesh") or {}
     dvp = run.get("dvp") or {}
@@ -110,13 +101,14 @@ def bracket_context(run: dict, concept: dict | None, draft: dict, spec: dict) ->
         "coarse_max_von_mises_MPa", "coarse_first_mode_Hz", "coarse_vertical_stiffness_kN_mm", "coarse_analysis_method",
     )
     context = {
-        "requirement_document": spec["document_id"] + " Rev " + spec["revision"],
-        "assumptions": {key: spec["assumptions"][key] for key in ("A4", "A17", "A19", "A23")},
+        "part": project.spec.name,
+        "requirement_document": project.requirements["document_id"] + " Rev " + project.requirements["revision"],
+        "assumptions": {path.rsplit(".", 1)[-1]: project.lookup(path) for path in project.spec.workbench.assistant_facts},
         "run": run.get("id"),
         "run_status": run.get("status"),
         "awaiting_gate": run.get("gate"),
         "completed_stages": [e["module_id"] for e in run.get("audit", [])],
-        "screening_method": "Use each saved score's method. The current built-in model screens working-load stress and single-foot stiffness and frequency.",
+        "screening_method": "Use each saved score's method. " + project.spec.screening.method_note,
         "recommended_concept": screen.get("recommended_concept_id"),
         "downstream_concept": screen.get("selected_concept_id"),
         "screening": [{k: row.get(k) for k in score_keys} for row in screen.get("scores", [])],
@@ -143,7 +135,7 @@ def bracket_context(run: dict, concept: dict | None, draft: dict, spec: dict) ->
         params = artifact["parameters"]
         context["active_concept"] = {
             "id": cid, "template": params["template_name"],
-            "saved_dimensions_mm": {k: params[k] for k in sorted(dimensions_for(params["template_name"]))},
+            "saved_dimensions_mm": {k: params[k] for k in sorted(dimensions_for(params["template_name"], project))},
             "draft_dimensions_mm": draft,
             "saved_mass_g": artifact["mass_g"], "saved_envelope_mm": artifact["bbox_mm"],
             "saved_DFM": concept["dfm"],
@@ -151,7 +143,7 @@ def bracket_context(run: dict, concept: dict | None, draft: dict, spec: dict) ->
     return context
 
 
-def offline_answer(message: str, context: dict) -> tuple[str, dict]:
+def offline_answer(message: str, context: dict, project: Project) -> tuple[str, dict]:
     from modules.m4_concepts.nl_editor import parse_parameter_instruction
 
     concept = context.get("active_concept")
@@ -159,15 +151,15 @@ def offline_answer(message: str, context: dict) -> tuple[str, dict]:
                 message.strip(), re.I) and not message.rstrip().endswith("?") and concept:
         try:
             edit, _ = parse_parameter_instruction(
-                load_project().concept({**concept["draft_dimensions_mm"], "concept_id": concept["id"],
-                                                  "template_name": concept["template"]}), message)
+                project.concept({**concept["draft_dimensions_mm"], "concept_id": concept["id"],
+                                                  "template_name": concept["template"]}), message, project)
             changes = {k: getattr(edit, k) for k, v in concept["draft_dimensions_mm"].items()
                        if getattr(edit, k) != v}
             return "I staged the requested dimension for a CAD preview.", changes
         except ValueError as exc:
             return str(exc), {}
     question = message.lower()
-    requirement = re.search(r"\bSRB-[A-Z]+-\d+\b", message, re.I)
+    requirement = re.search(r"\b[A-Z]+-[A-Z]+-\d+\b", message, re.I)
     if requirement and re.search(r"\b(status|passed|failed|evaluated|verified)\b", question):
         req_id = requirement.group().upper()
         status = context.get("RTM_statuses", {}).get(req_id)
@@ -192,10 +184,10 @@ def offline_answer(message: str, context: dict) -> tuple[str, dict]:
     return "The local model is unavailable. I can answer questions about the saved concept, verification plan, or mesh, and preview explicit dimension edits.", {}
 
 
-def answer(messages: list[dict], context: dict) -> dict:
+def answer(messages: list[dict], context: dict, project: Project) -> dict:
     prompt = messages[-1]["content"]
     dimensions = context.get("active_concept", {}).get("draft_dimensions_mm", {})
-    explicit = explicit_parameter_changes(dimensions, prompt) if dimensions else None
+    explicit = explicit_parameter_changes(dimensions, prompt, project) if dimensions else None
     allow_updates = bool(dimensions and EDIT_REQUEST.match(prompt.strip()))
     request = [
         {"role": "system", "content": SYSTEM + "\nEvidence:\n" + json.dumps(context, ensure_ascii=False, separators=(",", ":"))},
@@ -219,7 +211,7 @@ def answer(messages: list[dict], context: dict) -> dict:
         return {"reply": reply, "updates": updates if allow_updates else {}, "model": info["model"],
                 "provider": info["provider"], "mode": "llm"}
     except (requests.RequestException, ValueError, RuntimeError, KeyError, IndexError, TypeError):
-        reply, updates = offline_answer(messages[-1]["content"], context)
+        reply, updates = offline_answer(messages[-1]["content"], context, project)
         if explicit:
             reply, updates = "I staged the requested dimensions for a CAD preview.", explicit
         return {"reply": reply, "updates": updates, "model": info["model"],

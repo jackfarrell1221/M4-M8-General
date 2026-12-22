@@ -22,6 +22,9 @@ parameters:
   floor_hole_dia_mm: {label: Floor hole diameter, unit: mm, default: 11.0}
   track_hole_dia_mm: {label: Track hole diameter, unit: mm, default: 10.5}
   locating_hole_dia_mm: {label: Locating hole diameter, unit: mm, default: 8.0}
+  bolt_hole_dia_mm: {label: Bolt hole diameter, unit: mm, above: 0.0, control: {min: 4, max: 14, step: 0.1}}
+  bolt_spacing_mm: {label: Bolt spacing, unit: mm, above: 0.0, control: {min: 20, max: 100, step: 0.5}}
+  bolt_from_upright_mm: {label: Bolt distance from upright, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
 
 templates:
   hat_with_rib:
@@ -49,9 +52,18 @@ templates:
     builder: build_u_channel
     parameters: *two_level
     editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm]
+  plain_L:
+    label: Plain L
+    builder: build_plain_l
+    parameters: &plain [thickness_mm, height_mm, base_length_mm, base_width_mm, inside_bend_radius_mm,
+                        bolt_hole_dia_mm, bolt_spacing_mm, bolt_from_upright_mm]
+    editable: *plain
 
 # Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
 aliases:
+  bolt_hole_dia_mm: [bolt hole diameter, bolt hole]
+  bolt_spacing_mm: [bolt spacing, bolt pitch]
+  bolt_from_upright_mm: [bolt distance, distance from upright]
   top_flange_length_mm: [top flange, top pad]
   side_flange_height_mm: [side flange, flange height, flange]
   inside_bend_radius_mm: [bend radius, inside radius, radius]

@@ -7,7 +7,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from core.family import FAMILIES, ConfigError
-from core.project import PROJECTS, load_project, source_files
+from core.project import PROJECTS, load_project, run_project, source_files
 from modules.m4_concepts.nl_editor import parse_parameter_instruction
 from orchestrator import hash_files
 from schemas.pipeline import ConceptParameters
@@ -25,6 +25,16 @@ class TestProjectLoader(unittest.TestCase):
         file = folder / "project.yaml"
         file.write_text(text.replace(old, new, 1), encoding="utf-8")
         return file
+
+    def test_a_run_is_matched_to_its_project_by_file_or_id(self):
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "run_manifest.json"
+            for saved, expected in (({"project": {"id": "equipment_bracket"}}, "equipment_bracket"),
+                                    ({"project": {"id": "x", "file": "projects/equipment_bracket/project.yaml"}}, "equipment_bracket"),
+                                    ({}, "seat_riser")):
+                with self.subTest(saved=saved):
+                    manifest.write_text(json.dumps(saved), encoding="utf-8")
+                    self.assertEqual(run_project(Path(folder)).id, expected)
 
     def test_default_project_keeps_the_five_reference_concepts(self):
         reference = [item["artifact"]["parameters"] for item in json.loads(REFERENCE.read_text(encoding="utf-8"))["m4"]]

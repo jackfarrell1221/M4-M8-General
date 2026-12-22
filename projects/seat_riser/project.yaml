@@ -109,6 +109,18 @@ screening:
     - {name: Single-foot first mode, metric: first_mode, operator: ">=", limit: load_cases.PER_MODAL.min_first_mode_Hz, unit: Hz}
   method_note: Stress is a working-load estimate (PER_WORK). Stiffness and first mode are single-foot screens.
 
+workbench:
+  mass_label: CAD mass / foot limit
+  cases_title: Single-foot CAE cases
+  locating:
+    label: SRB-INT-008 locating features
+    draft_note: Ø8 mm locator and 8 × 10 mm slot. Confirm layout against the mating drawing.
+  case_notes:
+    DVP-06-MODAL: "Single-foot first-mode screen · {load_cases.PER_MODAL.min_first_mode_Hz:g} Hz target. See DVP-06-SEAT for installed lateral and fore-aft modes."
+  joint_labels: {floor: Floor bolt, track: Track bolt and weld nut}
+  assembly_confirmation: I reviewed the lower-gauge geometry, coupon material, bolt and weld-nut joints, fixture, retained clamp and seated measurement reference.
+  assistant_facts: [assumptions.A4, assumptions.A17, assumptions.A19, assumptions.A23]
+
 reference_concept: C5_gusseted_L_2p8
 concepts:
   - concept_id: C1_hat_rib_2p5

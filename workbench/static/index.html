@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/workbench.css">
 </head>
 <body>
-  <main id="workbench" aria-label="VAIPER seat bracket workbench">
+  <main id="workbench" aria-label="VAIPER bracket workbench">
     <header class="wb-header">
       <div class="wb-status"><h1>VAIPER <span>Workbench</span></h1><span id="run-status" role="status">Connecting</span></div>
       <nav class="wb-tools" aria-label="Workbench panels">
@@ -18,6 +18,7 @@
       </nav>
       <div class="wb-run-controls">
         <label for="run-select" class="sr-only">Choose a run</label><select id="run-select"></select>
+        <label for="project-select" class="sr-only">Project for a new run</label><select id="project-select"></select>
         <label for="run-mode" class="sr-only">Run mode</label><select id="run-mode"><option value="demo">Demo run</option><option value="gated">Engineer gates</option></select>
         <button class="wb-solve" id="run-new">Run M4–M8</button>
       </div>

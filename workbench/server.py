@@ -19,7 +19,7 @@ from pathlib import Path
 from threading import Lock, RLock
 from urllib.parse import unquote, urlsplit
 
-from core.project import load_project, run_project
+from core.project import available_projects, load_project, run_project
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, is_working_load, read_plan, record_report, solve_and_record
 from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
@@ -28,6 +28,7 @@ from modules.m8_cae_prep.working_load import (
     ASSEMBLY_DIR, ASSEMBLY_REVIEW, review_assembly, reviewed_assembly, working_load_readiness,
 )
 from workbench.assistant import answer, bracket_context, dimensions_for, proposed_dimensions, provider_info
+from workbench.project_view import project_of, project_view
 from workbench.solve_queue import QUEUE_FILE, SolveQueue
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,12 +37,6 @@ RUNS = ROOT / "runs"
 STAGES = ("M4", "M5", "M6", "M7", "M8")
 STAGE_DIRS = ("m4_concepts", "m5_screening", "m6_dfmea", "m7_dvp", "m8_cae", "verification_evidence")
 SAFE_NAME = re.compile(r"[A-Za-z0-9_.-]+")
-EDITABLE = {
-    "thickness_mm", "height_mm", "base_length_mm", "base_width_mm",
-    "top_flange_length_mm", "side_flange_height_mm", "inside_bend_radius_mm",
-    "rib_depth_mm", "rib_width_mm",
-}
-
 
 def read_json(path: Path, fallback=None):
     try:
@@ -147,11 +142,16 @@ def run_summary(path: Path, *, active: bool = False) -> dict:
         status = "complete"
     else:
         status = "interrupted"
-    return {"id": path.name, "status": status, "gate": gate, "error": result.get("error"), **request}
+    try:
+        project = project_of(path, request).id
+    except (ValueError, OSError):
+        project = None  # the project was removed or changed after the run
+    return {"id": path.name, "status": status, "gate": gate, "error": result.get("error"), **request, "project": project}
 
 
 def run_detail(path: Path, *, active: bool) -> dict:
     summary = run_summary(path, active=active)
+    project = project_of(path, read_json(path / "workbench_request.json", {}))
     dvp, plan_digest = read_plan(path)
     screening = read_json(path / "m5_screening" / "screening_result.json", {})
     score_fields = {
@@ -173,6 +173,7 @@ def run_detail(path: Path, *, active: bool) -> dict:
     mesh = read_json(mesh_dir / "mesh_report.json", {})
     return {
         **summary,
+        "project_view": project_view(project),
         "concepts": read_json(path / "m4_concepts" / "m4_summary.json", []),
         "screening": screening,
         "m5_mesh_comparisons": mesh_sensitivity_reports(path),
@@ -180,7 +181,7 @@ def run_detail(path: Path, *, active: bool) -> dict:
         "dfmea": dfmea,
         "dfmea_suggestions": {
             item["item_id"]: suggestion for item in dfmea
-            if (suggestion := propose_review_ratings(item, run_project(path))) is not None
+            if (suggestion := propose_review_ratings(item, project)) is not None
         },
         "dfmea_reviews": review_history,
         "dfmea_evidence_options": {
@@ -295,28 +296,30 @@ def pipeline_worker(run_id: str) -> int:
     path = run_path(run_id)
     body = read_json(path / "workbench_request.json")
     params = None
+    project = project_of(path, body)
     if "parent" in body:
         parent = run_path(body["parent"])
         saved = read_json(parent / "m4_concepts" / "m4_summary.json", [])
-        params = [load_project().concept(item["artifact"]["parameters"]) for item in saved]
+        params = [project.concept(item["artifact"]["parameters"]) for item in saved]
         index = next(i for i, candidate in enumerate(params) if candidate.concept_id == body["concept"])
         original = params[index]
         if body.get("instruction"):
-            updated, note, _ = apply_nl_parameter_edit(original, body["instruction"])
+            updated, note, _ = apply_nl_parameter_edit(original, body["instruction"], project)
             changes = {
-                key: getattr(updated, key) for key in EDITABLE
+                key: getattr(updated, key) for key in dimensions_for(original.template_name, project)
                 if getattr(updated, key) != getattr(original, key)
             }
         else:
             changes = body["parameters"]
             note = "Updated bracket dimensions."
-        params[index] = load_project().concept({**original.model_dump(), **changes})
+        params[index] = project.concept({**original.model_dump(), **changes})
         if params[index] == original:
             raise ValueError("The edit did not change any supported dimension.")
         print(note)
     run_m4_to_m8_pipeline(
         run_dir=path.relative_to(ROOT),
         concept_parameters=params,
+        project=project,
         review_stage=(lambda stage: wait_for_review(path, stage)) if body.get("gated") else None,
     )
     return 0
@@ -362,13 +365,14 @@ class WorkbenchServer(ThreadingHTTPServer):
         from modules.m4_concepts.templates import generate_concept
 
         path = run_path(str(body.get("run", "")))
+        project = run_project(path)
         items = read_json(path / "m4_concepts" / "m4_summary.json", [])
         item = concept_from(items, body.get("concept"))
-        params, changes = proposed_dimensions(item["artifact"]["parameters"], body.get("parameters", {}))
+        params, changes = proposed_dimensions(item["artifact"]["parameters"], body.get("parameters", {}), project)
         with self.geometry_lock:
             if changes:
                 try:
-                    artifact, dfm = generate_concept(params, out_dir=RUNS / "previews")
+                    artifact, dfm = generate_concept(params, out_dir=RUNS / "previews", project=project)
                 except Exception as exc:
                     raise ValueError("CAD could not rebuild with these dimensions.") from exc
                 file = Path(artifact.step_path)
@@ -389,15 +393,17 @@ class WorkbenchServer(ThreadingHTTPServer):
         run = {}
         item = None
         draft = {}
+        project = load_project()
         if body.get("run"):
             path = run_path(str(body["run"]))
+            project = project_of(path, read_json(path / "workbench_request.json", {}))
             run = run_detail(path, active=path.name == self.active_run())
             if body.get("concept"):
                 item = concept_from(run["concepts"], body["concept"])
                 original = item["artifact"]["parameters"]
-                params, _ = proposed_dimensions(original, body.get("parameters", {}))
-                draft = {k: getattr(params, k) for k in dimensions_for(params.template_name)}
-        context = bracket_context(run, item, draft, read_json(ROOT / "inputs" / "srb_req_001.json"))
+                params, _ = proposed_dimensions(original, body.get("parameters", {}), project)
+                draft = {k: getattr(params, k) for k in dimensions_for(params.template_name, project)}
+        context = bracket_context(run, item, draft, project)
         if item and body.get("parameters"):
             try:
                 preview = self.preview(body)
@@ -408,12 +414,12 @@ class WorkbenchServer(ThreadingHTTPServer):
             except ValueError:
                 context["draft_CAD"] = "The draft dimensions failed CAD regeneration."
         clean_messages = [{"role": m["role"], "content": m["content"].strip()} for m in messages]
-        result = answer(clean_messages, context)
+        result = answer(clean_messages, context, project)
         updates = result["updates"]
         result["updates"] = {}
         if item and updates:
             try:
-                _, result["updates"] = proposed_dimensions({**original, **draft}, updates)
+                _, result["updates"] = proposed_dimensions({**original, **draft}, updates, project)
             except ValueError:
                 result["reply"] += " The proposed values fell outside the supported bracket dimensions."
         return result
@@ -430,17 +436,23 @@ class WorkbenchServer(ThreadingHTTPServer):
                 raise ValueError("Select a concept in the source run.")
             instruction = str(body.get("instruction", "")).strip()
             parameters = body.get("parameters", {})
-            if not isinstance(parameters, dict) or parameters.keys() - EDITABLE:
+            project = run_project(parent)
+            if not isinstance(parameters, dict) or parameters.keys() - project.family.spec.parameters.keys():
                 raise ValueError("Only the displayed numeric dimensions can be changed.")
             if len(instruction) > 400 or bool(instruction) == bool(parameters):
                 raise ValueError("Provide either one instruction or one set of dimensions.")
             if parameters:
                 current = next(item["artifact"]["parameters"] for item in concepts
                                if item["artifact"]["parameters"]["concept_id"] == concept)
-                _, parameters = proposed_dimensions(current, parameters)
+                _, parameters = proposed_dimensions(current, parameters, project)
                 if not parameters:
                     raise ValueError("Change a dimension before rebuilding.")
-            request.update(parent=parent.name, concept=concept, instruction=instruction, parameters=parameters)
+            request.update(project=project.id, parent=parent.name, concept=concept, instruction=instruction, parameters=parameters)
+        else:
+            chosen = body.get("project", load_project().id)
+            if chosen not in {project.id for project in available_projects()}:
+                raise ValueError("Choose one of the installed projects.")
+            request["project"] = chosen
         run_id = "run-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
         path = RUNS / run_id
         path.mkdir(parents=True)
@@ -661,12 +673,14 @@ class Handler(BaseHTTPRequestHandler):
                         if run_summary(path, active=path.name == self.server.active_run())["status"] != "complete":
                             raise ValueError("Finish the pipeline before exporting a separate locating-feature draft.")
                         item = concept_from(read_json(path / "m4_concepts/m4_summary.json", []), str(body.get("concept", "")))
-                        params = load_project().concept(item["artifact"]["parameters"])
-                        if params.template_name != "gusseted_L" or not SAFE_NAME.fullmatch(params.concept_id):
-                            raise ValueError("The draft layout is defined for the gusseted L only.")
+                        project = run_project(path)
+                        params = project.concept(item["artifact"]["parameters"])
+                        if ("draft_locators" not in project.family.template(params.template_name).options
+                                or project.spec.workbench.locating is None) or not SAFE_NAME.fullmatch(params.concept_id):
+                            raise ValueError("This template has no draft locating layout.")
                         params = params.model_copy(update={"concept_id": params.concept_id + "_locator_draft"})
                         with self.server.geometry_lock:
-                            artifact, _ = generate_concept(params, path / "m4_concepts", draft_locators=True)
+                            artifact, _ = generate_concept(params, path / "m4_concepts", project=project, draft_locators=True)
                         step = Path(artifact.step_path)
                         refresh_manifest_artifact(path, step)
                         refresh_manifest_artifact(path, step.with_name(params.concept_id + "_metadata.json"))
@@ -704,7 +718,9 @@ class Handler(BaseHTTPRequestHandler):
                 from modules.m8_cae_prep.ccx_runner import find_ccx_binary
 
                 self.send_json({
-                    "spec": read_json(ROOT / "inputs" / "srb_req_001.json"),
+                    "projects": [{"id": project.id, "name": project.spec.name} for project in available_projects()],
+                    "default": load_project().id,
+                    "spec": load_project().requirements,
                     "ccx_available": bool(find_ccx_binary()),
                     "assistant": provider_info(),
                 })
@@ -714,6 +730,8 @@ class Handler(BaseHTTPRequestHandler):
                     with self.server.lock:
                         detail = run_detail(path, active=path.name == self.server.active_run())
                     self.send_json(detail)
+                elif len(parts) == 4 and parts[3] == "requirements":
+                    self.send_json(project_of(path, read_json(path / "workbench_request.json", {})).requirements)
                 elif len(parts) == 4 and parts[3] == "working-load-test-sheet":
                     plan, _ = read_plan(path)
                     self.send_bytes(working_load_test_sheet(path.name, plan, run_project(path)).encode(), "text/markdown; charset=utf-8",

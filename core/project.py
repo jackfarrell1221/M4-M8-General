@@ -117,6 +117,23 @@ class DeckText(Strict):
     print_reactions: bool = False
 
 
+class LocatingText(Strict):
+    label: str
+    draft_note: str = ""
+
+
+class WorkbenchText(Strict):
+    """Words the workbench shows for this part. Nothing here is a limit or a result."""
+    mass_label: str = "CAD mass / limit"
+    cases_title: str = "CAE cases"
+    load_path_label: str = "sizing load"
+    locating: LocatingText | None = None
+    case_notes: dict[str, str] = {}        # DVP ID to the criterion text shown in its place
+    joint_labels: dict[str, str] = {}
+    assembly_confirmation: str = "I reviewed the geometry, material, joints, fixture and measurement reference."
+    assistant_facts: tuple[str, ...] = ()  # paths of requirements the assistant is given
+
+
 class ProjectFile(Strict):
     id: str
     name: str
@@ -134,6 +151,7 @@ class ProjectFile(Strict):
     carried_mass: CarriedMass | None = None
     deck: DeckText = DeckText()
     screening: Screening
+    workbench: WorkbenchText = WorkbenchText()
     reference_concept: str
     concepts: tuple[dict, ...] = Field(min_length=1)
 
@@ -353,7 +371,13 @@ def run_project(run: Path) -> Project:
         saved = json.loads((run / "run_manifest.json").read_text(encoding="utf-8")).get("project")
     except (OSError, ValueError):
         saved = None
-    return load_project(ROOT / saved["file"]) if saved else load_project()
+    if not saved:
+        return load_project()
+    return load_project(ROOT / saved["file"] if saved.get("file") else saved["id"])
+
+
+def available_projects() -> list[Project]:
+    return [load_project(path) for path in sorted(PROJECTS.glob("*/project.yaml"))]
 
 
 def source_files() -> list[Path]:

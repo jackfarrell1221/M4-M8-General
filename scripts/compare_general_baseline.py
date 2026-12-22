@@ -32,6 +32,9 @@ BASELINE = Path(__file__).resolve().parents[1] / "baseline" / "general"
 CONCEPTS_FILE = "concepts.json"
 RUN_FILE = "c5_run_files.json"
 DECISIONS_FILE = "decisions.json"
+# The coarse M5 first mode repeats to about 2e-6 from run to run, because its solver starts from a random vector
+# in the reference. Everything else is compared at 1e-6, and a pass or fail must always be identical.
+SCREENING_TOLERANCE = 1e-5
 RUN_FILES = (
     "m4_concepts/load_path.png", f"m6_dfmea/{CONCEPT}_dfmea.csv", f"m6_dfmea/{CONCEPT}_dfmea.json",
     f"m6_dfmea/{CONCEPT}_dfmea_method.json", "m7_dvp/rtm_v1.sdoc",
@@ -94,7 +97,10 @@ def compare_concepts(new: dict, baseline: Path = BASELINE,
     allowed = decided_differences(baseline) if allowed is None else allowed
     reference = _by_concept(json.loads((baseline / CONCEPTS_FILE).read_text(encoding="utf-8")))
     new = _by_concept(new)
-    return _apply_allowed(CONCEPTS_FILE, reference, new, allowed) + _differences(reference, new, 1e-6, ignored=frozenset())
+    found = _apply_allowed(CONCEPTS_FILE, reference, new, allowed)
+    for module, tolerance in (("m4", 1e-6), ("m5", SCREENING_TOLERANCE), ("m6", 1e-6)):
+        found += _differences(reference[module], new[module], tolerance, f"/{module}", ignored=frozenset())
+    return found
 
 
 def compare_run(new: dict, baseline: Path = BASELINE) -> list[str]:
