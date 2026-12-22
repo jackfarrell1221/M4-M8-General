@@ -20,7 +20,7 @@ from core.project import PROJECTS, available_projects, load_project
 from modules.basis_report import format_basis, run_checks, write_run_basis
 from modules.m5_screening.scoring import check_ranking, criterion_weights, smallest_flip
 from modules.m6_dfmea.dfmea_generator import calculate_action_priority
-from modules.m6_dfmea.priority_table import compare_priorities, published_priority
+from modules.m6_dfmea.priority_table import published_priority, starting_priorities
 from modules.m7_dvp.samples import sample_check, samples_needed, shown_reliability
 from schemas.pipeline import ConceptScore, ScreeningResult
 
@@ -91,8 +91,8 @@ class ProjectBasisTests(unittest.TestCase):
     def test_the_project_record_replaces_the_pack_record(self):
         project = load_project("seat_riser")
         rows = {row["id"]: row for row in basis_report(project)["items"]}
-        self.assertEqual(rows["cae.bolt_clamp"]["level"], "DIFFERS")
-        self.assertIn("12 mm", rows["cae.bolt_clamp"]["differs"])
+        self.assertEqual(rows["cae.bolt_clamp"]["level"], "PARTLY")
+        self.assertIn("M10 washer", rows["cae.bolt_clamp"]["says"])
 
     def test_the_documents_own_assumption_is_shown(self):
         rows = {row["id"]: row for row in basis_report(load_project("seat_riser"))["items"]}
@@ -189,12 +189,14 @@ class PriorityTests(unittest.TestCase):
                         if max(worse) <= 10:
                             self.assertGreaterEqual(rank(published_priority(*worse)), here, (s, o, d, worse))
 
-    def test_the_comparison_names_the_rows_that_differ_and_changes_none(self):
-        project = load_project("seat_riser")
-        rows = {row["item_id"]: (row["formula"], row["published"]) for row in compare_priorities(project)["rows"]}
-        self.assertEqual({key: value for key, value in rows.items() if value[0] != value[1]},
-                         {"DFMEA-04": ("M", "L"), "DFMEA-06": ("L", "M"), "DFMEA-08": ("L", "M")})
-        self.assertEqual(calculate_action_priority(8, 4, 4), "L")
+    def test_suggestions_follow_the_table_and_a_mode_without_ratings_gets_none(self):
+        found = starting_priorities(load_project("seat_riser"))
+        rows = {row["item_id"]: row["priority"] for row in found["rows"]}
+        self.assertEqual((rows["DFMEA-04"], rows["DFMEA-06"], rows["DFMEA-08"]), ("L", "M", "M"))
+        self.assertEqual(found["unrated"], ["DFMEA-11"])
+        self.assertNotIn("DFMEA-11", rows)
+        self.assertEqual(calculate_action_priority(8, 4, 4), "M")
+        self.assertEqual(calculate_action_priority(8, None, 4), "PENDING_REVIEW")
 
     def test_ratings_outside_the_scale_are_refused(self):
         for ratings in ((0, 5, 5), (5, 11, 5)):

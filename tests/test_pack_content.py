@@ -36,12 +36,21 @@ class TestPackContent(unittest.TestCase):
         return ConceptArtifact.model_validate(saved[0]["artifact"])
 
     def test_c5_failure_modes_and_plan_are_unchanged(self):
-        rows = generate_dfmea(self.concept())
+        project = load_project().with_saved_inputs()
+        rows = generate_dfmea(self.concept(), project=project)
         saved = json.loads((BASELINE / "m6_dfmea" / "C5_gusseted_L_2p8_dfmea.json").read_text(encoding="utf-8"))
         self.assertEqual([row.model_dump() for row in rows], saved)
-        plan = generate_dvp_from_spec(dfmea_rows=rows)
+        plan = generate_dvp_from_spec(project, dfmea_rows=rows)
         self.assertEqual((len(rows), len(plan.cae_load_cases), len(plan.physical_tests), len(plan.rtm_links)),
                          (10, 8, 6, 94))
+
+    def test_the_wrong_part_mode_has_a_test_and_no_ratings(self):
+        rows = generate_dfmea(self.concept())
+        added = rows[-1]
+        self.assertEqual((len(rows), added.item_id, added.linked_dvp_id), (11, "DFMEA-11", "DVP-18-FITUP"))
+        self.assertEqual((added.severity, added.occurrence, added.detection, added.action_priority),
+                         (None, None, None, "PENDING_REVIEW"))
+        self.assertEqual(generate_dvp_from_spec(dfmea_rows=rows).dfmea_links["DFMEA-11"], ["DVP-18-FITUP"])
 
     def test_weld_and_pressed_modes_and_tests_follow_the_features(self):
         project = load_project("equipment_bracket")

@@ -105,6 +105,22 @@ class TestProjectLoader(unittest.TestCase):
             changed = [old["path"] for old, new in zip(before, after) if old != new]
             self.assertEqual([Path(path).name for path in changed], ["family.yaml"])
 
+    def test_saved_inputs_are_the_old_ones_and_a_run_remembers_them(self):
+        now = load_project("seat_riser")
+        old = now.with_saved_inputs()
+        force = lambda project: project.case_force(next(case for case in project.load_cases.cases if case.load_case_id == "LC4"))
+        clamp = lambda project: {item.clamp_radius_mm for item in project.spec.interfaces if item.clamp_radius_mm}
+        self.assertEqual((force(old), clamp(old), "weld_nut_to_edge" in old.spec.dfm.rules), ((9192.39, 0.0, 9192.39), {12.0}, False))
+        # 15 kg at 20 times its weight on four feet: a quarter forward, and the tipping share up.
+        inertia = 15.0 * 9.81 * 20.0
+        for value, expected in zip(force(now), (9192.39 + inertia / 4, 0.0, 9192.39 + inertia * 300.0 / (2 * 400.0))):
+            self.assertAlmostEqual(value, expected, places=6)
+        self.assertEqual((clamp(now), now.saved_inputs, old.saved_inputs), ({10.0}, False, True))
+        self.assertEqual([item.concept_id for item in now.concepts()][-1], "C7_located_L_3p2")
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "run_manifest.json").write_text(json.dumps({"project": {"id": "seat_riser", "saved_inputs": True}}), encoding="utf-8")
+            self.assertEqual(clamp(run_project(Path(folder))), {12.0})
+
     def test_every_pipeline_module_is_hashed(self):
         names = {path.as_posix().split("M4-M8-General/")[-1].split("/")[-1] for path in source_files()}
         self.assertTrue({"review.py", "evidence.py", "deck_manifest.py", "working_load.py", "nl_editor.py",

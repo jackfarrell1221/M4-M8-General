@@ -349,7 +349,7 @@ function dfmeaReviewForm(data, item) {
     escapeHtml(item.failure_mode) + '</p>' +
     (suggestion ? '<details class="inspector-part" data-section="dfmea-rating-basis"><summary>Provisional S/O/D ' +
       [suggestion.severity, suggestion.occurrence, suggestion.detection].join(" / ") + ' · ' +
-      escapeHtml(dfmeaPriority[suggestion.action_priority]) + ' demo priority</summary>' +
+      escapeHtml(dfmeaPriority[suggestion.action_priority]) + ' priority</summary>' +
       list([
         "Severity " + suggestion.severity + " · " + suggestion.severity_reason,
         "Occurrence " + suggestion.occurrence + " · " + suggestion.occurrence_reason,
@@ -361,7 +361,7 @@ function dfmeaReviewForm(data, item) {
     rating("detection", "Detection (D)") + '</div>' +
     (suggestion ? '<div><button type="button" data-use-dfmea-suggestion>Use suggested ratings for a draft</button></div>' : '') +
     (current && current.suggested_action_priority !== "PENDING_REVIEW" ?
-      '<p class="muted">Demo priority suggestion from saved ratings: ' +
+      '<p class="muted">Priority the published table gives for the saved ratings: ' +
       escapeHtml(dfmeaPriority[current.suggested_action_priority]) + '.</p>' : '') +
     '<div class="dfmea-fields"><label>Engineer Action Priority<select name="action_priority">' +
     '<option value="">Pending</option>' +
@@ -403,7 +403,7 @@ function renderM6(data) {
   return card("DFMEA workshop", '<p>' + reviewedCount + " of " + data.dfmea.length +
     ' modes have engineer ratings and Action Priority.</p><p>Review the suggested ratings and linked controls, then record the approved lookup reference and assign actions for open risks.</p>') +
     (selected && editable ? dfmeaReviewForm(data, selected) : "") +
-    basisCheck(data, "M6", "Does the priority match the published table?") +
+    basisCheck(data, "M6", "What priority do the starting ratings give?") +
     card("Failure modes", table(["ID", "Failure mode", "S / O / D", "Action priority", "Special characteristic"], data.dfmea.map(item => {
     const current = data.dfmea_reviews?.[item.item_id]?.at(-1);
     const suggestion = data.dfmea_suggestions?.[item.item_id];
@@ -424,7 +424,7 @@ function renderM6(data) {
         current.owner, current.due_date].filter(Boolean).join(" · ")) + '</p>' : ""),
     (unrated ? "Not rated" : [ratings.severity, ratings.occurrence, ratings.detection].map(escapeHtml).join(" / ")) + ratingsNote,
     badge(dfmeaPriority[priority], priority === "H" ? "bad" : "warn") +
-      (priority === "PENDING_REVIEW" && suggestion ? '<small class="muted">Demo ' +
+      (priority === "PENDING_REVIEW" && suggestion ? '<small class="muted">Suggested ' +
         escapeHtml(dfmeaPriority[suggestion.action_priority]) + '</small>' : ''),
     escapeHtml(item.special_characteristic),
     ]);

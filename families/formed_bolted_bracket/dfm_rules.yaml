@@ -148,6 +148,17 @@ rules:
     default: 1.2*d
     message: "Bolt centre to edge {value} mm at {feature} < {limit} mm"
     note: Minimum end and edge distance for bolts in EN 1993-1-8.
+  weld_nut_to_edge:
+    label: Weld nut to edge distance
+    kinds: [bolt_hole]
+    measure: nut_to_edge_mm
+    only_if_measured: true       # only a hole whose weld nut the project describes
+    limit_is: mm
+    default: 3.0
+    message: "Distance {value} mm from the weld nut at {feature} to an edge < {limit} mm"
+    note: >-
+      Room for the welding electrode, from one published welding guide, which asks for more than 3 mm. Measured from the
+      corner of the nut, because its direction is not fixed. The vehicle maker's weld standard replaces this.
   bolt_spacing:
     label: Bolt spacing
     kinds: [bolt_hole]

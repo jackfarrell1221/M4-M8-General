@@ -44,7 +44,8 @@ class DfmeaAgentTests(unittest.TestCase):
             (self.run_dir / name).write_text(json.dumps(content), encoding="utf-8")
 
     def draft(self, ask, project="seat_riser", out="draft"):
-        return draft_dfmea(load_project(project), self.run_dir, self.root / out, ask=ask, progress=lambda text: None)
+        # The saved inputs leave out DFMEA-11, so SRB-ASM-002 is still a gap to draft for.
+        return draft_dfmea(load_project(project).with_saved_inputs(), self.run_dir, self.root / out, ask=ask, progress=lambda text: None)
 
     def test_every_requirement_is_accounted_for_and_only_gaps_are_asked(self):
         ask = Paperwork([good_line()])

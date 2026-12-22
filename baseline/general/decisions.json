@@ -52,5 +52,14 @@
     "SRB-MFG-003: Bend relief and prototype bend tolerance need separate verification."
    ]
   }
+ },
+ {
+  "date": "2026-12-22",
+  "decided_by": "Jack Farrell",
+  "reason": "Suggested priorities follow the published AIAG and VDA table instead of the demonstration formula, so the note in the DFMEA method file changed. No rating or result changed.",
+  "file": "c5_run_files.json",
+  "values": {
+   "/sha256/m6_dfmea~1C5_gusseted_L_2p8_dfmea_method.json": "dfc3e6cddfa3b55950830ef5aaa187b3252369e07751d42907f2958830061025"
+  }
  }
 ]

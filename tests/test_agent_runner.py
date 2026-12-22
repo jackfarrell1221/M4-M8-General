@@ -61,7 +61,7 @@ class DraftingCase(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.out = Path(folder.name) / "draft"
-        self.project = load_project()
+        self.project = load_project().with_saved_inputs()   # without DFMEA-11, so SRB-ASM-002 is a gap
         self.book = SourceBook.from_project(self.project, FEATURES)
 
     def run_with(self, *replies, asked=("SRB-ASM-002",), book=None) -> tuple[DraftFile, Script]:

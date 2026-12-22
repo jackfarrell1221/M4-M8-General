@@ -13,7 +13,7 @@ from typing import Literal
 import yaml
 from pydantic import Field, model_validator
 
-from core.content import FILES, fill, force_vector, read_content
+from core.content import FILES, LoadCaseFile, fill, force_vector, read_content
 from core.features import RuleUse
 from core.family import (
     FAMILIES, IDENTITY, ROOT, ConfigError, Control, Family, Limits, Strict, load_family, parse, read_yaml,
@@ -67,11 +67,21 @@ class Envelope(Strict):
     limit_by: dict[str, dict[str, str]] = {}
 
 
+class WeldNut(Strict):
+    """Size of the weld nut at one hole. Its corners are taken to point at the nearest edge."""
+    across_flats_mm: float = Field(gt=0.0)
+
+    @property
+    def corner_radius_mm(self) -> float:
+        return self.across_flats_mm / 3 ** 0.5
+
+
 class Dfm(Strict):
     thickness_requirement: str
     envelope: Envelope
     mass_requirement: str
     mass_basis: str = ""
+    weld_nuts: dict[str, WeldNut] = {}   # by the tag of the hole
     rules: dict[str, RuleUse]
 
 
@@ -120,6 +130,15 @@ class DeckText(Strict):
     coupling_note: str = "Rigid-body couplings (clamped region, REF NODE + ROT NODE)"
     material_note: str = "Material"
     print_reactions: bool = False
+
+
+class SavedReference(Strict):
+    """Inputs as they were when the results in baseline/ were saved. Only a check of the software uses them."""
+    clamp_radius_mm: dict[str, float] = {}
+    load_cases: dict[str, dict] = {}
+    leave_out_rules: tuple[str, ...] = ()
+    leave_out_modes: tuple[str, ...] = ()
+    leave_out_concepts: tuple[str, ...] = ()
 
 
 class LocatingText(Strict):
@@ -191,6 +210,7 @@ class ProjectFile(Strict):
     screening: Screening
     workbench: WorkbenchText = WorkbenchText()
     reference_concept: str
+    saved_reference: SavedReference = SavedReference()
     concepts: tuple[dict, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -252,6 +272,7 @@ class Project:
             if not file.is_file():
                 raise ConfigError(f"{path}: file not found: {file}")
         self.approved, self.approved_bytes, self.approved_source, self.approved_tests = None, b"", None, ()
+        self.saved_inputs = False
         self.wording = self._read_wording()
         self.failure_modes, self.load_cases, self.verification = (
             read_content(name, self.folder, self.family.folder) for name in FILES)
@@ -420,6 +441,24 @@ class Project:
         other.spec = self.spec.model_copy(update={"cad_review": review})
         return other
 
+    def with_saved_inputs(self) -> Project:
+        """This project with the inputs of the saved references. Only for checking the software against them."""
+        other, old = copy(self), self.spec.saved_reference
+        other.saved_inputs = True
+        dfm = self.spec.dfm
+        other.spec = self.spec.model_copy(update={
+            "interfaces": tuple(item.model_copy(update={"clamp_radius_mm": old.clamp_radius_mm[item.id]})
+                                if item.id in old.clamp_radius_mm else item for item in self.spec.interfaces),
+            "dfm": dfm.model_copy(update={"rules": {k: v for k, v in dfm.rules.items() if k not in old.leave_out_rules}}),
+            "concepts": tuple(item for item in self.spec.concepts if item["concept_id"] not in old.leave_out_concepts)})
+        other.load_cases = parse(LoadCaseFile, {
+            "must_be_planned": self.load_cases.must_be_planned,
+            "cases": [{**case.model_dump(), **old.load_cases.get(case.load_case_id, {})} for case in self.load_cases.cases],
+        }, self.path)
+        other.failure_modes = self.failure_modes.model_copy(update={
+            "modes": tuple(item for item in self.failure_modes.modes if item.item_id not in old.leave_out_modes)})
+        return other
+
     def with_approved(self, path: Path, *, sha256: str | None = None) -> Project:
         """This project with the drafted lines an engineer approved, after its own rows.
 
@@ -467,6 +506,8 @@ def run_project(run: Path) -> Project:
     if not saved:
         return load_project()
     project = load_project(ROOT / saved["file"] if saved.get("file") else saved["id"])
+    if saved.get("saved_inputs"):
+        project = project.with_saved_inputs()
     if lines := saved.get("approved_lines"):
         return project.with_approved(run / lines["file"], sha256=lines["sha256"])
     return project

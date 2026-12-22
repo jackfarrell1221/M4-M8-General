@@ -159,9 +159,9 @@ The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge make
 
 **Open, not changed in code**
 
-- The Action Priority formula in M6 is a demonstration rule. It disagrees with the published table on 276 of 1,000 rating combinations.
+- The Action Priority formula in M6 was a demonstration rule. Section 14 replaced it.
 - C5's first mode may fall to about 19.7 Hz at the minimum sheet thickness of 2.57 mm, against 20 Hz. This is an estimate, not a solve.
-- C5's 12 mm clamp radius is larger than standard hardware for its bolt.
+- C5's 12 mm clamp radius was larger than standard hardware for its bolt. Section 14 changed it to 10 mm.
 - The bend is meshed with about three elements across its arc. Refine it before quoting a bend stress.
 - The old Streamlit page, `app.py`, still works on C5 only.
 
@@ -322,18 +322,44 @@ Jack asked on 22 December 2026 for every module to rest on engineering evidence 
 
 - `basis.yaml` in the family pack and in each project names the source of every rule, limit, score weight, failure mode, load case, test and simulation setting. `core/basis.py` lists the items from the project itself, so a new one without a record shows as "No record", and a test fails.
 - The software works out the level. **Backed** needs a regulation, standard, steel-maker data, measured study, field record or handbook that was opened and covers this very item. A guide, a study of another part, a search extract or a value the requirements document calls assumed gives **Partly backed** at most. **Differs from source** means the pipeline does not do what its source says.
-- The seat riser has 84 items: 16 backed, 37 partly backed, 24 with no source and 7 that differ. The second bracket has 69: 17, 29, 19 and 4.
+- The seat riser has 86 items since section 14: 18 backed, 40 partly backed, 24 with no source and 4 that differ. The second bracket has 69: 18, 29, 19 and 3.
 - Every run now saves `engineering_basis.json` and `engineering_basis.md`. The workbench shows the same at `/basis`. No existing result changes.
-- **M5:** in the C1 to C6 run only C6 passes the must-have checks, so the weights compared nothing. For passing concepts 56% of the score is always the same, and only mass and stress can separate them (`modules/m5_screening/scoring.py`).
-- **M6:** the demonstration priority formula disagrees with the published AIAG and VDA table for 276 of the 1,000 rating combinations. With the starting ratings, DFMEA-06 and DFMEA-08 would go from Low to Medium and DFMEA-04 from Medium to Low (`modules/m6_dfmea/priority_table.py`). Two copies of the table were read, not the handbook itself.
+- **M5:** in the C1 to C6 run with the old inputs only C6 passes the must-have checks, so the weights compared nothing. For passing concepts 56% of the score is always the same, and only mass and stress can separate them (`modules/m5_screening/scoring.py`).
+- **M6:** the demonstration priority formula, used until section 14, disagreed with the published AIAG and VDA table for 276 of the 1,000 rating combinations. With the starting ratings, DFMEA-06 and DFMEA-08 would go from Low to Medium and DFMEA-04 from Medium to Low (`modules/m6_dfmea/priority_table.py`). Two copies of the table were read, not the handbook itself.
 - **M7:** the largest sample in the plan is 5. If none fails, that shows 63% reliability at 90% confidence. 22 are needed for 90% (`modules/m7_dvp/samples.py`).
 
-**Proposed, not approved**
-
-1. Use the published priority table in place of the demonstration formula.
-2. Add 20 times the seat weight to LC4 when the belt is fixed to the seat. For a 15 kg seat that is 2.94 kN.
-3. Set the rigid clamp in the decks to the washer or bolt-flange size. It is 12 mm in radius, against 10 to 11 mm for the real parts. This changes stiffness and first mode, so it needs new solves.
-4. Add a forming rule for the weld nut's distance to an edge. One guide asks for more than 3 mm.
-5. Add a failure mode for the wrong bracket, or a bracket in the wrong position, unrated. Recalls 14V-804 and 12V-323 were for a wrong bracket and a wrong riser.
+Jack approved the five changes proposed here on 22 December 2026. Section 14 has them.
 
 **Open:** the sources that only Jack or the vehicle maker can give are the stiffness limits, the mass target, the fatigue forces, the 30 g of LC7, the 13 kN share of LC4, the bolt preload and the plastic curve.
+
+## 14. The five changes and the research library
+
+Jack asked for all five changes on 22 December 2026. They are built on `phase2-ai-drafts`.
+
+| Change | Where | Effect on the seat riser |
+|---|---|---|
+| Published AIAG and VDA priority table | `modules/m6_dfmea/priority_table.py` | DFMEA-06 and DFMEA-08 go from Low to Medium, DFMEA-04 from Medium to Low. The engineer still enters the priority |
+| Failure mode for a wrong or misplaced bracket | `DFMEA-11`, linked to DVP-18-FITUP and SRB-ASM-002 | 11 failure modes. No severity or starting ratings: the engineer sets them |
+| Weld nut to edge, at least 3 mm | `weld_nut_to_edge` in `dfm_rules.yaml`, nut size under `dfm.weld_nuts` in the project file | C4 and C6 fail with 2.19 mm |
+| Seat weight in LC4 | `force` of LC4 in `load_cases.yaml` | From 9,192 N forward and 9,192 N up to 9,928 N and 10,296 N. Still screening only |
+| Clamp the size of an M10 washer | `clamp_radius_mm` in `project.yaml`, 12 to 10 mm | C6 falls from 23.8 Hz to 19.6 Hz against 20 Hz, so it fails |
+
+**Verified, without solving**
+
+- A rebuild with the old inputs (`with_saved_inputs`) gives the saved C5 and C6 results. Only the note about the priority table differs, and that is recorded in `decisions.json`.
+- With today's inputs, C1 to C6 all fail M4 or M5. C7 (`C7_located_L_3p2`, **proposed, not approved**) passes: 290.8 g, first mode 22.8 Hz, stiffness 9.0 and 5.5 kN/mm. It is C6 in 3.2 mm sheet, 42 mm wide, with a longer top flange and the locators moved clear of the washer. At 2.92 mm the screen gives 20.03 Hz, which leaves no real margin.
+- C7 runs M4 to M8. All 8 decks pass preflight.
+
+**Correction:** section 13 used to give 2.94 kN as the seat's part of LC4. That is the whole seat. One foot's share is 736 N forward and 1,104 N up, with the rigid-body rule of assumption A5 that LC1 already uses.
+
+**Assumptions behind these**
+
+- The 10 mm clamp is an M10 washer. The requirements name the bolt but not its head or washer. A flange bolt seats on up to 10.9 mm, and C6 then reaches 21.5 Hz.
+- The weld nut is 17 mm across flats (DIN 929, from supplier tables). It is measured from a corner, because its direction is not fixed. From a flat side, C6 has 3.5 mm.
+- The 3 mm comes from one welding guide, not from a vehicle maker's standard.
+
+**Checks:** `python -m scripts.run_c5_example` and `run_project seat_riser --all-concepts --saved-inputs` were rebuilt and compared with the references. The full suite has 288 tests.
+
+**Not run:** CalculiX for C7, or for any concept with the new clamp and LC4. The saved C5 and C6 results describe the old inputs.
+
+**Research library:** `knowledge/library/` lists every source found so far, for seat brackets and other vehicle brackets. The papers and 1,433 US recalls are in `Desktop\VAIPER Research Library` on Jack's laptop. Search it with `python -m scripts.library find "<words>"`. Most sources are leads that nobody has read yet, and each one says so.

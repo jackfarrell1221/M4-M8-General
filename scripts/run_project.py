@@ -40,6 +40,9 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
     concepts = (list(known.values()) if getattr(args, "all_concepts", False)
                 else [known[named] if named else project.reference_concept()])
     request_data = {"created_at": datetime.now(timezone.utc).isoformat(), "gated": False}
+    if project.saved_inputs:
+        request_data["saved_inputs"] = "Made with the inputs of the saved references. A software check, not a result for the present design."
+        print(f"SAVED INPUTS: {request_data['saved_inputs']}")
     if thickness := getattr(args, "assume_thickness", None):
         if len(concepts) > 1:
             parser.error("--assume-thickness needs one concept. Use it with --concept.")
@@ -98,8 +101,12 @@ def main() -> int:
     parser.add_argument("--fast", action="store_true",
                         help="Solve with PARDISO, and load elastic decks in one increment. The run keeps a copy of each "
                              "deck as solved")
+    parser.add_argument("--saved-inputs", action="store_true",
+                        help="Use the inputs that the saved results in baseline/ were made with. This checks the software, "
+                             "and is not a result for the present design")
     args = parser.parse_args()
-    return run(parser, args, load_project(args.project))
+    project = load_project(args.project)
+    return run(parser, args, project.with_saved_inputs() if args.saved_inputs else project)
 
 
 if __name__ == "__main__":

@@ -183,3 +183,13 @@ modes:
       vary.
     detection_reason: Environmental testing and coating inspections check selected parts. Long-term and batch variation
       still need review.
+
+# Added on 23 December 2026 from recalls 14V-804 and 12V-323. Only the engineer sets its ratings.
+- from: wrong_part
+  item_id: DFMEA-11
+  function_and_req_ids: [SRB-ASM-002, SRB-REG-001]
+  failure_mode: Wrong foot is fitted, or a foot is fitted in the wrong position
+  failure_effect: Seat sits at the wrong height or its anchorage is weaker than tested
+  prevention_control: Asymmetric locating features and visible handedness marking (SRB-ASM-002)
+  detection_control: Try every foot in every position during the fit-up trial (DVP-18)
+  linked_dvp_id: DVP-18-FITUP

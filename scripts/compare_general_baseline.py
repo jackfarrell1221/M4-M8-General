@@ -10,7 +10,7 @@ RTM and load-path image. Mesh hashes are only comparable on the platform that
 wrote the reference. ``--write`` replaces the reference. Use it only when a
 change has been approved. ``baseline/general/decisions.json`` lists changes that the
 engineer decided on, with their exact new values. ``--c6`` compares one C6 run with
-baseline/c6 instead, and needs a run made with ``--all-concepts``. Exit code 0 means everything matched.
+baseline/c6 instead, and needs a run made with ``--all-concepts --saved-inputs``. Exit code 0 means everything matched.
 """
 
 from __future__ import annotations
@@ -63,8 +63,8 @@ def snapshot_concepts(only: set[str] | None = None) -> dict:
     """Build, check, screen and draft the DFMEA for the default concepts, or only for those named."""
     with TemporaryDirectory() as directory:
         out = Path(directory)
-        # The reference was saved before missing locating features failed M4. The gate has its own tests.
-        project = load_project().without_locator_gate()
+        # Changes made after the reference was saved have their own tests.
+        project = load_project().without_locator_gate().with_saved_inputs()
         built = [generate_concept(params, out_dir=out, project=project) for params in project.concepts()
                  if only is None or params.concept_id in only]
         screening = screen_concepts(built, out_dir=out / "m5", project=project)
@@ -72,7 +72,7 @@ def snapshot_concepts(only: set[str] | None = None) -> dict:
             "m4": [{"artifact": artifact.model_dump(exclude=PATH_KEYS), "dfm": dfm.model_dump()}
                    for artifact, dfm in built],
             "m5": screening.model_dump(),
-            "m6": {artifact.parameters.concept_id: [row.model_dump() for row in generate_dfmea(artifact)]
+            "m6": {artifact.parameters.concept_id: [row.model_dump() for row in generate_dfmea(artifact, project=project)]
                    for artifact, _ in built},
         }))
 
@@ -108,7 +108,7 @@ def decided_differences(baseline: Path = BASELINE) -> tuple[AllowedDifference, .
     """Changes the engineer decided after the reference was saved. The reference file itself stays as it was."""
     path = baseline / DECISIONS_FILE
     decisions = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
-    return tuple(AllowedDifference(CONCEPTS_FILE, where, value, item["reason"])
+    return tuple(AllowedDifference(item.get("file", CONCEPTS_FILE), where, value, item["reason"])
                  for item in decisions for where, value in item["values"].items())
 
 
@@ -132,7 +132,8 @@ def compare_concepts(new: dict, baseline: Path = BASELINE,
 def compare_run(new: dict, baseline: Path = BASELINE, name: str = RUN_FILE) -> list[str]:
     reference = json.loads((baseline / name).read_text(encoding="utf-8"))
     missing = [f"{file}: missing from the new run" for file, digest in new["sha256"].items() if digest is None]
-    return missing or _differences(reference, new, 0.0, ignored=frozenset())
+    return missing or [*_apply_allowed(name, reference, new, decided_differences(baseline)),
+                       *_differences(reference, new, 0.0, ignored=frozenset())]
 
 
 def compare_c6(run: Path, baseline: Path = C6_BASELINE) -> dict[str, list[str] | None]:

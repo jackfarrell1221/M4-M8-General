@@ -73,7 +73,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.out.exists():
         parser.error(f"{args.out} already exists.")
-    project = load_project(args.project)
+    # The failure modes from when the trial and its answers were fixed. One added later would change the questions.
+    project = load_project(args.project).with_saved_inputs()
     modes, sorting = tasks(project)
     book = SourceBook.from_project(project, features_of(args.run))
     asked = [r for r in book.requirement_ids

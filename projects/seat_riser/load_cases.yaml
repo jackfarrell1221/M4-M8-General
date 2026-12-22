@@ -115,7 +115,14 @@ cases:
   name: LC4 belt share — single-foot static sizing
   analysis_type: nonlinear_static
   req_ids: load_cases.LC4.req_ids
-  force: load_cases.LC4.force_vector_N
+  force:                                # SRB-SAF-003: the belt share plus this foot's share of the seat inertia
+    vector: load_cases.LC4.force_vector_N
+    mass_on_four_supports:
+      accel_g: 20.0                     # 20 times the seat weight: AIS-015 clause 5.4 and UN R14 clause 6.4
+      direction: 1.0
+      mass_kg: assumptions.A5.seat_mass_kg
+      cg_height_mm: assumptions.A5.cg_height_mm
+      spacing_mm: assumptions.A5.foot_spacing_fore_aft_mm
   probes:
   - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
   - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
@@ -124,8 +131,8 @@ cases:
     nonlinear material and joint model).
   acceptance_status: INCOMPLETE
   modeling_limitations:
-  - Rev B section 5 / A4 estimates 13 kN. Equal X/Z split is a demo assumption. Seat inertia and belt-line angle
-    still need seat-system data.
+  - Rev B section 5 / A4 estimates a 13 kN belt share. Equal X/Z split is a demo assumption. The seat's share is the
+    A5 rigid-body reaction to 20 times the seat weight. The real split and belt-line angle still need seat-system data.
   - Rigid coupling idealization does not assess bolt preload, weld failure, contact, or separation.
 
 - dvp_id: DVP-05-LC7

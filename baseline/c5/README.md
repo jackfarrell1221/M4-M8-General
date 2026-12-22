@@ -1,7 +1,8 @@
 # C5 reference results
 
 Outputs of run `c5-v3-20261222` on Jack's laptop. The general version must reproduce them.
-Run `python -m scripts.compare_c5_baseline runs/<new C5 run>` to compare.
+Run `python -m scripts.compare_c5_baseline runs/<new C5 run>` to compare. `scripts.run_c5_example` uses the inputs of
+that day. Add `--present-inputs` to see C5 with the changes that Jack approved on 22 December 2026.
 
 - The 8 decks, plan, DFMEA, screening and mesh report come from M4 to M8.
 - `m9_results/m9_report.json` holds the results of all 8 CalculiX solves.

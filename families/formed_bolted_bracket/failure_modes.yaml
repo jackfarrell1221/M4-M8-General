@@ -48,6 +48,11 @@ library:
     failure_cause: Thin or missing coating at sheared edges
     prevention_control: Coating specified for the cut edges
     detection_control: Coating check and corrosion test
+  wrong_part:                  # look-alike brackets, or one that fits in more than one way
+    failure_mode: Wrong bracket is fitted, or it is fitted in the wrong position
+    failure_cause: Left, right, front and rear brackets look alike and fit each other's holes
+    prevention_control: Locating features that fit in one position only, and a visible mark for each position
+    detection_control: Try every bracket in every position during the fit-up trial
   weld_nut:                    # weld nuts only
     failure_mode: Weld nut pushes out or spins
     failure_cause: Incomplete projection fusion

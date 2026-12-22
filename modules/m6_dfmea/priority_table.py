@@ -1,14 +1,13 @@
-"""The published AIAG and VDA Action Priority table for a design FMEA, to compare with the demonstration formula.
+"""The published AIAG and VDA Action Priority table for a design FMEA. The engineer chose it on 22 December 2026.
 
 Read in the Relyence white paper of 2020. A 2021 journal paper prints the same values wherever severity is 4 or more.
-For severity 2 to 3 with occurrence 8 to 10 the two copies seem to differ, so check the table against a licensed
-handbook before it is used. The pipeline still shows calculate_action_priority until the engineer approves a change.
+For severity 2 to 3 with occurrence 8 to 10 the two copies seem to differ, so check those rows against a licensed
+handbook. The letter is a suggestion. The engineer enters the Action Priority.
 """
 
 from __future__ import annotations
 
 from core.project import Project
-from modules.m6_dfmea.dfmea_generator import calculate_action_priority
 
 DETECTION = ((7, 10), (5, 6), (2, 4), (1, 1))
 # Severity range, then occurrence range, then one letter for each detection range above.
@@ -33,22 +32,19 @@ def published_priority(severity: int, occurrence: int, detection: int) -> str:
     return _row(_row(TABLE, severity), occurrence)[column]
 
 
-def compare_priorities(project: Project) -> dict:
-    """The starting ratings of the project's failure modes, with the priority from the formula and from the table."""
-    rows = []
+def starting_priorities(project: Project) -> dict:
+    """The priority the table gives for the starting ratings of each failure mode, and the modes without ratings."""
+    rows, unrated = [], []
     for mode in project.failure_modes.modes:
         if mode.severity is None or mode.starting_ratings is None:
+            unrated.append(mode.item_id)
             continue
         ratings = (mode.severity, mode.starting_ratings.occurrence, mode.starting_ratings.detection)
-        rows.append({"item_id": mode.item_id, "ratings": list(ratings), "formula": calculate_action_priority(*ratings),
-                     "published": published_priority(*ratings)})
-    names = {"H": "High", "M": "Medium", "L": "Low"}
-    changed = [f"{row['item_id']} ({names[row['formula']]} to {names[row['published']]})" for row in rows if row["formula"] != row["published"]]
-    if not rows:
-        findings = ["No failure mode has starting ratings, so there is nothing to compare."]
-    elif changed:
-        findings = ["With the published table, the suggested priority would change for " + ", ".join(changed) + ".",
-                    "The table was read in published copies. Check it against a licensed handbook before using it."]
-    else:
-        findings = ["The formula and the published table agree for every starting rating here."]
-    return {"rows": rows, "findings": findings}
+        rows.append({"item_id": mode.item_id, "ratings": list(ratings), "priority": published_priority(*ratings)})
+    findings = [f"{name}: {', '.join(found)}." for letter, name in (("H", "High"), ("M", "Medium"), ("L", "Low"))
+                if (found := [row["item_id"] for row in rows if row["priority"] == letter])]
+    if unrated:
+        findings.append(f"No starting ratings, so no priority: {', '.join(unrated)}. The engineer sets them.")
+    if rows:
+        findings.append("The table was read in published copies. Check it against a licensed handbook.")
+    return {"rows": rows, "unrated": unrated, "findings": findings}

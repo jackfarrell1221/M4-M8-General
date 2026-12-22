@@ -9,6 +9,7 @@ from typing import Literal
 
 from core.content import applies
 from core.project import Project, load_project
+from modules.m6_dfmea.priority_table import published_priority
 from schemas.pipeline import ConceptArtifact, DfmeaRow
 
 
@@ -17,16 +18,10 @@ def calculate_action_priority(
     occurrence: int | None,
     detection: int | None,
 ) -> Literal["H", "M", "L", "PENDING_REVIEW"]:
-    """Return the demo priority suggestion when all three ratings are provided."""
+    """The priority from the published table, or PENDING_REVIEW until all three ratings are there."""
     if severity is None or occurrence is None or detection is None:
         return "PENDING_REVIEW"
-    if severity >= 9 and (occurrence >= 4 or detection >= 5):
-        return "H"
-    if severity >= 7 and occurrence >= 6 and detection >= 5:
-        return "H"
-    if severity >= 5 and (occurrence >= 5 or detection >= 6):
-        return "M"
-    return "L"
+    return published_priority(severity, occurrence, detection)
 
 
 def generate_dfmea(
@@ -77,9 +72,8 @@ def generate_dfmea(
                 "status": "DRAFT_FOR_CROSS_FUNCTIONAL_REVIEW",
                 "rating_policy": "Severity, occurrence, and detection ratings are not finalized by this generator.",
                 "action_priority_policy": (
-                    "calculate_action_priority is a local demonstration heuristic, not the controlled "
-                    "AIAG-VDA Action Priority lookup. Validate or replace it with the organization's "
-                    "licensed controlled reference before production use."
+                    "Suggested priorities follow the AIAG and VDA Action Priority table as printed in two published "
+                    "copies. Check them against the organization's licensed handbook before production use."
                 ),
             }, indent=2),
             encoding="utf-8",

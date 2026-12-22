@@ -172,7 +172,7 @@ class LoadTests(ApprovedCase):
         run.mkdir()
         (run / APPROVED_LINES).write_bytes(project.approved_bytes)
         lines = {"file": APPROVED_LINES, "sha256": hashlib.sha256(project.approved_bytes).hexdigest()}
-        (run / "run_manifest.json").write_text(json.dumps({"project": {"id": project.id, "approved_lines": lines}}), encoding="utf-8")
+        (run / "run_manifest.json").write_text(json.dumps({"project": {"id": project.id, "saved_inputs": project.saved_inputs, "approved_lines": lines}}), encoding="utf-8")
         self.file.unlink()
         self.assertEqual(run_project(run).failure_modes, project.failure_modes)
         (run / APPROVED_LINES).write_bytes(project.approved_bytes + b" ")

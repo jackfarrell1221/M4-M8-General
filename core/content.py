@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from core.family import ConfigError, Strict, parse, read_yaml
 from schemas.pipeline import Probe, ReportCriterion
@@ -46,8 +46,11 @@ class FailureMode(Strict):
 
 
 class SupportReaction(Strict):
-    """Reaction at one rear support of a rigid mass on four supports, under a level acceleration."""
-    accel_g: str
+    """Reaction at one rear support of a rigid mass on four supports, under a level acceleration.
+
+    ``accel_g`` is a path in the requirements file, or the number a cited regulation gives.
+    """
+    accel_g: str | float
     direction: float
     mass_kg: str
     cg_height_mm: str
@@ -55,7 +58,15 @@ class SupportReaction(Strict):
 
 
 class ForceRule(Strict):
-    mass_on_four_supports: SupportReaction
+    """A stated vector, the reaction of a carried mass, or the sum of both."""
+    vector: str | None = None
+    mass_on_four_supports: SupportReaction | None = None
+
+    @model_validator(mode="after")
+    def has_a_part(self):
+        if self.vector is None and self.mass_on_four_supports is None:
+            raise ValueError("give vector, mass_on_four_supports or both")
+        return self
 
 
 class Check(Strict):
@@ -170,9 +181,13 @@ def force_vector(rule: str | ForceRule | None, project, case_id: str) -> tuple[f
         if not isinstance(vector, list) or len(vector) != 3:
             raise ValueError(f"Load case {case_id} must define {rule} as a 3-axis [X, Y, Z] vector")
         return tuple(float(value) for value in vector)
+    stated = force_vector(rule.vector, project, case_id)
     spec = rule.mass_on_four_supports
-    accel = project.lookup(spec.accel_g)
+    if spec is None:
+        return stated
+    accel = project.lookup(spec.accel_g) if isinstance(spec.accel_g, str) else spec.accel_g
     # A stated range is covered by its highest value.
     accel = max(accel) if isinstance(accel, list) else accel
     inertia = spec.direction * accel * GRAVITY_M_S2 * project.lookup(spec.mass_kg)
-    return inertia / 4, 0.0, inertia * project.lookup(spec.cg_height_mm) / (2 * project.lookup(spec.spacing_mm))
+    reaction = inertia / 4, 0.0, inertia * project.lookup(spec.cg_height_mm) / (2 * project.lookup(spec.spacing_mm))
+    return tuple(a + b for a, b in zip(stated, reaction)) if rule.vector else reaction

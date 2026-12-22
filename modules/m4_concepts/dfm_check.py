@@ -20,7 +20,11 @@ class DfmCheckResult(BaseModel):
 
 def run_rules(params: ConceptParameters, features: list[Feature] | None, project: Project) -> list[RuleResult]:
     """Apply every forming rule the project uses, in the pack's order."""
-    used = project.spec.dfm.rules
+    used, nuts = project.spec.dfm.rules, project.spec.dfm.weld_nuts
+    features = features and [
+        item.model_copy(update={"measures": {**item.measures, "nut_to_edge_mm":
+                                             item.measures["edge_mm"] + item.size_mm / 2 - nuts[item.tag].corner_radius_mm}})
+        if item.tag in nuts and "edge_mm" in item.measures else item for item in features]
     return [run_rule(name, rule, used[name], project.rule_source(name), features,
                      params.thickness_mm, params.inside_bend_radius_mm)
             for name, rule in project.family.rules.items() if name in used]

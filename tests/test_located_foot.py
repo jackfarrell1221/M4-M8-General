@@ -1,4 +1,4 @@
-"""C6: the gusseted foot with the locating hole and slot that SRB-INT-008 asks for."""
+"""C6 and C7: the gusseted foot with the locating hole and slot that SRB-INT-008 asks for."""
 
 import json
 import math
@@ -27,7 +27,8 @@ class LocatedFootTests(unittest.TestCase):
 
     def test_it_has_both_locating_features_and_passes_the_forming_rules(self):
         artifact, dfm, features = self.build()
-        self.assertEqual(dfm.violations, [])
+        # Measured from a corner of the 17 mm nut: 12.0 - 17 / sqrt(3).
+        self.assertEqual(dfm.violations, ["SRB-MFG-006: Weld nut corner to edge 2.19 mm < 3.00 mm"])
         self.assertTrue({"locating_hole_B", "locating_slot_C"} <= {item.tag for item in artifact.tagged_regions})
         self.assertFalse(any("no modeled B/C" in item for item in dfm.warnings))
         self.assertTrue(any("mating drawing" in item for item in dfm.warnings))   # positions are a draft
@@ -45,9 +46,20 @@ class LocatedFootTests(unittest.TestCase):
 
     def test_the_floor_clamp_does_not_reach_the_locating_features(self):
         radius = next(item.clamp_radius_mm for item in self.project.spec.interfaces if item.id == "floor")
-        c = self.concept
-        nearest_slot_end = c.locator_from_web_mm - 1.0 - c.bolt_from_web_mm   # 10 mm slot: end arcs centred 1 mm in
-        self.assertGreater(math.hypot(nearest_slot_end, c.locator_offset_mm) - 4.0, radius)
+        for c in self.project.concepts():
+            if c.template_name == "gusseted_L_located":
+                nearest_slot_end = c.locator_from_web_mm - 1.0 - c.bolt_from_web_mm   # 10 mm slot: end arcs centred 1 mm in
+                self.assertGreater(math.hypot(nearest_slot_end, c.locator_offset_mm) - 4.0, radius, c.concept_id)
+
+    def test_the_proposed_concept_clears_what_c6_misses(self):
+        # C6 falls below 20 Hz with a clamp the size of a washer, and its weld nut is too near the edge.
+        c7 = next(item for item in self.project.concepts() if item.concept_id == "C7_located_L_3p2")
+        with tempfile.TemporaryDirectory() as directory:
+            built = generate_concept(c7, Path(directory), project=self.project)
+            score = screen_concepts([built], Path(directory) / "m5", project=self.project).scores[0]
+        self.assertEqual((built[1].violations, score.gate_status), ([], "ELIGIBLE"))
+        self.assertGreater(score.coarse_first_mode_Hz, 22.0)
+        self.assertLess(built[0].mass_g, 300.0)
 
     def test_a_concept_without_locating_features_fails_m4_and_is_not_screened(self):
         # Decided by Jack on 22 December 2026. The rebuild of the saved C5 results still reports a warning.

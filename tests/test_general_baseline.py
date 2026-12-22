@@ -77,18 +77,33 @@ class GeneralComparisonTests(unittest.TestCase):
     def test_a_decided_change_must_be_present_and_never_touches_c5(self) -> None:
         decided = decided_differences()
         self.assertTrue(decided)
-        self.assertFalse([item.path for item in decided if "C5_" in item.path])
+        self.assertFalse([item.path for item in decided if "C5_" in item.path and "dfmea_method" not in item.path])
         reference = json.loads((GENERAL / CONCEPTS_FILE).read_text(encoding="utf-8"))
         self.assertTrue(any("C4_u_channel_2p6/dfm/passed" in line for line in compare_concepts(reference)))
 
     def test_changed_or_missing_run_file_is_named(self) -> None:
-        reference = json.loads((GENERAL / RUN_FILE).read_text(encoding="utf-8"))
+        reference = self.with_decisions(GENERAL, RUN_FILE)
         self.assertEqual(compare_run(reference), [])
         name = "m7_dvp/rtm_v1.sdoc"
         reference["sha256"][name] = "0" * 64
         self.assertIn(name, compare_run(reference)[0])
         reference["sha256"][name] = None
         self.assertEqual(compare_run(reference), [f"{name}: missing from the new run"])
+
+
+    @staticmethod
+    def with_decisions(baseline: Path, name: str) -> dict:
+        """A saved file as a new run should give it: with the engineer's later decisions."""
+        saved = json.loads((baseline / name).read_text(encoding="utf-8"))
+        for item in decided_differences(baseline):
+            if item.file == name:
+                saved["sha256"][item.path.split("/")[-1].replace("~1", "/")] = item.expected
+        return saved
+
+    def test_a_decided_file_hash_must_be_the_approved_one(self) -> None:
+        for baseline, name in ((GENERAL, RUN_FILE), (C6_BASELINE, C6_RUN_FILE)):
+            old = json.loads((baseline / name).read_text(encoding="utf-8"))
+            self.assertIn("approved value", compare_run(old, baseline, name)[0])
 
 
 class C6ComparisonTests(unittest.TestCase):
@@ -117,7 +132,7 @@ class C6ComparisonTests(unittest.TestCase):
         self.assertTrue(results[table])
 
     def test_changed_mesh_hash_is_named(self) -> None:
-        saved = json.loads((C6_BASELINE / C6_RUN_FILE).read_text(encoding="utf-8"))
+        saved = GeneralComparisonTests.with_decisions(C6_BASELINE, C6_RUN_FILE)
         self.assertEqual(compare_run(saved, C6_BASELINE, C6_RUN_FILE), [])
         name = f"m8_cae/{C6_CONCEPT}_mesh.inp"
         saved["sha256"][name] = "0" * 64

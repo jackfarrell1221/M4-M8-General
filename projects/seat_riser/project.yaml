@@ -42,6 +42,8 @@ dfm:
         front_outboard: assumptions.A17.front_xyz_mm
   mass_requirement: SRB-CST-001
   mass_basis: " per foot"
+  weld_nuts:
+    track_mount_hole: {across_flats_mm: 17.0}   # M10 nut to DIN 929 (SRB-INT-004), 17 mm in a supplier's size table
   rules:
     bend_radius:
       requirement: SRB-MFG-003
@@ -63,6 +65,9 @@ dfm:
       requirement: SRB-MFG-003
       limit: dfm_rules.min_hole_to_bend_line_rule
       message: "Hole-to-bend {value} mm < 2.5*t+R ({limit} mm)"
+    weld_nut_to_edge:
+      requirement: SRB-MFG-006
+      message: "Weld nut corner to edge {value} mm < {limit} mm"
     tool_access:
       requirement: KOZ-07 / SRB-ASM-003
       limit: assumptions.A22.tool_access_cyl_dia_mm
@@ -79,8 +84,10 @@ cad_review:
     - "SRB-MFG-003: Bend relief and prototype bend tolerance need separate verification."
 
 interfaces:
-  - {id: track, role: loaded, region_tag: track_mount_hole, joint: weld_nut, clamp_face: track_face_datum_A, clamp_radius_mm: 12.0}
-  - {id: floor, role: fixed, region_tag: floor_mount_hole, joint: bolt, clamp_face: floor_pad_bottom, clamp_radius_mm: 12.0}
+  # 10 mm is the radius of an M10 washer (ISO 7089, 20 mm across). ASSUMPTION: the requirements give the bolt but not
+  # its head or washer. A flange bolt seats on 9.8 to 10.9 mm (DIN 6921). The first mode depends on this value.
+  - {id: track, role: loaded, region_tag: track_mount_hole, joint: weld_nut, clamp_face: track_face_datum_A, clamp_radius_mm: 10.0}
+  - {id: floor, role: fixed, region_tag: floor_mount_hole, joint: bolt, clamp_face: floor_pad_bottom, clamp_radius_mm: 10.0}
   # The pad can lift off the floor, so it supports only the case that presses all of it down.
   - {id: floor_pad, role: contact, region_tag: floor_pad_bottom, joint: face, bears_along: "-z", cases: [PER_WORK]}
   - {id: locating_hole, role: datum, region_tag: locating_hole_B, joint: hole}
@@ -124,6 +131,20 @@ workbench:
   assistant_facts: [assumptions.A4, assumptions.A17, assumptions.A19, assumptions.A23]
 
 reference_concept: C5_gusseted_L_2p8
+# baseline/c5, baseline/c6 and baseline/general were saved on 22 December 2026 with these inputs.
+# A rebuild with them checks the software. It is not a result for the present design.
+saved_reference:
+  clamp_radius_mm: {track: 12.0, floor: 12.0}
+  leave_out_rules: [weld_nut_to_edge]
+  leave_out_modes: [DFMEA-11]
+  leave_out_concepts: [C7_located_L_3p2]
+  load_cases:
+    LC4:
+      force: load_cases.LC4.force_vector_N
+      modeling_limitations:
+      - Rev B section 5 / A4 estimates 13 kN. Equal X/Z split is a demo assumption. Seat inertia and belt-line angle
+        still need seat-system data.
+      - Rigid coupling idealization does not assess bolt preload, weld failure, contact, or separation.
 concepts:
   - concept_id: C1_hat_rib_2p5
     template_name: hat_with_rib
@@ -187,3 +208,17 @@ concepts:
     bolt_from_web_mm: 20.5
     locator_from_web_mm: 31.0
     locator_offset_mm: 13.0
+  # PROPOSED, not approved. C6 in 3.2 mm sheet and 42 mm wide, because C6 falls below 20 Hz with a real washer size.
+  # The top flange is longer so that the weld nut clears the edge, and the locators sit clear of the washer.
+  - concept_id: C7_located_L_3p2
+    template_name: gusseted_L_located
+    thickness_mm: 3.2
+    height_mm: 55.0
+    base_length_mm: 82.8
+    base_width_mm: 42.0
+    top_flange_length_mm: 36.5
+    side_flange_height_mm: 50.0
+    inside_bend_radius_mm: 3.2
+    bolt_from_web_mm: 21.6
+    locator_from_web_mm: 33.2
+    locator_offset_mm: 10.5

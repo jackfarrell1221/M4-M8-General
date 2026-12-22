@@ -10,17 +10,17 @@ from pydantic import ValidationError
 from core.basis import LEVELS, MODULES, basis_report
 from core.project import Project
 from modules.m5_screening.scoring import check_ranking
-from modules.m6_dfmea.priority_table import compare_priorities
+from modules.m6_dfmea.priority_table import starting_priorities
 from modules.m7_dvp.samples import sample_check
 from schemas.pipeline import ScreeningResult
 
 JSON_NAME, TEXT_NAME = "engineering_basis.json", "engineering_basis.md"
-CHECKS = {"M5": "Is the ranking firm?", "M6": "Does the priority match the published table?", "M7": "What can the samples show?"}
+CHECKS = {"M5": "Is the ranking firm?", "M6": "What priority do the starting ratings give?", "M7": "What can the samples show?"}
 
 
 def run_checks(run_dir: Path, project: Project) -> dict:
     """The three checks on saved results. A result that is missing or too old to read is left out, not passed."""
-    checks = {"M6": compare_priorities(project)}
+    checks = {"M6": starting_priorities(project)}
     screening, plan = run_dir / "m5_screening" / "screening_result.json", run_dir / "m7_dvp" / "dvp_package.json"
     try:
         checks["M5"] = check_ranking(ScreeningResult.model_validate_json(screening.read_text(encoding="utf-8")), project)

@@ -48,7 +48,7 @@ def _apply_allowed(name: str, reference, new, allowed: tuple[AllowedDifference, 
     """Copy each approved value into the reference. Report an approved change that is absent or has another value."""
     found = []
     for item in (entry for entry in allowed if entry.file == name):
-        *parents, last = [int(part) if part.isdigit() else part for part in item.path.strip("/").split("/")]
+        *parents, last = [int(part) if part.isdigit() else part.replace("~1", "/") for part in item.path.strip("/").split("/")]
         try:
             old_parent, new_parent = reference, new
             for part in parents:

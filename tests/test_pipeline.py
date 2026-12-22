@@ -35,7 +35,8 @@ class TestM4ToM8Pipeline(unittest.TestCase):
         )
         self.assertFalse(result.passed)
         self.assertIn("Tool access clearance", result.unevaluated_checks)
-        self.assertEqual(len(result.unevaluated_checks), 6)
+        self.assertIn("Weld nut to edge distance", result.unevaluated_checks)
+        self.assertEqual(len(result.unevaluated_checks), 7)
 
     def test_failed_pipeline_finalizes_manifest_and_edited_artifact_hash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,11 +98,12 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             for cid in ("C3_flanged_L_2p5", "C5_gusseted_L_2p8"):
                 self.assertEqual(by_id[cid][1].violations, ["SRB-INT-008: Concept has no modeled B/C locating features."])
             self.assertIn("Hole-to-bend 8.40 mm", by_id["C4_u_channel_2p6"][1].violations[0])
-            self.assertTrue(by_id["C6_located_L_3p0"][1].passed)
+            self.assertEqual(by_id["C6_located_L_3p0"][1].violations, ["SRB-MFG-006: Weld nut corner to edge 2.19 mm < 3.00 mm"])
+            self.assertTrue(by_id["C7_located_L_3p2"][1].passed)
 
             # Verify M5 recommends a passing concept that meets stiffness/modal gates over plain flanged_L
             scr = screen_concepts(results, out_dir=tmp_dir / "m5")
-            self.assertEqual(scr.recommended_concept_id, "C6_located_L_3p0")
+            self.assertEqual(scr.recommended_concept_id, "C7_located_L_3p2")
 
     def test_nl_parameter_editor(self) -> None:
         base = load_project().concepts()[0]
@@ -159,7 +161,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertIn("SRB-SAF-001", dvp.rtm_links)
 
             lc4 = next(c for c in dvp.cae_load_cases if c.load_case_id == "LC4")
-            self.assertEqual(lc4.force_vector_N, (9192.39, 0.0, 9192.39))
+            self.assertEqual(lc4.force_vector_N, (9928.14, 0.0, 10296.015))   # belt share plus this foot's share of the seat
             self.assertEqual(lc4.acceptance_status, "INCOMPLETE")
             dummy_rep = MeshQualityReport(
                 concept_id=c1.parameters.concept_id,

@@ -72,6 +72,7 @@ items:
   rule.bend_rib_to_edge: {fit: similar, sources: [rib_guides], says: "Shop advice gives 8t + R."}
   rule.bend_rib_spacing: {gap: "Engineering judgement. It uses the same distance as a hole."}
   rule.tool_access: {gap: "The tool size comes from the project. No general value exists."}
+  rule.weld_nut_to_edge: {fit: direct, sources: [dfmpro_weld], says: "The guide asks for more than 3 mm between a weld nut and the nearest edge.", gap: "One guide. The vehicle maker's weld standard must confirm it. We measure from a nut corner, which is the strict reading."}
   rule.bolt_edge_distance: {fit: similar, sources: [ec3_joints], says: "1.2 hole diameters in a building-steel standard.", gap: "Read in a summary. Used as screening advice."}
   rule.bolt_spacing: {fit: similar, sources: [ec3_joints], says: "2.2 hole diameters along the load and 2.4 across it.", gap: "Read in a summary. Used as screening advice."}
   # M5: screening and selection
@@ -84,7 +85,7 @@ items:
   screen.mesh_sensitivity: {fit: direct, sources: [comsol_mesh], says: "A mesh refinement study should always be made.", gap: "The 5% trigger and the 3.6 mm mesh are our choice."}
   screen.coarse_model: {fit: direct, sources: [ccx_manual, comsol_mesh], says: "Ten-node tetrahedra suit bending. Coarse meshes give stiffness and frequency sooner than peak stress.", gap: "The 99.5th percentile stress is our choice. It is for ranking only."}
   # M6: failure modes and ratings
-  dfmea.action_priority: {fit: direct, differs: "The pipeline still uses its own demonstration formula, which disagrees with the table.", sources: [relyence_fmea, ap_paper], says: "Two published copies of the AIAG and VDA table agree wherever severity is 4 or more.", gap: "Check the table against a licensed handbook before use."}
+  dfmea.action_priority: {fit: direct, sources: [relyence_fmea, ap_paper], says: "The suggested priority follows the AIAG and VDA table. Two published copies agree wherever severity is 4 or more.", gap: "Check the table against a licensed handbook."}
   dfmea.rating_scales: {fit: direct, sources: [relyence_fmea], says: "The published scale gives detection 9 to an analysis not proven against real conditions, and 2 to one that is.", gap: "The review screen does not show the scale. The ratings belong to the engineer."}
   dfmea.failure_mode_search: {fit: direct, sources: [ford_fmea], says: "The handbook builds failure modes from a boundary diagram and five noise factors: part variation, wear, use, environment and neighbouring parts.", gap: "No boundary diagram is recorded for this part."}
   mode.yield: {fit: similar, sources: [seat_bracket_study, seat_frame_fmea], says: "A seat frame FMEA lists bending or breaking of the frame."}
@@ -96,7 +97,8 @@ items:
   mode.bend_crack: {fit: direct, sources: [ssab_edges], says: "The steel maker links bend cracks to burrs and rough edges on the outside of the bend."}
   mode.springback: {gap: "Engineering judgement. No published case was found."}
   mode.edge_corrosion: {fit: similar, sources: [seat_frame_fmea, jfe_corrosion], says: "A seat frame FMEA lists corrosion, and real vehicles show it where steel sheets overlap."}
-  mode.weld_nut: {fit: similar, sources: [weldnut_procedure, recall_17v599, dfmpro_weld], says: "Seat tracks were recalled for too little weld penetration.", gap: "A welding guide asks for more than 3 mm from the nut to an edge. No forming rule checks this."}
+  mode.wrong_part: {gap: "Two seat recalls show it for seats. No case was looked up for this kind of bracket."}
+  mode.weld_nut: {fit: similar, sources: [weldnut_procedure, recall_17v599, dfmpro_weld], says: "Seat tracks were recalled for too little weld penetration.", gap: "A welding guide asks for more than 3 mm from the nut to an edge. A project that gives its nut size gets this check."}
   mode.weld_crack: {fit: direct, sources: [kth_fatigue], says: "The guideline treats weld ends and toes as the usual start of fatigue cracks."}
   mode.weld_fusion: {fit: direct, sources: [recall_16v250, recall_17v599], says: "Two seat recalls were for a bad weld and for too little penetration."}
   mode.weld_distortion: {gap: "Engineering judgement. No published case was found."}

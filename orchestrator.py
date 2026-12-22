@@ -73,6 +73,8 @@ def _run_m4_to_m8_pipeline(
 
     run_dir.mkdir(parents=True, exist_ok=True)
     about = {"id": project.id, "file": hash_files([project.path])[0]["path"], "family": project.family.id, "family_version": project.family.spec.version}
+    if project.saved_inputs:
+        about["saved_inputs"] = True
     if project.approved:
         (run_dir / APPROVED_LINES).write_bytes(project.approved_bytes)
         about["approved_lines"] = {"file": APPROVED_LINES, "sha256": hashlib.sha256(project.approved_bytes).hexdigest(),

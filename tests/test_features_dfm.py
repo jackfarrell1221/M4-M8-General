@@ -5,7 +5,7 @@ from pathlib import Path
 
 from core.features import Feature, RuleUse, formula, run_rule
 from core.project import load_project
-from modules.m4_concepts.dfm_check import check_concept_dfm
+from modules.m4_concepts.dfm_check import check_concept_dfm, run_rules
 from modules.m4_concepts.templates import generate_concept
 
 RULES = load_project().family.rules
@@ -34,7 +34,7 @@ class TestFormingRules(unittest.TestCase):
     def test_a_hole_that_no_rule_covers_keeps_the_concept_open(self):
         project = load_project()
         with tempfile.TemporaryDirectory() as folder:
-            artifact, result = generate_concept(project.concepts()[5], Path(folder))   # C6
+            artifact, result = generate_concept(project.concepts()[6], Path(folder))   # C7
             saved = json.loads((Path(folder) / f"{result.concept_id}_features.json").read_text(encoding="utf-8"))
         self.assertTrue(result.passed)
         features = [Feature.model_validate(item) for item in saved["features"]]
@@ -62,6 +62,18 @@ class TestFormingRules(unittest.TestCase):
         use = RuleUse(requirement="SRB-MFG-003", not_checked={"pin": "Drilled after bending."})
         result = run_rule("hole_to_bend", project.family.rules["hole_to_bend"], use, None, [hole], 3.0, 3.0)
         self.assertEqual((result.status, result.not_checked), ("NOT_APPLICABLE", {"pin": "Drilled after bending."}))
+
+    def test_the_weld_nut_is_measured_from_its_corner_and_only_where_the_project_gives_one(self):
+        project = load_project()
+        track = Feature(tag="track_mount_hole", kind="bolt_hole", position_mm=(0, 0, 0), axis=(0, 0, 1), size_mm=10.5,
+                        measures={"edge_mm": 7.55})   # 12.8 mm from hole centre to edge
+        found = lambda *holes: next(item for item in run_rules(project.concepts()[4], list(holes), project) if item.rule == "weld_nut_to_edge")
+        near = found(track)
+        self.assertEqual((near.status, near.limit_mm), ("FAIL", 3.0))
+        self.assertAlmostEqual(near.value_mm, 12.8 - 17.0 / 3 ** 0.5, places=3)
+        self.assertEqual(found(track.model_copy(update={"measures": {"edge_mm": 7.60}})).status, "PASS")
+        self.assertEqual(found(track.model_copy(update={"tag": "other"})).status, "NOT_APPLICABLE")
+        self.assertEqual(track.measures, {"edge_mm": 7.55})   # the feature itself is not changed
 
     def test_a_limit_formula_is_read_and_never_run(self):
         self.assertEqual(formula("2.5*t + R"), {"t": 2.5, "R": 1.0})
