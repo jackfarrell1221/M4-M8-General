@@ -80,6 +80,8 @@ def _check_claim(where: str, claim: Claim, book: SourceBook, by_engineer: bool) 
             add("source", "Only an engineer's own edit may name an engineer as the source.")
         elif not claim.source_id.strip():
             add("source", "Name the engineer.")
+        else:
+            add("source", f"Entered by {claim.source_id}. No document supports it.", "note")
         return found
 
     quote = ""

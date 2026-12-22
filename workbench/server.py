@@ -22,6 +22,7 @@ from urllib.parse import unquote, urlsplit
 from core.project import available_projects, load_project, run_project
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, is_working_load, read_plan, record_report, solve_and_record
+from modules.agents.review import Decision, decide, read_drafts, review_view
 from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
 from modules.m8_cae_prep.preflight import current_preflight, run_m8_preflight
 from modules.m8_cae_prep.working_load import (
@@ -43,6 +44,24 @@ def read_json(path: Path, fallback=None):
         return json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
         return fallback
+
+
+def draft_path(name: str) -> Path:
+    path = RUNS / "drafts" / name
+    if not SAFE_NAME.fullmatch(name) or name.startswith(".") or not (path / "dfmea_draft.json").is_file():
+        raise FileNotFoundError("Draft not found.")
+    return path
+
+
+def draft_project(folder: Path) -> Project:
+    return load_project(read_drafts(folder)["dfmea"].project)
+
+
+def list_drafts() -> list[dict]:
+    root = RUNS / "drafts"
+    folders = [path for path in root.iterdir() if (path / "dfmea_draft.json").is_file()] if root.is_dir() else []
+    return [{"name": path.name, "created_at": (draft := read_drafts(path)["dfmea"]).created_at, "status": draft.status}
+            for path in sorted(folders, key=lambda path: path.stat().st_mtime, reverse=True)]
 
 
 def write_json(path: Path, value) -> None:
@@ -697,8 +716,19 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError("A run can be stopped while it is waiting at a review gate.")
                         write_json(path / "workbench_stop.json", {"timestamp": now()})
                         self.send_json({"stopping": True})
+                    elif len(parts) == 4 and parts[:2] == ["api", "drafts"] and parts[3] == "decision":
+                        folder = draft_path(parts[2])
+                        decide(folder, draft_project(folder), Decision.model_validate(body))
+                        self.send_json(review_view(folder, draft_project(folder)), HTTPStatus.CREATED)
                     else:
                         raise FileNotFoundError("Route not found.")
+            elif route == "/drafts":
+                self.send_file(STATIC / "drafts.html")
+            elif parts == ["api", "drafts"]:
+                self.send_json(list_drafts())
+            elif len(parts) == 3 and parts[:2] == ["api", "drafts"]:
+                folder = draft_path(parts[2])
+                self.send_json(review_view(folder, draft_project(folder)))
             elif route == "/":
                 self.send_file(STATIC / "index.html")
             elif parts[0] == "static":
