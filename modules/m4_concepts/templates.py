@@ -9,6 +9,7 @@ from pathlib import Path
 from build123d import export_step
 
 from core.project import Project, load_project
+from core.sheet import flat_report
 from modules.m4_concepts.dfm_check import DfmCheckResult, check_concept_dfm, run_rules
 from schemas.pipeline import ConceptArtifact, ConceptParameters
 
@@ -67,6 +68,10 @@ def generate_concept(
         "rules": [item.model_dump(mode="json") for item in run_rules(params, features, project)],
         "rules_not_used": [name for name in project.family.rules if name not in project.spec.dfm.rules],
     }, indent=2), encoding="utf-8")
+    if sheet := project.family.sheets.get(params.template_name):
+        source = project.spec.k_factor
+        (out_dir / f"{params.concept_id}_flat.json").write_text(json.dumps(
+            flat_report(sheet, params, project.lookup(source) if source else None), indent=2), encoding="utf-8")
     review = project.spec.cad_review
     tags = {region.tag for region in regions}
     if review.missing_locators and not set(review.locating_features) <= tags:

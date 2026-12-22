@@ -59,6 +59,46 @@ templates:
                         bolt_hole_dia_mm, bolt_spacing_mm, bolt_from_upright_mm]
     editable: *plain
 
+  # TRIAL: shapes described as data. core/sheet.py builds them, so they need no code of their own.
+  # t is the sheet thickness and R the inside bend radius. Lengths are flat lengths, without the bend.
+  plain_L_sheet:
+    label: Plain L (sheet description)
+    parameters: *plain
+    editable: *plain
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t + R, 0, 0]
+      panels:
+        base: {length: base_length_mm - t - R, width: base_width_mm}
+        upright: {joins: base, edge: start, bend: up, bend_tag: base_bend, length: height_mm - t - R}
+      holes:
+        - {tag: bolt_hole_left, panel: base, at: [bolt_from_upright_mm - R, -bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+        - {tag: bolt_hole_right, panel: base, at: [bolt_from_upright_mm - R, bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+      faces:
+        base_bottom: {panel: base, side: bottom}
+        upright_outer_face: {panel: upright, side: bottom}
+  z_sheet:
+    label: Z bracket (sheet description)
+    parameters: &z [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
+                    inside_bend_radius_mm, bolt_hole_dia_mm, bolt_spacing_mm]
+    editable: *z
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      panels:
+        base: {length: base_length_mm - t - R, width: base_width_mm}
+        web: {joins: base, edge: end, bend: up, length: height_mm - 2 * t - 2 * R}
+        top: {joins: web, edge: end, bend: down, length: top_flange_length_mm - t - R}
+      holes:
+        - {tag: base_hole_left, panel: base, at: [(base_length_mm - t - R) / 2, bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+        - {tag: base_hole_right, panel: base, at: [(base_length_mm - t - R) / 2, -bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+        - {tag: top_hole_left, panel: top, at: [(top_flange_length_mm - t - R) / 2, bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+        - {tag: top_hole_right, panel: top, at: [(top_flange_length_mm - t - R) / 2, -bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+      faces:
+        base_bottom: {panel: base, side: bottom}
+        top_face: {panel: top, side: top}
+
 # Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
 aliases:
   bolt_hole_dia_mm: [bolt hole diameter, bolt hole]

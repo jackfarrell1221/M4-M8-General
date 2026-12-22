@@ -183,3 +183,16 @@ The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge make
 
 - Restart the workbench after editing a project file, because it keeps the loaded copy.
 - The test sheet download is now called `working-load-test-draft.md`.
+
+## 10. Trial: parts described as bent sheet (branch `sheet-description`)
+
+Jack asked on 22 December for a trial of this. It is not approved as the new method.
+
+A shape can be listed in `family.yaml` as flat panels, 90 degree bends and holes, with sizes given as formulas of its dimensions. `core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from that one description.
+
+- `plain_L_sheet` gives the same solid as the coded `plain_L` at three sets of dimensions, with the same mass, size, hole distances, tags and forming results.
+- It runs M4 to M8 without solving, and all three decks pass preflight. The mesh differs slightly: 194,041 nodes against 194,118. M5 stress moves by 0.8%, stiffness by up to 0.2%.
+- `z_sheet`, a Z bracket, was added as data only. Its volume agrees with a hand calculation. It has not been through M5 to M8, because no project uses it.
+- The flat size needs a K-factor for the sheet and press. None is stated, so the L-bracket blank is only given as a range, 134.0 to 135.1 mm by 100 mm.
+
+**Limits:** bends are 90 degrees only. No bend relief, slots, ribs, embosses or gussets. The description lives in the family pack, not in the project file, because saved concepts are checked against the pack.

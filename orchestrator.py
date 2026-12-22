@@ -116,6 +116,8 @@ def _run_m4_to_m8_pipeline(
         )
         concepts_with_dfm.append((artifact, dfm))
         generated_paths.extend([Path(artifact.step_path), Path(artifact.script_path)])
+        if (flat := m4_dir / f"{params.concept_id}_flat.json").is_file():
+            generated_paths.append(flat)
         m4_summary.append({"artifact": artifact.model_dump(), "dfm": dfm.model_dump()})
         print(
             f"  {params.concept_id:20s} | mass={artifact.mass_g:5.1f} g | "

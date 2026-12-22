@@ -147,6 +147,7 @@ class ProjectFile(Strict):
     load_path: LoadPath
     dfm: Dfm
     cad_review: CadReview = CadReview()
+    k_factor: str | None = None   # path in the requirements file, for the flat pattern of a described sheet
     interfaces: tuple[Interface, ...]
     carried_mass: CarriedMass | None = None
     deck: DeckText = DeckText()

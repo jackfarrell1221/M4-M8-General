@@ -86,7 +86,8 @@ class Parameter(Limits):
 
 class Template(Strict):
     label: str
-    builder: str
+    builder: str | None = None   # a function in the pack's templates.py
+    sheet: dict | None = None    # or a description that core/sheet.py builds
     parameters: tuple[str, ...]
     editable: tuple[str, ...] = ()
     options: tuple[str, ...] = ()
@@ -106,6 +107,8 @@ class FamilyFile(Strict):
     @model_validator(mode="after")
     def references_exist(self):
         for name, template in self.templates.items():
+            if (template.builder is None) == (template.sheet is None):
+                raise ValueError(f"template {name} needs either a builder or a sheet description")
             if unknown := set(template.parameters) - self.parameters.keys():
                 raise ValueError(f"template {name} uses undeclared parameters {sorted(unknown)}")
             if unknown := set(template.editable) - set(template.parameters):
@@ -142,7 +145,10 @@ class Family:
         self.interface_rules: InterfaceRules = self._read(InterfaceRules, "interfaces.yaml")
         self.recipe: CaeRecipe = self._read(CaeRecipe, "cae_recipe.yaml")
         from core.features import RuleFile  # features.py builds on this module
+        from core.sheet import read_sheet
         self.rules = self._read(RuleFile, "dfm_rules.yaml").rules
+        self.sheets = {name: read_sheet(item.sheet, item.parameters, f"{self.path}: templates.{name}.sheet")
+                       for name, item in self.spec.templates.items() if item.sheet is not None}
 
     def _read(self, model: type[BaseModel], name: str):
         path = self.folder / name
@@ -157,6 +163,9 @@ class Family:
         return self.spec.templates[name]
 
     def builder(self, name: str) -> Callable:
+        if name in self.sheets:
+            from core.sheet import sheet_builder
+            return sheet_builder(self.sheets[name])
         module = importlib.import_module(f"families.{self.folder.name}.templates")
         function = self.template(name).builder
         if not hasattr(module, function):
