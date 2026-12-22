@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import Event, Thread
 from uuid import uuid4
 
-from modules.m7_dvp.evidence import case_model_inputs, read_plan
+from modules.m7_dvp.evidence import case_model_inputs, is_working_load, read_plan
 from modules.m8_cae_prep.working_load import ASSEMBLY_DECK, ASSEMBLY_DIR, reviewed_assembly
 
 
@@ -84,7 +84,7 @@ class SolveQueue:
                     raise ValueError("There is no paused or interrupted queue to resume.")
                 if report["plan_sha256"] != digest or any(
                     row["model_inputs"] != case_model_inputs(run, concept, cases[row["activity_id"]]["load_case_id"],
-                        file_hashes=file_hashes, assembly=assembly if row["load_case_id"] == "PER_WORK" else None)
+                        file_hashes=file_hashes, assembly=assembly if is_working_load(cases[row["activity_id"]]) else None)
                     for row in report["decks"]
                 ):
                     raise ValueError("The plan or model inputs changed. Start a new queue for this model.")
@@ -101,7 +101,7 @@ class SolveQueue:
                 saved_inputs = {}
                 for aid in list(cases) if activity_ids is None else activity_ids:
                     load_case = cases[aid]["load_case_id"]
-                    working_assembly = assembly if load_case == "PER_WORK" else None
+                    working_assembly = assembly if is_working_load(cases[aid]) else None
                     inputs = case_model_inputs(run, concept, load_case, file_hashes=file_hashes, assembly=working_assembly)
                     deck = f"{ASSEMBLY_DIR}/{ASSEMBLY_DECK}" if working_assembly else f"m8_cae/{concept}_{load_case}.inp"
                     if inputs[deck] is not None:
@@ -156,7 +156,7 @@ class SolveQueue:
                 record = None
                 detail = ""
                 try:
-                    assembly = (reviewed_assembly(run) if row["load_case_id"] == "PER_WORK"
+                    assembly = (reviewed_assembly(run) if is_working_load(cases[row["activity_id"]])
                                 and not report["allow_exploratory"] else None)
                     if read_plan(run)[1] != report["plan_sha256"] or row["model_inputs"] != case_model_inputs(
                         run, concept, row["load_case_id"], assembly=assembly

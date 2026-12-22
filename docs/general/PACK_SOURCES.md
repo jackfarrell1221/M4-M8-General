@@ -1,0 +1,16 @@
+# Sources for the formed bolted bracket pack
+
+The pack is a DRAFT. No engineer has approved it. The full research note, with links, is
+[Industry basis for the bracket cases](https://claude.ai/artifact/CXAC2jT837CDyP5VvNJXvj).
+
+| Content | Basis | Status |
+|---|---|---|
+| Inside bend radius 1.0t | HLH bending guide | Guide, not a controlled standard |
+| Hole to bend 2.5t + R | Epocrafter, Hulk Metal and Atlas guides. They measure from the bend tangent line | The seat riser measures from another line. Open point |
+| Hole to edge 2t | PTC Creo default, Xometry | Guide |
+| Flange length 4t | The Fabricator, Protolabs | Guide |
+| Bolt centre to edge 1.2 d, bolt spacing 2.4 d | EN 1993-1-8 summary. Spacing is 2.2 d along the load and 2.4 d across it | Building-steel standard, used as screening advice |
+| Failure modes | Published bracket failure studies, SSAB bending advice, weld-nut test procedure | Springback and edge corrosion are engineering judgement |
+| Random vibration and shock tests | ISO 16750-3 (2007 and 2012 text), VW 80000 (December 2022) | The 2023 edition of ISO 16750-3 was not available |
+
+The pack holds no ratings and no load values. A project states its own loads and limits.

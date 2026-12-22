@@ -1,0 +1,17 @@
+# Common physical tests for the family. A project adds the requirement, load, sample count and limits.
+library:
+  random_vibration:
+    name: Random vibration endurance test
+    instrumentation: [Shaker with controlled profile, Accelerometers, Dye penetrant or MPI, Torque audit]
+  mechanical_shock:
+    name: Mechanical shock test
+    instrumentation: [Shock table, Accelerometers, Visual and crack inspection]
+  load_unload:
+    name: Static load and unload test
+    instrumentation: [Load cell, Displacement measurement]
+  first_article:
+    name: First-article dimensional inspection
+    instrumentation: [CMM or 3D scanner, Thickness gauge]
+  steel_coupons:
+    name: Tensile coupons from the production sheet, in both rolling directions
+    instrumentation: [Tensile test machine, Extensometer]

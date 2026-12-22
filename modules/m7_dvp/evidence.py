@@ -149,9 +149,19 @@ def _save(run: Path, record: dict) -> dict:
     return record
 
 
-def _apply_working_load_acceptance(record: dict) -> None:
+def is_working_load(activity: dict | None) -> bool:
+    """A CAE case that removes its load measures permanent set, so it needs the reviewed assembly model."""
+    return bool(activity and activity.get("unload_after_load"))
+
+
+def _working_load_ids(plan: dict) -> set[str]:
+    return {item["dvp_id"] for item in plan.get("cae_load_cases", []) if is_working_load(item)}
+
+
+def apply_working_load_acceptance(record: dict) -> None:
+    """An elastic model returns to zero when the load is removed, so its residual displacement proves nothing."""
     solver = record.get("solver_result")
-    if record["activity_id"] != "DVP-04-WORK" or not solver or not solver.get("completed"):
+    if not solver or not solver.get("completed"):
         return
     # The older generated working-load decks omitted plasticity when the
     # material curve was unvalidated. New records identify the executed deck.
@@ -177,12 +187,14 @@ def record_report(run: Path, submission: EvidenceSubmission) -> dict:
         if criterion is None:
             raise ValueError("Choose a criterion linked to this requirement and activity.")
         record["criterion"] = criterion["text"]
-        if req_id == "SRB-PER-001" and submission.outcome == "NOT_APPLICABLE":
+        working_loads = _working_load_ids(plan)
+        if submission.outcome == "NOT_APPLICABLE" and any(
+                req_id in item["req_ids"] for item in plan["cae_load_cases"] if item["dvp_id"] in working_loads):
             raise ValueError("The working-load acceptance criteria require evidence under this DVP.")
-        if req_id == "SRB-PER-001" and activity["dvp_id"] == "DVP-04-WORK" and submission.outcome == "PASSED":
+        if activity["dvp_id"] in working_loads and submission.outcome == "PASSED":
             current = evidence_view(run, plan, digest)["records"]
             solver = max((item for item in current.values()
-                          if item["activity_id"] == "DVP-04-WORK" and item.get("working_load_assembly")
+                          if item["activity_id"] == activity["dvp_id"] and item.get("working_load_assembly")
                           and not item["stale"] and (item.get("solver_result") or {}).get("completed")),
                          key=lambda item: (item["recorded_at"], item["id"]), default=None)
             checks = (solver or {}).get("solver_result", {}).get("acceptance_results", [])
@@ -213,7 +225,7 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
         raise ValueError("Invalid deck filename in the saved verification plan.")
     record = _new_record(run, activity, digest, activity["req_ids"], "CALCULIX")
     assembly = None
-    if activity["load_case_id"] == "PER_WORK" and not allow_exploratory:
+    if is_working_load(activity) and not allow_exploratory:
         assembly = reviewed_assembly(run)
         if not assembly:
             readiness = working_load_readiness(run)
@@ -296,12 +308,12 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
                 observed_result=result.message or result.acceptance_status,
                 solver_result=result.model_dump(mode="json"),
             )
-            if activity["load_case_id"] == "PER_WORK":
+            if is_working_load(activity):
                 cards = {line.partition(",")[0].strip().upper()
                          for line in execution_deck.read_text(encoding="utf-8").splitlines()
                          if line.lstrip().startswith("*")}
                 record["solver_result"]["elastic_only"] = not assembly and "*ELASTIC" in cards and "*PLASTIC" not in cards
-                _apply_working_load_acceptance(record)
+                apply_working_load_acceptance(record)
         except OSError as exc:
             record.update(outcome="BLOCKED", observed_result=f"CalculiX could not start: {exc}")
         for suffix in (".dat", ".sta", ".frd"):
@@ -355,7 +367,7 @@ def evidence_view(run: Path, plan: dict, digest: str) -> dict:
         if not path.is_symlink():
             record = json.loads(path.read_text(encoding="utf-8"))
             if record["run_id"] == run.name:
-                _apply_working_load_acceptance(record)
+                apply_working_load_acceptance(record)
                 reason = "Earlier plan" if is_stale(record) else ""
                 if not reason and record["source"] == "CALCULIX" and (record.get("solver_result") or {}).get("completed"):
                     activity = current_activities.get(record["activity_id"])
@@ -373,14 +385,15 @@ def evidence_view(run: Path, plan: dict, digest: str) -> dict:
                             if reviewed:
                                 earlier_reviewed_models.add((req_id, record["activity_id"]))
                 records[record["id"]] = {**record, "stale": bool(reason), "stale_reason": reason}
-    active_solver = max((item for item in records.values()
-                         if item["activity_id"] == "DVP-04-WORK" and item.get("working_load_assembly")
-                         and not item["stale"] and (item.get("solver_result") or {}).get("completed")),
-                        key=lambda item: (item["recorded_at"], item["id"]), default=None)
+    active_solvers: dict[str, dict] = {}
+    for item in sorted(records.values(), key=lambda item: (item["recorded_at"], item["id"])):
+        if (item.get("working_load_assembly") and not item["stale"]
+                and (item.get("solver_result") or {}).get("completed")):
+            active_solvers[item["activity_id"]] = item
     for record in records.values():
-        source = record.get("source_solver_id")
-        if source and source != (active_solver or {}).get("id"):
-            record.update(stale=True, stale_reason="Earlier model" if not active_solver else "Earlier solve")
+        source, active = record.get("source_solver_id"), active_solvers.get(record["activity_id"])
+        if source and source != (active or {}).get("id"):
+            record.update(stale=True, stale_reason="Earlier model" if not active else "Earlier solve")
     dispositions = {"PASSED", "FAILED", "NOT_APPLICABLE"}
     for record in sorted(records.values(), key=lambda item: (item["recorded_at"], item["id"])):
         aid = record["activity_id"]

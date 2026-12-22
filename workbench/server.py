@@ -21,7 +21,7 @@ from urllib.parse import unquote, urlsplit
 
 from core.project import load_project, run_project
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
-from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, read_plan, record_report, solve_and_record
+from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, is_working_load, read_plan, record_report, solve_and_record
 from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
 from modules.m8_cae_prep.preflight import current_preflight, run_m8_preflight
 from modules.m8_cae_prep.working_load import (
@@ -180,7 +180,7 @@ def run_detail(path: Path, *, active: bool) -> dict:
         "dfmea": dfmea,
         "dfmea_suggestions": {
             item["item_id"]: suggestion for item in dfmea
-            if (suggestion := propose_review_ratings(item)) is not None
+            if (suggestion := propose_review_ratings(item, run_project(path))) is not None
         },
         "dfmea_reviews": review_history,
         "dfmea_evidence_options": {
@@ -193,9 +193,9 @@ def run_detail(path: Path, *, active: bool) -> dict:
         "mesh": mesh,
         "preflight": current_preflight(mesh_dir, mesh.get("concept_id"), dvp.get("cae_load_cases", []),
                                         read_json(mesh_dir / "preflight_report.json", {})),
-        "working_load_readiness": working_load_readiness(path, ROOT / "inputs" / "cae_sop.yaml")
-        if any(item["load_case_id"] == "PER_WORK" for item in dvp.get("cae_load_cases", [])) else None,
-        "working_load_assembly": reviewed_assembly(path, ROOT / "inputs" / "cae_sop.yaml"),
+        "working_load_readiness": working_load_readiness(path)
+        if any(map(is_working_load, dvp.get("cae_load_cases", []))) else None,
+        "working_load_assembly": reviewed_assembly(path),
         "solve_batch": read_json(path / "m8_cae" / "solve_batch.json", {}),
         "solve_queue": read_json(path / QUEUE_FILE, {}),
         "audit": entries(path / "ai_log.jsonl"),
@@ -644,11 +644,11 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError("Enter the reviewing engineer and review reference and confirm the assembly checks.")
                         plan, _ = read_plan(path)
                         work = next((item for item in plan.get("cae_load_cases", [])
-                                     if item["load_case_id"] == "PER_WORK"), None)
+                                     if is_working_load(item)), None)
                         if not work:
-                            raise ValueError("This run has no C5 working-load activity.")
+                            raise ValueError("This run has no working-load activity.")
                         review = review_assembly(path, reviewer=reviewer.strip(), reference=reference.strip(),
-                            force_z=work["force_vector_N"][2], sop_path=ROOT / "inputs" / "cae_sop.yaml")
+                            force_z=work["force_vector_N"][2])
                         write_json(path / ASSEMBLY_REVIEW, review)
                         for name in review["files"]:
                             refresh_manifest_artifact(path, path / ASSEMBLY_DIR / name)
@@ -716,8 +716,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(detail)
                 elif len(parts) == 4 and parts[3] == "working-load-test-sheet":
                     plan, _ = read_plan(path)
-                    self.send_bytes(working_load_test_sheet(path.name, plan).encode(), "text/markdown; charset=utf-8",
-                                    download="DVP-11-working-load-draft.md")
+                    self.send_bytes(working_load_test_sheet(path.name, plan, run_project(path)).encode(), "text/markdown; charset=utf-8",
+                                    download="working-load-test-draft.md")
                 elif len(parts) == 5 and parts[3] == "geometry" and SAFE_NAME.fullmatch(parts[4]):
                     file = path / "m4_concepts" / (parts[4] + ".step")
                     with self.server.geometry_lock:

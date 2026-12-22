@@ -1,0 +1,123 @@
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+from core.content import fill
+from core.family import ConfigError
+from core.project import PROJECTS, load_project
+from modules.m6_dfmea.dfmea_generator import generate_dfmea
+from modules.m6_dfmea.review import propose_review_ratings
+from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
+from modules.m7_dvp.working_load_test_sheet import working_load_test_sheet
+from schemas.pipeline import ConceptArtifact
+
+BASELINE = Path("baseline/c5")
+
+
+class TestPackContent(unittest.TestCase):
+    def project(self, edit=None, name="load_cases.yaml", project_edit=None):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        shutil.copytree(PROJECTS / "seat_riser", folder / "part")
+        for file, change in ((name, edit), ("project.yaml", project_edit)):
+            if change:
+                path = folder / "part" / file
+                data = yaml.safe_load(path.read_text(encoding="utf-8"))
+                change(data)
+                path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        return load_project(folder / "part" / "project.yaml")
+
+    def concept(self):
+        saved = json.loads((BASELINE / "m4_concepts" / "m4_summary.json").read_text(encoding="utf-8"))
+        return ConceptArtifact.model_validate(saved[0]["artifact"])
+
+    def test_c5_failure_modes_and_plan_are_unchanged(self):
+        rows = generate_dfmea(self.concept())
+        saved = json.loads((BASELINE / "m6_dfmea" / "C5_gusseted_L_2p8_dfmea.json").read_text(encoding="utf-8"))
+        self.assertEqual([row.model_dump() for row in rows], saved)
+        plan = generate_dvp_from_spec(dfmea_rows=rows)
+        self.assertEqual((len(rows), len(plan.cae_load_cases), len(plan.physical_tests), len(plan.rtm_links)),
+                         (10, 8, 6, 94))
+
+    def test_a_missing_required_case_is_refused(self):
+        def drop(data):
+            data["must_be_planned"].append("PER_WORK")
+            data["cases"].pop(0)
+        with self.assertRaisesRegex(ValueError, "without planned evidence.*PER_WORK"):
+            generate_dvp_from_spec(self.project(drop))
+        with self.assertRaisesRegex(ValueError, "missing load case LC9"):
+            generate_dvp_from_spec(self.project(lambda data: data["must_be_planned"].append("LC9")))
+
+    def test_a_link_to_an_unknown_requirement_is_refused(self):
+        def unknown(data):
+            data["modes"][0]["function_and_req_ids"] = ["SRB-XXX-001"]
+        project = self.project(unknown, "failure_modes.yaml")
+        with self.assertRaisesRegex(ValueError, "unknown requirements.*SRB-XXX-001"):
+            generate_dvp_from_spec(project, dfmea_rows=generate_dfmea(self.concept(), project=project))
+
+    def test_an_unrated_mode_stays_open(self):
+        def unrate(data):
+            del data["modes"][0]["starting_ratings"], data["modes"][0]["severity"]
+        project = self.project(unrate, "failure_modes.yaml")
+        row = generate_dfmea(self.concept(), project=project)[0]
+        self.assertEqual((row.severity, row.occurrence, row.detection, row.action_priority),
+                         (None, None, None, "PENDING_REVIEW"))
+        self.assertIsNone(propose_review_ratings(row.model_dump(), project))
+
+    def test_a_pack_mode_starts_without_ratings(self):
+        def add(data):
+            data["modes"].append({"from": "edge_tear", "item_id": "NEW-1", "function_and_req_ids": ["SRB-MFG-003"],
+                                  "failure_effect": "Part comes loose", "linked_dvp_id": "DVP-01-DFM"})
+        project = self.project(add, "failure_modes.yaml")
+        row = generate_dfmea(self.concept(), project=project)[-1]
+        self.assertEqual(row.failure_mode, "Sheet tears from a bolt hole to the edge")
+        self.assertIsNone(row.severity)
+        for mode in yaml.safe_load((project.family.folder / "failure_modes.yaml").read_text(encoding="utf-8"))["library"].values():
+            self.assertFalse({"severity", "starting_ratings"} & mode.keys())
+        with self.assertRaisesRegex(ConfigError, "no entry 'rust'"):
+            self.project(lambda data: data["modes"].append({"from": "rust"}), "failure_modes.yaml")
+
+    def test_a_project_with_no_crash_cases_runs(self):
+        def static_only(data):
+            data["must_be_planned"] = []
+            data["cases"] = [case for case in data["cases"] if not case["load_case_id"].startswith("LC")]
+        plan = generate_dvp_from_spec(self.project(static_only))
+        self.assertEqual(len(plan.cae_load_cases), 4)
+
+    def test_only_declared_fields_fill_a_text(self):
+        project = load_project()
+        self.assertEqual(project.fill("< {material.min_yield_MPa:g} MPa"), "< 355 MPa")
+        with self.assertRaises(ConfigError):
+            project.fill("{material.no_such_value}")
+        for text in ("{material.min_yield_MPa + 1}", "{0}", "{material!r}", "{", "}"):
+            with self.assertRaises(ConfigError):
+                fill(text, project.lookup)
+
+    def test_a_load_at_the_carried_mass_adds_its_moment(self):
+        def offset(data):
+            mass = data["carried_mass"]
+            del mass["height_mm"]
+            mass["offset_mm"] = "assumptions.A17.rear_xyz_mm"
+        def at_mass(data):
+            data["cases"][0]["applied_at"] = "carried_mass"
+        project = self.project(at_mass, project_edit=offset)
+        x, y, z = project.lookup("assumptions.A17.rear_xyz_mm")
+        case = generate_dvp_from_spec(project).cae_load_cases[0]
+        self.assertEqual(case.force_vector_N, (0.0, 0.0, -250.0))
+        self.assertAlmostEqual(case.moment_vector_Nm[0], -y * 250.0 / 1000.0)
+        self.assertAlmostEqual(case.moment_vector_Nm[1], x * 250.0 / 1000.0)
+
+    def test_the_test_sheet_needs_an_unloading_case(self):
+        plan = json.loads(generate_dvp_from_spec().model_dump_json())
+        self.assertIn("SRB-PER-001 • DVP-11-UTM-RIG", working_load_test_sheet("run", plan))
+        plan["cae_load_cases"] = plan["cae_load_cases"][1:]
+        with self.assertRaisesRegex(ValueError, "no working-load rig test"):
+            working_load_test_sheet("run", plan)
+
+
+if __name__ == "__main__":
+    unittest.main()

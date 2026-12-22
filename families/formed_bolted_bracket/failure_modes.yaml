@@ -1,0 +1,55 @@
+# Failure modes of formed, bolted sheet brackets. A project picks the ones its features can suffer:
+#   - {from: yield, item_id: ..., function_and_req_ids: [...], failure_effect: ..., linked_dvp_id: ...}
+# No entry here has a rating. Severity, occurrence and detection belong to the engineer.
+# Sources are listed in docs/general/PACK_SOURCES.md.
+library:
+  yield:                       # every bracket
+    failure_mode: Yields or keeps a permanent set at a bend or a bolt
+    failure_cause: Section too thin or lever arm too long for the peak load
+    prevention_control: Inside bend radius, hole-to-bend and hole-to-edge rules, with a static strength case
+    detection_control: Static load case, then a load and unload test
+  bend_fatigue:                # a bend under vibration
+    failure_mode: Fatigue crack starts at the inside of a bend
+    failure_cause: Repeated bending stress at a tight radius or a burred edge
+    prevention_control: Inside bend radius rule and burr kept on the inside of the bend
+    detection_control: Vibration test with crack inspection afterwards
+  resonance:                   # a carried mass
+    failure_mode: First mode falls in the excitation range and raises the load
+    failure_cause: Low stiffness for the mass carried
+    prevention_control: Modal case during concept screening
+    detection_control: Modal case, then a vibration sweep on the assembly
+  bolt_loosening:              # bolted joints
+    failure_mode: Bolt loosens after the joint slips sideways
+    failure_cause: Clamp force too low for the side load, or settling of the joint
+    prevention_control: Slip check of the joint at the specified tightening torque
+    detection_control: Torque audit after the vibration test
+  edge_tear:                   # bolted holes
+    failure_mode: Sheet tears from a bolt hole to the edge
+    failure_cause: Hole too close to the sheet edge
+    prevention_control: Hole-to-edge and bolt centre-to-edge rules
+    detection_control: Strength test to failure
+  hole_distortion:             # holes near a bend
+    failure_mode: Hole distorts when the nearby bend is formed
+    failure_cause: Hole too close to the bend
+    prevention_control: Hole-to-bend rule
+    detection_control: First-article measurement of the holes
+  bend_crack:                  # tight bends
+    failure_mode: Bend cracks during forming
+    failure_cause: Radius too tight for the steel, or a burr on the outside of the bend
+    prevention_control: Inside bend radius rule and burr direction on the drawing
+    detection_control: Bend coupon and visual check of the first parts
+  springback:                  # every bend
+    failure_mode: Springback moves the loaded face out of position
+    failure_cause: Variation in sheet strength, thickness or bend tooling
+    prevention_control: Overbend compensation in the tool
+    detection_control: First-article measurement of the bend angle and loaded face
+  edge_corrosion:              # coated steel
+    failure_mode: Corrosion starts at cut edges
+    failure_cause: Thin or missing coating at sheared edges
+    prevention_control: Coating specified for the cut edges
+    detection_control: Coating check and corrosion test
+  weld_nut:                    # weld nuts only
+    failure_mode: Weld nut pushes out or spins
+    failure_cause: Incomplete projection fusion
+    prevention_control: Locked weld schedule for the sheet and nut pair
+    detection_control: Push-out and torque test

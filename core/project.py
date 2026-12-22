@@ -10,6 +10,7 @@ from typing import Literal
 import yaml
 from pydantic import Field, model_validator
 
+from core.content import FILES, fill, force_vector, read_content
 from core.features import RuleUse
 from core.family import (
     FAMILIES, IDENTITY, ROOT, ConfigError, Control, Family, Limits, Strict, load_family, parse, read_yaml,
@@ -168,7 +169,7 @@ class Project:
     """A validated project with its family pack and approved inputs."""
 
     def __init__(self, path: Path, families: Path = FAMILIES):
-        self.path = path
+        self.path, self.folder = path, path.parent
         self.spec: ProjectFile = parse(ProjectFile, read_yaml(path), path)
         self.id = self.spec.id
         self.family: Family = load_family(self.spec.family, families)
@@ -194,6 +195,8 @@ class Project:
         for file in (self.requirements_path, self.sop_path):
             if not file.is_file():
                 raise ConfigError(f"{path}: file not found: {file}")
+        self.failure_modes, self.load_cases, self.verification = (
+            read_content(name, self.folder, self.family.folder) for name in FILES)
 
     @property
     def requirements_path(self) -> Path:
@@ -252,6 +255,27 @@ class Project:
             place = getattr(params, key)
             path = choices.get(place, path)
         return place or "envelope", self.lookup(path)
+
+    def fill(self, text: str, **extra) -> str:
+        """Fill the fields of a text from the requirements file, or from a named object such as concept."""
+        def value_of(path: str):
+            first, _, rest = path.partition(".")
+            if first not in extra:
+                return self.lookup(path)
+            if rest not in extra[first]:
+                raise ConfigError(f"{self.path}: '{path}' is not a declared field.")
+            return extra[first][rest]
+        return fill(text, value_of)
+
+    def requirement_ids(self, source) -> list[str]:
+        """Requirement IDs given directly, or by paths to lists of them."""
+        result = []
+        for item in [source] if isinstance(source, str) else source:
+            result += self.lookup(item) if "." in item else [item]
+        return result
+
+    def case_force(self, case) -> tuple[float, float, float]:
+        return force_vector(case.force, self, case.load_case_id)
 
     def interfaces(self, *roles: str) -> list[Interface]:
         return [item for item in self.spec.interfaces if not roles or item.role in roles]
@@ -318,7 +342,7 @@ class Project:
 
     def input_files(self) -> list[Path]:
         """Every data file that decides a run's inputs."""
-        own = sorted(path for path in self.path.parent.iterdir() if path.suffix in {".yaml", ".json"})
+        own = sorted(path for path in self.folder.iterdir() if path.suffix in {".yaml", ".json"})
         return [self.requirements_path, self.sop_path, *own,
                 *(path for path in self.family.files() if path.suffix == ".yaml")]
 

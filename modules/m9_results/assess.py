@@ -18,7 +18,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from modules.m7_dvp.evidence import _apply_working_load_acceptance, case_model_inputs, read_plan
+from modules.m7_dvp.evidence import apply_working_load_acceptance, case_model_inputs, read_plan
 from modules.m8_cae_prep.ccx_runner import (
     UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance,
 )
@@ -90,7 +90,7 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
     screening = is_screening_case(activity)
     record = {"activity_id": activity["dvp_id"], "solver_result": copy.deepcopy(solver)}
     if activity.get("unload_after_load") and solver.get("completed"):
-        _apply_working_load_acceptance(record)
+        apply_working_load_acceptance(record)
     captured = {item["metric"]: item for item in record["solver_result"].get("acceptance_results", [])}
     completed = solver_status == "COMPLETED"
     criteria = []

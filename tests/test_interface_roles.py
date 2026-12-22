@@ -1,4 +1,5 @@
 import copy
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 import yaml
 from build123d import Align, Box, BuildPart, Cylinder, Locations, Mode, Rotation, export_step
 
+from core.content import FILES
 from core.family import ConfigError
 from core.project import PROJECTS, load_project
 from modules.m8_cae_prep.couplings import check_clamp_areas
@@ -81,6 +83,8 @@ class TestInterfaceRoles(unittest.TestCase):
         data["carried_mass"]["interface"] = "unit"
         data.update(changes)
         folder = Path(tempfile.mkdtemp(dir=self.folder))
+        for name in FILES:
+            shutil.copy(PROJECTS / "seat_riser" / name, folder)
         file = folder / "project.yaml"
         file.write_text(yaml.safe_dump(data), encoding="utf-8")
         return load_project(file)

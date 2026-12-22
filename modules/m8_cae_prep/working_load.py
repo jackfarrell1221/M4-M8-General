@@ -1,4 +1,4 @@
-"""Check engineering inputs and prepare minimum-thickness CAD for DVP-04-WORK."""
+"""Check engineering inputs and prepare minimum-thickness CAD for a case that removes its load."""
 
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ from pathlib import Path
 
 import yaml
 
-from core.project import run_project
+from core.content import LoadCase
+from core.project import Project, run_project
 from schemas.pipeline import ConceptParameters
 
 ASSEMBLY_DIR = "m8_cae/working_load_assembly"
 ASSEMBLY_DECK = "working_load.inp"
 ASSEMBLY_REVIEW = f"{ASSEMBLY_DIR}/review.json"
-DEFAULT_SOP = Path("inputs/cae_sop.yaml")
 
 
 def _file_sha256(path: Path) -> str:
@@ -25,7 +25,8 @@ def _file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def reviewed_assembly(run: Path, sop_path: Path = DEFAULT_SOP) -> dict | None:
+def reviewed_assembly(run: Path, sop_path: Path | None = None) -> dict | None:
+    sop_path = sop_path or run_project(run).sop_path
     folder = run / ASSEMBLY_DIR
     review_path = run / ASSEMBLY_REVIEW
     if folder.is_symlink() or review_path.is_symlink():
@@ -49,9 +50,10 @@ def reviewed_assembly(run: Path, sop_path: Path = DEFAULT_SOP) -> dict | None:
 
 
 def review_assembly(run: Path, *, reviewer: str, reference: str, force_z: float,
-                    sop_path: Path = DEFAULT_SOP) -> dict:
+                    sop_path: Path | None = None) -> dict:
     from modules.m8_cae_prep.preflight import inspect_calculix_deck
 
+    sop_path = sop_path or run_project(run).sop_path
     sop_digest = _file_sha256(sop_path)
     plan_digest = _file_sha256(run / "m7_dvp/dvp_package.json")
     readiness = working_load_readiness(run, sop_path)
@@ -113,11 +115,22 @@ def _selected_parameters(run: Path) -> ConceptParameters | None:
     return run_project(run).concept(json.loads(metadata.read_bytes())["parameters"]) if metadata.is_file() else None
 
 
-def working_load_readiness(run: Path, sop_path: Path = Path("inputs/cae_sop.yaml")) -> dict:
+def working_load_case(project: Project) -> LoadCase:
+    """The project's case that removes its load."""
+    case = next((item for item in project.load_cases.cases if item.unload_after_load), None)
+    if case is None or project.verification.working_load is None:
+        raise ValueError("This project has no working-load case with a detailed assembly model.")
+    return case
+
+
+def working_load_readiness(run: Path, sop_path: Path | None = None) -> dict:
     """Report missing inputs separately from the still-unassembled verification deck."""
-    sop = yaml.safe_load(sop_path.read_text(encoding="utf-8"))
+    project = run_project(run)
+    activity = working_load_case(project).dvp_id
+    sop = yaml.safe_load((sop_path or project.sop_path).read_text(encoding="utf-8"))
+    joints = [f"{item.id}_joint" for item in project.coupled]
     verification = sop.get("working_load_verification", {})
-    problems: dict[str, list[str]] = {group: [] for group in ("thickness", "material", "floor_joint", "track_joint", "fixture")}
+    problems: dict[str, list[str]] = {group: [] for group in ("thickness", "material", *joints, "fixture")}
     references = {
         "thickness": {"tolerance_reference": "Applicable steel standard or purchase tolerance, including revision and table."},
         "material": {
@@ -125,20 +138,7 @@ def working_load_readiness(run: Path, sop_path: Path = Path("inputs/cae_sop.yaml
             "material_lot_and_orientation": "Steel grade, heat or lot, and coupon rolling orientation.",
             "reviewed_by": "Engineer who approved the coupon curve for this use.",
         },
-        "floor_joint": {
-            "drawing_reference": "Installed floor bolt, washer or head, grip and floor stack drawing.",
-            "preload_reference": "Floor bolt clamp force basis from joint calculation or measurement.",
-        },
-        "track_joint": {
-            "drawing_reference": "Track bolt, washer or head, grip, projection weld-nut and engagement drawing.",
-            "preload_reference": "Track bolt clamp force basis from joint calculation or measurement.",
-            "weld_attachment_reference": "Weld projection pattern and approved joint attachment model or calibrated stiffness.",
-        },
-        "fixture": {
-            "assembly_reference": "Test fixture and track/floor surrogate geometry with mounting datums.",
-            "contact_and_support_reference": "Reviewed contact pairs, friction and restraint definitions.",
-            "measurement_reference": "Load and displacement locations, directions and preload-seated measurement datum.",
-        },
+        **project.verification.working_load.references,
     }
     for group, fields in references.items():
         values = verification.get(group) or {}
@@ -159,16 +159,16 @@ def working_load_readiness(run: Path, sop_path: Path = Path("inputs/cae_sop.yaml
 
     material = sop.get("material_model", {})
     if material.get("plastic_curve_validated") is not True:
-        problems["material"].append("Approval of the elastic–plastic curve for DVP-04-WORK.")
+        problems["material"].append(f"Approval of the elastic–plastic curve for {activity}.")
     if issue := _curve_issue(material.get("plastic_curve_true_stress_MPa_plastic_strain")):
         problems["material"].append(issue)
-    for joint in ("floor_joint", "track_joint"):
+    for joint in joints:
         if not _positive_number((verification.get(joint) or {}).get("preload_N")):
             problems[joint].append("Approved bolt preload in newtons for the installed joint.")
 
     missing = {group: issues for group, issues in problems.items() if issues}
     return {
-        "activity_id": "DVP-04-WORK",
+        "activity_id": activity,
         "status": "INPUTS_MISSING" if missing else "ASSEMBLY_REQUIRED",
         "selected_nominal_mm": parameters.thickness_mm if parameters else None,
         "minimum_mm": minimum if not problems["thickness"] else None,
@@ -178,7 +178,7 @@ def working_load_readiness(run: Path, sop_path: Path = Path("inputs/cae_sop.yaml
     }
 
 
-def prepare_minimum_bracket(run: Path, out_dir: Path, sop_path: Path) -> Path:
+def prepare_minimum_bracket(run: Path, out_dir: Path, sop_path: Path | None = None) -> Path:
     """Export candidate CAD at the approved lower gauge for fixture assembly."""
     readiness = working_load_readiness(run, sop_path)
     if issues := readiness["missing"].get("thickness"):
@@ -192,14 +192,14 @@ def prepare_minimum_bracket(run: Path, out_dir: Path, sop_path: Path) -> Path:
         "thickness_mm": readiness["minimum_mm"],
         "concept_id": nominal.concept_id + "_min_thickness",
     })
-    artifact, _ = generate_concept(minimum_params, out_dir=out_dir)
+    artifact, _ = generate_concept(minimum_params, out_dir=out_dir, project=run_project(run))
     return Path(artifact.step_path)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--sop", type=Path, default=Path("inputs/cae_sop.yaml"))
+    parser.add_argument("--sop", type=Path)
     parser.add_argument("--export-cad", type=Path, metavar="OUTPUT_DIRECTORY")
     options = parser.parse_args()
     print(json.dumps(working_load_readiness(options.run, options.sop), indent=2))
