@@ -7,14 +7,7 @@
           "type": "number"
         },
         "metric": {
-          "enum": [
-            "max_von_mises_MPa",
-            "max_displacement_mm",
-            "residual_displacement_mm",
-            "first_frequency_Hz",
-            "vertical_stiffness_kN_mm",
-            "fore_aft_stiffness_kN_mm"
-          ],
+          "description": "Name of the probe that this check reads",
           "title": "Metric",
           "type": "string"
         },
@@ -158,6 +151,13 @@
           "title": "Name",
           "type": "string"
         },
+        "probes": {
+          "items": {
+            "$ref": "#/$defs/Probe"
+          },
+          "title": "Probes",
+          "type": "array"
+        },
         "report_criteria": {
           "items": {
             "$ref": "#/$defs/ReportCriterion"
@@ -203,6 +203,96 @@
         "acceptance_criterion"
       ],
       "title": "DvpLoadCase",
+      "type": "object"
+    },
+    "Interface": {
+      "additionalProperties": false,
+      "description": "One connection between the bracket and its surroundings.",
+      "properties": {
+        "bears_along": {
+          "anyOf": [
+            {
+              "enum": [
+                "+x",
+                "-x",
+                "+y",
+                "-y",
+                "+z",
+                "-z"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bears Along"
+        },
+        "cases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cases",
+          "type": "array"
+        },
+        "clamp_face": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clamp Face"
+        },
+        "clamp_radius_mm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clamp Radius Mm"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "joint": {
+          "title": "Joint",
+          "type": "string"
+        },
+        "region_tag": {
+          "title": "Region Tag",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "fixed",
+            "loaded",
+            "contact",
+            "datum",
+            "keep_out"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "region_tag",
+        "joint"
+      ],
+      "title": "Interface",
       "type": "object"
     },
     "PlannedVerification": {
@@ -258,6 +348,70 @@
       "title": "PlannedVerification",
       "type": "object"
     },
+    "Probe": {
+      "additionalProperties": false,
+      "description": "One named result: what is read, at which interface and in which direction.",
+      "properties": {
+        "direction": {
+          "anyOf": [
+            {
+              "enum": [
+                "x",
+                "y",
+                "z",
+                "magnitude"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Direction"
+        },
+        "interface": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface"
+        },
+        "kind": {
+          "enum": [
+            "peak_von_mises",
+            "displacement",
+            "residual_displacement",
+            "stiffness",
+            "first_frequency",
+            "plastic_strain"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^\\w+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "unit"
+      ],
+      "title": "Probe",
+      "type": "object"
+    },
     "ReportCriterion": {
       "properties": {
         "id": {
@@ -282,7 +436,7 @@
       "type": "object"
     }
   },
-  "$id": "vaiper.dvp_package/1.0.0",
+  "$id": "vaiper.dvp_package/1.1.0",
   "properties": {
     "cae_load_cases": {
       "items": {
@@ -304,6 +458,13 @@
     "document_id": {
       "title": "Document Id",
       "type": "string"
+    },
+    "interfaces": {
+      "items": {
+        "$ref": "#/$defs/Interface"
+      },
+      "title": "Interfaces",
+      "type": "array"
     },
     "physical_tests": {
       "items": {
@@ -344,7 +505,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.0.0",
+      "default": "1.1.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -363,6 +524,6 @@
     "dfmea_links",
     "rtm_links"
   ],
-  "title": "vaiper.dvp_package 1.0.0",
+  "title": "vaiper.dvp_package 1.1.0",
   "type": "object"
 }

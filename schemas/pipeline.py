@@ -142,11 +142,39 @@ class DfmeaRow(BaseModel):
 
 # --- M7: Requirements to Test Cases (DVP) ---
 
+PROBE_UNITS = {
+    "peak_von_mises": "MPa", "displacement": "mm", "residual_displacement": "mm", "stiffness": "kN/mm",
+    "first_frequency": "Hz", "plastic_strain": "mm/mm",
+}
+
+
+class Probe(BaseModel):
+    """One named result: what is read, at which interface and in which direction."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(pattern=r"^\w+$")
+    kind: Literal["peak_von_mises", "displacement", "residual_displacement", "stiffness", "first_frequency",
+                  "plastic_strain"]
+    interface: str | None = None
+    direction: Literal["x", "y", "z", "magnitude"] | None = None
+    unit: str
+
+    @model_validator(mode="after")
+    def unit_and_place_fit_the_kind(self):
+        if self.unit != PROBE_UNITS[self.kind]:
+            raise ValueError(f"probe '{self.name}' is a {self.kind}, so its unit is {PROBE_UNITS[self.kind]}, not {self.unit}")
+        directions = {"displacement": {"x", "y", "z", "magnitude"}, "residual_displacement": {"magnitude"},
+                      "stiffness": {"x", "y", "z"}}.get(self.kind)
+        if directions is None:
+            if self.interface or self.direction:
+                raise ValueError(f"probe '{self.name}' covers the whole part, so it has no interface or direction")
+        elif not self.interface or self.direction not in directions:
+            raise ValueError(f"probe '{self.name}' needs an interface and a direction out of {sorted(directions)}")
+        return self
+
+
 class AcceptanceCheck(BaseModel):
-    metric: Literal[
-        "max_von_mises_MPa", "max_displacement_mm", "residual_displacement_mm", "first_frequency_Hz",
-        "vertical_stiffness_kN_mm", "fore_aft_stiffness_kN_mm",
-    ]
+    metric: str = Field(description="Name of the probe that this check reads")
     operator: Literal["<", "<=", ">", ">="]
     limit: float
     unit: str
@@ -172,6 +200,7 @@ class DvpLoadCase(BaseModel):
     moment_vector_Nm: tuple[float, float, float] = (0.0, 0.0, 0.0)
     unload_after_load: bool = False
     acceptance_criterion: str
+    probes: list[Probe] = Field(default_factory=list)
     acceptance_checks: list[AcceptanceCheck] = Field(default_factory=list)
     report_criteria: list[ReportCriterion] = Field(default_factory=list)
     acceptance_status: Literal["DEFINED", "PARTIAL", "INCOMPLETE"] = "INCOMPLETE"

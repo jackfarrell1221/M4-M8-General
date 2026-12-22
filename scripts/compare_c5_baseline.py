@@ -32,7 +32,16 @@ class AllowedDifference(NamedTuple):
     reason: str
 
 
-ALLOWED_DIFFERENCES: tuple[AllowedDifference, ...] = ()
+def _dvp_1_1_0() -> tuple[AllowedDifference, ...]:
+    """Additions in dvp_package 1.1.0, approved with the phase 1 build plan. The expected values are written
+    out in baseline/dvp_1_1_0.json, not taken from the code under test."""
+    path = BASELINE.parent / "dvp_1_1_0.json"
+    values = json.loads(path.read_text(encoding="utf-8"))
+    return tuple(AllowedDifference("m7_dvp/dvp_package.json", where, value, values["reason"])
+                 for where, value in values["additions"].items())
+
+
+ALLOWED_DIFFERENCES: tuple[AllowedDifference, ...] = _dvp_1_1_0()
 
 
 def _apply_allowed(name: str, reference, new, allowed: tuple[AllowedDifference, ...]) -> list[str]:
@@ -152,6 +161,8 @@ def main() -> int:
             print(f"            {line}")
         if found and len(found) > 10:
             print(f"            and {len(found) - 10} more")
+    for reason in dict.fromkeys(item.reason for item in ALLOWED_DIFFERENCES):
+        print(f"DECLARED  {reason}")
     return 1 if any(results.values()) else 0
 
 

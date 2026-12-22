@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import Field
 
 from core.family import ConfigError, Strict, parse, read_yaml
-from schemas.pipeline import ReportCriterion
+from schemas.pipeline import Probe, ReportCriterion
 
 FIELD = re.compile(r"\{([A-Za-z_][\w.\-]*)(?::(g|,))?\}")
 GRAVITY_M_S2 = 9.81
@@ -70,6 +70,7 @@ class LoadCase(Strict):
     acceptance_criterion: str
     acceptance_status: Literal["DEFINED", "PARTIAL", "INCOMPLETE"] = "INCOMPLETE"
     modeling_limitations: tuple[str, ...] = ()
+    probes: tuple[Probe, ...] = Field(min_length=1)
     acceptance_checks: tuple[Check, ...] = ()
 
 

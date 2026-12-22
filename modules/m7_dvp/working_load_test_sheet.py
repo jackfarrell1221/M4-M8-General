@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from core.probes import residual_names
 from core.project import Project, load_project
 
 
@@ -14,7 +15,7 @@ def working_load_test_sheet(run_id: str, plan: dict, project: Project | None = N
     if work is None or rig is None:
         raise ValueError("This saved DVP has no working-load rig test.")
     limit = next((item["limit"] for item in work["acceptance_checks"]
-                  if item["metric"] == "residual_displacement_mm"), None)
+                  if item["metric"] in residual_names(work)), None)
     if limit is None or not rig.get("sample_size"):
         raise ValueError("This saved DVP has no residual limit or sample count.")
     force = sum(value * value for value in work["force_vector_N"]) ** 0.5

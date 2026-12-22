@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
+from core.probes import probes_of, residual_names
 from core.project import run_project
 from modules.m8_cae_prep.ccx_runner import run_calculix_deck
 from modules.m8_cae_prep.preflight import inspect_calculix_deck
@@ -158,7 +159,7 @@ def _working_load_ids(plan: dict) -> set[str]:
     return {item["dvp_id"] for item in plan.get("cae_load_cases", []) if is_working_load(item)}
 
 
-def apply_working_load_acceptance(record: dict) -> None:
+def apply_working_load_acceptance(record: dict, activity: dict | None) -> None:
     """An elastic model returns to zero when the load is removed, so its residual displacement proves nothing."""
     solver = record.get("solver_result")
     if not solver or not solver.get("completed"):
@@ -167,8 +168,9 @@ def apply_working_load_acceptance(record: dict) -> None:
     # material curve was unvalidated. New records identify the executed deck.
     elastic_only = solver.get("elastic_only", solver.get("material_status") == "UNVALIDATED")
     if elastic_only:
+        residual = residual_names(activity)
         for check in solver.get("acceptance_results", []):
-            if check["metric"] == "residual_displacement_mm":
+            if check["metric"] in residual:
                 check.update(status="NOT_EVALUATED",
                              reason="The elastic material model cannot predict permanent deformation.")
 
@@ -301,6 +303,7 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
                 allow_unvalidated_material=allow_exploratory,
                 cancel=cancel, log_path=log_path,
                 reviewed_working_load=bool(assembly),
+                probes=probes_of(activity),
             )
             record.update(
                 outcome="CANCELLED" if result.execution_status == "CANCELLED" else
@@ -313,7 +316,7 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
                          for line in execution_deck.read_text(encoding="utf-8").splitlines()
                          if line.lstrip().startswith("*")}
                 record["solver_result"]["elastic_only"] = not assembly and "*ELASTIC" in cards and "*PLASTIC" not in cards
-                apply_working_load_acceptance(record)
+                apply_working_load_acceptance(record, activity)
         except OSError as exc:
             record.update(outcome="BLOCKED", observed_result=f"CalculiX could not start: {exc}")
         for suffix in (".dat", ".sta", ".frd"):
@@ -367,7 +370,7 @@ def evidence_view(run: Path, plan: dict, digest: str) -> dict:
         if not path.is_symlink():
             record = json.loads(path.read_text(encoding="utf-8"))
             if record["run_id"] == run.name:
-                apply_working_load_acceptance(record)
+                apply_working_load_acceptance(record, current_activities.get(record["activity_id"]))
                 reason = "Earlier plan" if is_stale(record) else ""
                 if not reason and record["source"] == "CALCULIX" and (record.get("solver_result") or {}).get("completed"):
                     activity = current_activities.get(record["activity_id"])

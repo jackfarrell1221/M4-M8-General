@@ -12,7 +12,10 @@ import time
 from pathlib import Path
 from threading import Event
 from pydantic import BaseModel, Field
-from schemas.pipeline import AcceptanceCheck
+
+from core.compat_1_0 import legacy_probes
+from core.probes import loaded_set, read_probe
+from schemas.pipeline import AcceptanceCheck, Probe
 
 
 class CcxRunResult(BaseModel):
@@ -111,7 +114,7 @@ def _reference_displacements(text: str, set_pattern: str):
             yield (x, y, z)
 
 
-def _parse_ccx_text(text: str) -> tuple[list[float], tuple[float, float, float] | None, float | None, float | None]:
+def _parse_ccx_text(text: str, loaded_ref: str = LOADED_REF) -> tuple[list[float], tuple[float, float, float] | None, float | None, float | None]:
     freqs: list[float] = []
     number = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?"
     # The third real-valued column of the eigenvalue table is cycles/time.
@@ -140,7 +143,7 @@ def _parse_ccx_text(text: str) -> tuple[list[float], tuple[float, float, float] 
     # Decks request a printed displacement table for the loaded reference
     # node. Parse only the displacement section so frequency and other tables
     # cannot be mistaken for displacement values.
-    displacement = max(_reference_displacements(text, LOADED_REF),
+    displacement = max(_reference_displacements(text, loaded_ref),
                        key=lambda vector: sum(value * value for value in vector), default=None)
 
     # *EL PRINT writes integration-point rows as element, point, followed by
@@ -178,6 +181,8 @@ def evaluate_acceptance(
     max_von_mises_MPa: float | None,
     force_vector_N: tuple[float, float, float] | None,
     residual_displacement_mm: float | None = None,
+    max_plastic_strain: float | None = None,
+    probes: list[Probe] | None = None,
 ) -> tuple[str, list[dict]]:
     """Evaluate only explicitly configured criteria whose output was captured."""
     if not checks:
@@ -186,23 +191,11 @@ def evaluate_acceptance(
         return "NOT_EVALUATED", []
 
     results: list[dict] = []
-    metric_values: dict[str, float | None] = {
-        "max_von_mises_MPa": max_von_mises_MPa,
-        "max_displacement_mm": (
-            sum(value * value for value in displacement_mm) ** 0.5 if displacement_mm else None
-        ),
-        "first_frequency_Hz": frequencies_hz[0] if frequencies_hz else None,
-        "residual_displacement_mm": residual_displacement_mm,
-        "vertical_stiffness_kN_mm": None,
-        "fore_aft_stiffness_kN_mm": None,
-    }
-    if displacement_mm and force_vector_N:
-        for force, displacement, metric in (
-            (force_vector_N[2], displacement_mm[2], "vertical_stiffness_kN_mm"),
-            (force_vector_N[0], displacement_mm[0], "fore_aft_stiffness_kN_mm"),
-        ):
-            if abs(displacement) > 1e-12:
-                metric_values[metric] = abs(force / displacement) / 1000.0
+    names = {probe.name: probe for probe in (legacy_probes() if probes is None else probes)}
+    metric_values = {name: read_probe(
+        probe, frequencies_hz=frequencies_hz, displacement_mm=displacement_mm, force_vector_N=force_vector_N,
+        residual_displacement_mm=residual_displacement_mm, max_von_mises_MPa=max_von_mises_MPa,
+        max_plastic_strain=max_plastic_strain) for name, probe in names.items()}
 
     failed = False
     incomplete = False
@@ -266,9 +259,11 @@ def run_calculix_deck(
     cancel: Event | None = None,
     log_path: Path | None = None,
     reviewed_working_load: bool = False,
+    probes: list[Probe] | None = None,
 ) -> CcxRunResult:
     """Execute ccx on a solver deck if installed; returns structured status otherwise."""
     job_name = inp_path.stem
+    loaded_ref = loaded_set(probes or []) or LOADED_REF
     ccx = find_ccx_binary()
     deck_text = inp_path.read_text(encoding="utf-8", errors="replace")
     has_unload = reviewed_working_load or bool(re.search(rf"(?i)\*NODE PRINT, NSET={UNLOAD_REF}\b", deck_text))
@@ -344,11 +339,11 @@ def run_calculix_deck(
         loaded_data = data[step_two.end():step_three.start()] if step_two and step_three else ""
     else:
         loaded_data = data[:step_two.start()] if has_unload and step_two else data
-    freqs, displacement, max_vm, max_peeq = _parse_ccx_text(loaded_data)
+    freqs, displacement, max_vm, max_peeq = _parse_ccx_text(loaded_data, loaded_ref)
     residual = None
     if completed and reviewed_working_load and step_two and step_three:
         seated = list(_reference_displacements(data[:step_two.start()], SEATED_REF))
-        loaded = list(_reference_displacements(loaded_data, LOADED_REF))
+        loaded = list(_reference_displacements(loaded_data, loaded_ref))
         unloaded = list(_reference_displacements(data[step_three.end():], UNLOAD_REF))
         displacement = tuple(a - b for a, b in zip(loaded[-1], seated[-1])) if seated and loaded else None
         if seated and unloaded:
@@ -364,6 +359,8 @@ def run_calculix_deck(
         max_von_mises_MPa=max_vm,
         force_vector_N=force_vector_N,
         residual_displacement_mm=residual,
+        max_plastic_strain=max_peeq,
+        probes=probes,
     )
     if completed and acceptance_status in {"PASS", "FAIL"} and engineering_validity != "RELEASE_VALIDATED":
         acceptance_status = (

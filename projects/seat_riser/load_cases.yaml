@@ -10,6 +10,10 @@ cases:
   req_ids: load_cases.PER_WORK.req_ids
   force: load_cases.PER_WORK.force_vector_N
   unload_after_load: true
+  probes:
+  - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
+  - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
+  - {name: residual_displacement_mm, kind: residual_displacement, interface: track, direction: magnitude, unit: mm}
   acceptance_criterion: Max von Mises < {material.min_yield_MPa:g} MPa (no yield); residual set <= {load_cases.PER_WORK.residual_set_max_mm}
     mm
   acceptance_status: DEFINED
@@ -32,6 +36,10 @@ cases:
   analysis_type: linear_static
   req_ids: load_cases.PER_STIFF.req_ids
   force: load_cases.PER_STIFF.vertical_force_vector_N
+  probes:
+  - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
+  - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
+  - {name: vertical_stiffness_kN_mm, kind: stiffness, interface: track, direction: z, unit: kN/mm}
   acceptance_criterion: Vertical stiffness Fz / dz >= {load_cases.PER_STIFF.min_vertical_kN_mm} kN/mm
   acceptance_status: DEFINED
   acceptance_checks:
@@ -46,6 +54,10 @@ cases:
   analysis_type: linear_static
   req_ids: load_cases.PER_STIFF.req_ids
   force: load_cases.PER_STIFF.fore_aft_force_vector_N
+  probes:
+  - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
+  - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
+  - {name: fore_aft_stiffness_kN_mm, kind: stiffness, interface: track, direction: x, unit: kN/mm}
   acceptance_criterion: Fore-aft stiffness Fx / dx >= {load_cases.PER_STIFF.min_fore_aft_kN_mm} kN/mm
   acceptance_status: DEFINED
   acceptance_checks:
@@ -66,6 +78,10 @@ cases:
       mass_kg: assumptions.A5.seat_mass_kg
       cg_height_mm: assumptions.A5.cg_height_mm
       spacing_mm: assumptions.A5.foot_spacing_fore_aft_mm
+  probes:
+  - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
+  - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
+  - {name: max_plastic_strain, kind: plastic_strain, unit: mm/mm}
   acceptance_criterion: No fracture; permanent track-face displacement <= {load_cases.LC1.perm_disp_limit_mm} mm
   acceptance_status: INCOMPLETE
   modeling_limitations:
@@ -84,6 +100,10 @@ cases:
       mass_kg: assumptions.A5.seat_mass_kg
       cg_height_mm: assumptions.A5.cg_height_mm
       spacing_mm: assumptions.A5.foot_spacing_fore_aft_mm
+  probes:
+  - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
+  - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
+  - {name: max_plastic_strain, kind: plastic_strain, unit: mm/mm}
   acceptance_criterion: No fracture; no anchorage separation
   acceptance_status: INCOMPLETE
   modeling_limitations:
@@ -96,6 +116,10 @@ cases:
   analysis_type: nonlinear_static
   req_ids: load_cases.LC4.req_ids
   force: load_cases.LC4.force_vector_N
+  probes:
+  - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
+  - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
+  - {name: max_plastic_strain, kind: plastic_strain, unit: mm/mm}
   acceptance_criterion: Bracket capacity >= 1.2x specified load; no fracture or joint failure (requires validated
     nonlinear material and joint model).
   acceptance_status: INCOMPLETE
@@ -116,6 +140,10 @@ cases:
       mass_kg: assumptions.A5.seat_mass_kg
       cg_height_mm: assumptions.A5.cg_height_mm
       spacing_mm: assumptions.A5.foot_spacing_fore_aft_mm
+  probes:
+  - {name: max_von_mises_MPa, kind: peak_von_mises, unit: MPa}
+  - {name: max_displacement_mm, kind: displacement, interface: track, direction: magnitude, unit: mm}
+  - {name: max_plastic_strain, kind: plastic_strain, unit: mm/mm}
   acceptance_criterion: Zero structural fracture
   acceptance_status: INCOMPLETE
   modeling_limitations:
@@ -126,6 +154,8 @@ cases:
   name: Single-foot lumped-mass modal screen (SRB-PER-006)
   analysis_type: modal
   req_ids: load_cases.PER_MODAL.req_ids
+  probes:
+  - {name: first_frequency_Hz, kind: first_frequency, unit: Hz}
   acceptance_criterion: Screen the first single-foot mode against {load_cases.PER_MODAL.min_first_mode_Hz} Hz. Verify
     both installed seat-system directional modes separately in DVP-06-SEAT.
   acceptance_status: PARTIAL

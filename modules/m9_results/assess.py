@@ -18,9 +18,10 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.probes import loaded_set, probes_of, read_probe
 from modules.m7_dvp.evidence import apply_working_load_acceptance, case_model_inputs, read_plan
 from modules.m8_cae_prep.ccx_runner import (
-    UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance,
+    LOADED_REF, UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance,
 )
 from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, is_screening_case, read_deck_manifest
 from modules.m8_cae_prep.working_load import reviewed_assembly
@@ -29,23 +30,13 @@ from schemas.versions import VERIFICATION_EVIDENCE, check_schema
 
 REPORT_PATH = Path("m9_results") / "m9_report.json"
 
-UNITS = {
-    "max_von_mises_MPa": "MPa",
-    "max_displacement_mm": "mm",
-    "residual_displacement_mm": "mm",
-    "first_frequency_Hz": "Hz",
-    "vertical_stiffness_kN_mm": "kN/mm",
-    "fore_aft_stiffness_kN_mm": "kN/mm",
-    "max_plastic_strain": "mm/mm",
-}
 
-
-def results_from_dat(text: str, *, has_unload: bool) -> dict[str, float | tuple | list | None]:
+def results_from_dat(text: str, *, has_unload: bool, loaded_ref: str = LOADED_REF) -> dict[str, float | tuple | list | None]:
     """Extract numeric results from CalculiX .dat text for a generated (non-assembly) deck."""
     steps = [line for line in text.splitlines() if line.replace(" ", "").upper().startswith("STEP2")]
     split = text.find(steps[0]) if has_unload and steps else -1
     loaded = text[:split] if split >= 0 else text
-    freqs, displacement, max_vm, peeq = _parse_ccx_text(loaded)
+    freqs, displacement, max_vm, peeq = _parse_ccx_text(loaded, loaded_ref)
     residual = None
     if split >= 0:
         for vector in _reference_displacements(text[split:], UNLOAD_REF):
@@ -60,19 +51,23 @@ def assess_dat(dat_path: Path, activity: dict) -> M9CaseReport:
     if not dat_path.is_file():
         return _case(activity, solver_status="NOT_RUN", currency="NO_EVIDENCE", solver={},
                      notes=["No solver output file was found."])
+    probes = probes_of(activity)
     values = results_from_dat(dat_path.read_text(encoding="utf-8", errors="ignore"),
-                              has_unload=bool(activity.get("unload_after_load")))
+                              has_unload=bool(activity.get("unload_after_load")),
+                              loaded_ref=loaded_set(probes) or LOADED_REF)
     status, results = evaluate_acceptance(
         checks, completed=True, frequencies_hz=values["frequencies_hz"],
         displacement_mm=values["displacement_mm"], max_von_mises_MPa=values["max_von_mises_MPa"],
         force_vector_N=tuple(activity.get("force_vector_N") or (0.0, 0.0, 0.0)),
         residual_displacement_mm=values["residual_displacement_mm"],
+        max_plastic_strain=values["max_plastic_strain"], probes=probes,
     )
     displacement = values["displacement_mm"]
     solver = {
         "completed": True, "acceptance_results": results,
         "eigenvalues_hz": values["frequencies_hz"],
         "max_displacement_mm": sum(v * v for v in displacement) ** 0.5 if displacement else None,
+        "displacement_vector_mm": displacement,
         "residual_displacement_mm": values["residual_displacement_mm"],
         "max_von_mises_MPa": values["max_von_mises_MPa"],
         "max_plastic_strain": values["max_plastic_strain"],
@@ -90,7 +85,7 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
     screening = is_screening_case(activity)
     record = {"activity_id": activity["dvp_id"], "solver_result": copy.deepcopy(solver)}
     if activity.get("unload_after_load") and solver.get("completed"):
-        apply_working_load_acceptance(record)
+        apply_working_load_acceptance(record, activity)
     captured = {item["metric"]: item for item in record["solver_result"].get("acceptance_results", [])}
     completed = solver_status == "COMPLETED"
     criteria = []
@@ -124,23 +119,26 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
     if screening:
         notes.append("Screening evidence only. Use the linked installed-system or physical activity for sign-off.")
 
-    freqs = solver.get("eigenvalues_hz") or []
-    numeric = {
-        "max_von_mises_MPa": solver.get("max_von_mises_MPa"),
-        "max_displacement_mm": solver.get("max_displacement_mm"),
-        "residual_displacement_mm": solver.get("residual_displacement_mm"),
-        "first_frequency_Hz": freqs[0] if freqs else None,
-        "max_plastic_strain": solver.get("max_plastic_strain"),
-    }
-    for item in captured.values():
-        if item["metric"] in UNITS and item.get("value") is not None:
-            numeric[item["metric"]] = item["value"]
-    numeric = {key: value for key, value in numeric.items() if value is not None}
+    # Every number is read by its probe name. The value a check was judged on wins over the rounded summary.
+    numeric, units = {}, {}
+    for probe in probes_of(activity):
+        if probe.name in captured:
+            value = captured[probe.name].get("value")
+        elif probe.kind == "displacement" and probe.direction == "magnitude":
+            value = solver.get("max_displacement_mm")
+        else:
+            value = read_probe(
+                probe, frequencies_hz=solver.get("eigenvalues_hz") or [],
+                displacement_mm=solver.get("displacement_vector_mm"), force_vector_N=activity.get("force_vector_N"),
+                residual_displacement_mm=solver.get("residual_displacement_mm"),
+                max_von_mises_MPa=solver.get("max_von_mises_MPa"), max_plastic_strain=solver.get("max_plastic_strain"))
+        if value is not None:
+            numeric[probe.name], units[probe.name] = value, probe.unit
     return M9CaseReport(
         dvp_id=activity["dvp_id"], load_case_id=activity["load_case_id"], analysis_type=activity["analysis_type"],
         req_ids=list(activity["req_ids"]), screening_only=screening, evidence_id=evidence_id,
         solver_status=solver_status, model_currency=currency, numeric_results=numeric,
-        numeric_units={key: UNITS[key] for key in numeric}, criteria=criteria, acceptance_outcome=outcome,
+        numeric_units=units, criteria=criteria, acceptance_outcome=outcome,
         engineering_validity=solver.get("engineering_validity", "NOT_ASSESSED"), notes=notes,
     )
 

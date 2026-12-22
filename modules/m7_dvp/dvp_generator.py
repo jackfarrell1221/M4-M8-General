@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Literal
 from pydantic import BaseModel, Field
 
+from core.probes import check_probes
 from core.project import Project, load_project
-from schemas.pipeline import AcceptanceCheck, DfmeaRow, DvpLoadCase
+from schemas.pipeline import AcceptanceCheck, DfmeaRow, DvpLoadCase, Interface
 
 
 class PlannedVerification(BaseModel):
@@ -23,9 +24,10 @@ class PlannedVerification(BaseModel):
 
 class DvpPackage(BaseModel):
     schema_name: Literal["vaiper.dvp_package"] = "vaiper.dvp_package"
-    schema_version: str = "1.0.0"
+    schema_version: str = "1.1.0"
     document_id: str
     source_revision: str = ""
+    interfaces: list[Interface] = Field(default_factory=list)
     cae_load_cases: list[DvpLoadCase]
     physical_tests: list[DvpLoadCase]
     planned_verification: list[PlannedVerification]
@@ -71,10 +73,13 @@ def generate_dvp_from_spec(
             acceptance_criterion=text(case.acceptance_criterion),
             acceptance_status=case.acceptance_status,
             modeling_limitations=[text(item) for item in case.modeling_limitations],
+            probes=list(case.probes),
             acceptance_checks=[AcceptanceCheck(metric=check.metric, operator=check.operator,
                                                limit=float(project.lookup(check.limit)), unit=check.unit)
                                for check in case.acceptance_checks],
         ))
+        check_probes(case.dvp_id, cae_cases[-1].probes, cae_cases[-1].acceptance_checks,
+                     project.interfaces("loaded"), loaded[target])
 
     physical_tests = [
         DvpLoadCase(
@@ -134,6 +139,7 @@ def generate_dvp_from_spec(
     pkg = DvpPackage(
         document_id=spec["document_id"],
         source_revision=spec.get("revision", ""),
+        interfaces=project.interfaces(),
         cae_load_cases=cae_cases,
         physical_tests=physical_tests,
         planned_verification=planned,
