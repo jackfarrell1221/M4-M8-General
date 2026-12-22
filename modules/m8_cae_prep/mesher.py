@@ -7,7 +7,7 @@ import gmsh
 import numpy as np
 
 from core.project import Project, load_project
-from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes
+from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes, surfaces_in
 from modules.m8_cae_prep.deck_builder import check_sop_compliance, explain_sop_deviations
 from schemas.pipeline import MeshQualityReport, TaggedRegion
 
@@ -138,10 +138,7 @@ def mesh_step_for_calculix(
         hole_surf_tags: list[int] = []
         for reg in tagged_regions:
             if reg.tag in holes:
-                ents = gmsh.model.getEntitiesInBoundingBox(
-                    *reg.bbox_min_mm, *reg.bbox_max_mm, dim=2
-                )
-                hole_surf_tags.extend(tag for _, tag in ents)
+                hole_surf_tags.extend(surfaces_in(reg))
 
         if hole_surf_tags:
             f_dist = gmsh.model.mesh.field.add("Distance")
@@ -161,8 +158,7 @@ def mesh_step_for_calculix(
         for reg in tagged_regions:
             if holes.get(reg.tag, "slot") == "slot":
                 continue
-            surfaces = gmsh.model.getEntitiesInBoundingBox(*reg.bbox_min_mm, *reg.bbox_max_mm, dim=2)
-            for _, surface in surfaces:
+            for surface in surfaces_in(reg):
                 if gmsh.model.getType(2, surface).lower() != "cylinder":
                     continue
                 for dim, curve in gmsh.model.getBoundary([(2, surface)], combined=False, oriented=False):
@@ -181,7 +177,7 @@ def mesh_step_for_calculix(
             hole_surfaces = {
                 surface
                 for reg in tagged_regions if "hole" in reg.tag
-                for _, surface in gmsh.model.getEntitiesInBoundingBox(*reg.bbox_min_mm, *reg.bbox_max_mm, dim=2)
+                for surface in surfaces_in(reg)
                 if gmsh.model.getType(2, surface).lower() == "cylinder"
             }
             arc_counts = []
@@ -245,11 +241,8 @@ def mesh_step_for_calculix(
         sets_lines: list[str] = [f"** Tagged NSETs for {concept_id}"]
         available_nsets: set[str] = set()
         for reg in tagged_regions:
-            ents = gmsh.model.getEntitiesInBoundingBox(
-                *reg.bbox_min_mm, *reg.bbox_max_mm, dim=2
-            )
             nset_nodes: set[int] = set()
-            for _, surf_tag in ents:
+            for surf_tag in surfaces_in(reg):
                 surf_nodes, _, _ = gmsh.model.mesh.getNodes(2, surf_tag, includeBoundary=True)
                 nset_nodes.update(int(x) for x in surf_nodes)
             if nset_nodes:

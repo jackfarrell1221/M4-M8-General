@@ -4,7 +4,7 @@
 id: equipment_bracket
 name: Control-unit bracket (ASSUMPTION)
 family: formed_bolted_bracket
-family_version: 0.1.0
+family_version: 0.2.0
 requirements: projects/equipment_bracket/requirements.json
 cae_sop: projects/equipment_bracket/cae_sop.yaml
 concept_group: control-unit
@@ -37,6 +37,8 @@ dfm:
     flange_flat: {requirement: EQB-MFG-001}
     hole_to_edge: {requirement: EQB-MFG-001}
     hole_to_bend: {requirement: EQB-MFG-001}
+    relief_width: {requirement: EQB-MFG-001}
+    relief_depth: {requirement: EQB-MFG-001}
     bolt_edge_distance: {requirement: EQB-MFG-001}
     bolt_spacing: {requirement: EQB-MFG-001}
 

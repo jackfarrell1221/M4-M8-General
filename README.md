@@ -35,7 +35,7 @@ uv run --no-sync python -m unittest discover -s tests -v
 uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>
 ```
 
-This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the project beside the run list before selecting **Run M4–M8**. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A shape that no template covers needs a new builder in the family pack.
+This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the project beside the run list before selecting **Run M4–M8**. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A shape that no template covers is described as flat panels, bends and holes in the family pack, without code: see [Add a bracket](docs/general/ADD_A_BRACKET.md).
 
 ### Assistant
 

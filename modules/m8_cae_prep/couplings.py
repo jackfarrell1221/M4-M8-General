@@ -11,7 +11,21 @@ from schemas.pipeline import Interface, TaggedRegion
 
 
 def surfaces_in(region: TaggedRegion) -> list[int]:
-    return [tag for _, tag in gmsh.model.getEntitiesInBoundingBox(*region.bbox_min_mm, *region.bbox_max_mm, dim=2)]
+    """Surfaces that a region selects in the open Gmsh model."""
+    found = [tag for _, tag in gmsh.model.getEntitiesInBoundingBox(*region.bbox_min_mm, *region.bbox_max_mm, dim=2)]
+    if region.normal is None or max(map(abs, region.normal)) > 1.0 - 1e-9:
+        return found
+    # The box round a tilted face also holds hole walls and other faces, so keep only the surfaces in its plane.
+    normal, kept = np.asarray(region.normal, dtype=float), []
+    for surface in found:
+        if gmsh.model.getType(2, surface).lower() != "plane":
+            continue
+        low, high = gmsh.model.getParametrizationBounds(2, surface)
+        facing = np.asarray(gmsh.model.getNormal(surface, [(a + b) / 2.0 for a, b in zip(low, high)]), dtype=float)
+        offset = np.asarray(gmsh.model.occ.getCenterOfMass(2, surface)) - region.centroid_mm
+        if abs(abs(float(facing @ normal)) - 1.0) < 1e-6 and abs(float(offset @ normal)) < 0.05:
+            kept.append(surface)
+    return kept
 
 
 def face_normal(region: TaggedRegion) -> np.ndarray:

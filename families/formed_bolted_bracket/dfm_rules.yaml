@@ -41,6 +41,21 @@ rules:
     default: 2.5*t + R
     message: "Hole-to-bend {value} mm at {feature} < {limit} mm"
     metric: min_hole_to_bend_req_mm
+  relief_width:
+    label: Bend relief width
+    kinds: [relief]
+    measure: size_mm
+    limit_is: factor_t
+    default: 1.5*t
+    message: "Width {value} mm of {feature} < {limit} mm"
+    note: Published advice runs from 0.5t to 1.5t. The larger value covers all of it.
+  relief_depth:
+    label: Bend relief depth
+    kinds: [relief]
+    measure: depth_mm
+    default: 1.0*t + R
+    message: "Depth {value} mm of {feature} < {limit} mm"
+    note: Measured from the start of the bend. Advice that measures from the bend line asks for less.
   tool_access:
     label: Tool access clearance
     kinds: [bolt_hole]

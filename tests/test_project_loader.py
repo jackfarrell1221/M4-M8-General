@@ -89,8 +89,8 @@ class TestProjectLoader(unittest.TestCase):
             load_project(self.edited("max: 100.0", "maximum: 100.0"))
 
     def test_project_written_for_another_pack_version_is_refused(self):
-        with self.assertRaisesRegex(ConfigError, "installed pack is 0.1.0"):
-            load_project(self.edited("family_version: 0.1.0", "family_version: 9.0.0"))
+        with self.assertRaisesRegex(ConfigError, "installed pack is 0.2.0"):
+            load_project(self.edited("family_version: 0.2.0", "family_version: 9.0.0"))
 
     def test_editing_a_pack_file_changes_its_recorded_hash(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -184,15 +184,32 @@ The peak sits exactly at the edge of an 8 mm rigid bolt clamp. A rigid edge make
 - Restart the workbench after editing a project file, because it keeps the loaded copy.
 - The test sheet download is now called `working-load-test-draft.md`.
 
-## 10. Trial: parts described as bent sheet (branch `sheet-description`)
+## 10. Shapes described as sheets (branch `sheet-description`)
 
-Jack asked on 22 December for a trial of this. It is not approved as the new method.
+Jack approved this on 22 December 2026 as the standard way to add brackets. `docs/general/ADD_A_BRACKET.md` explains how. C1 to C5 keep their own code.
 
-A shape can be listed in `family.yaml` as flat panels, 90 degree bends and holes, with sizes given as formulas of its dimensions. `core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from that one description.
+`core/sheet.py` builds the solid, the measured features, the tagged faces and the flat pattern from one description in `family.yaml`. It covers flat panels, bends of any angle below 180 degrees, round holes, slots and bend relief.
 
-- `plain_L_sheet` gives the same solid as the coded `plain_L` at three sets of dimensions, with the same mass, size, hole distances, tags and forming results.
-- It runs M4 to M8 without solving, and all three decks pass preflight. The mesh differs slightly: 194,041 nodes against 194,118. M5 stress moves by 0.8%, stiffness by up to 0.2%.
-- `z_sheet`, a Z bracket, was added as data only. Its volume agrees with a hand calculation. It has not been through M5 to M8, because no project uses it.
-- The flat size needs a K-factor for the sheet and press. None is stated, so the L-bracket blank is only given as a range, 134.0 to 135.1 mm by 100 mm.
+**Verified**
 
-**Limits:** bends are 90 degrees only. No bend relief, slots, ribs, embosses or gussets. The description lives in the family pack, not in the project file, because saved concepts are checked against the pack.
+- `plain_L` is now a description. It is the same solid as the old code at three sets of dimensions, with the same features, tags and forming results. The old code is kept in `tests/coded_plain_l.py` for this check.
+- Volumes of a Z bracket, of bends at 30, 45, 60 and 120 degrees, of slots and of relief notches agree with hand calculations.
+- `angled_tab`, with a 60 degree tab, a slotted bolt hole and relief, runs M4 to M8 without solving, and its three decks pass preflight. The sizes and loads are invented for the test.
+
+**Choices to review**
+
+| Choice | Why | If wrong |
+|---|---|---|
+| Relief width at least 1.5t | Shop advice runs from 0.5t to 1.5t. Taken from search extracts, not from a standard | Good parts with a narrow notch fail |
+| Relief depth at least t + R from the start of the bend | Shop advice gives t + R from the bend line, which asks for less | Notches slightly deeper than needed |
+| A flange that needs relief and has none fails | A missing notch must not pass | None |
+| A bolt in a slot is measured at the nearest end of its travel | It is the worst position | Slightly strict |
+| The bolt edge rule of 1.2 d also applies to slotted bolt holes | The pack has no separate rule | It may be too low for a slot. Check it against the standard |
+| The pack is now version 0.2.0 | It has new shapes and rules | None |
+
+**Open**
+
+- The flat size needs a K-factor for the sheet and press. None is stated, so the L-bracket blank is a range, 134.0 to 135.1 mm by 100 mm.
+- Bends below about 60 degrees may fail the mesh rule of 3 elements across a bend. At 60 degrees the count was exactly 3.
+- Tool access is not evaluated beside a bend of more than 90 degrees.
+- Ribs, embosses, gussets and hems are not covered.

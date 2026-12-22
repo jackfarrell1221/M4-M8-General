@@ -2,7 +2,7 @@
 id: seat_riser
 name: Driver-seat riser foot
 family: formed_bolted_bracket
-family_version: 0.1.0
+family_version: 0.2.0
 requirements: inputs/srb_req_001.json
 cae_sop: inputs/cae_sop.yaml
 concept_group: rear-inboard

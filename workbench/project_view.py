@@ -24,7 +24,7 @@ def project_view(project: Project) -> dict:
         own = spec.parameters.get(name)
         if control := (own and own.control) or item.control:
             dimensions[name] = {"label": (own and own.label) or item.label, "min": control.min, "max": control.max,
-                                "step": control.step}
+                                "step": control.step, "unit": item.unit}
     force = project.load_case(spec.load_path.case)[spec.load_path.force]
     size = sum(value * value for value in force) ** 0.5
     working = [case for case in project.load_cases.cases if case.unload_after_load]

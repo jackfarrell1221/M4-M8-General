@@ -10,7 +10,7 @@ from scipy.sparse import bmat, coo_matrix, csc_matrix, diags
 from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from core.project import Project
-from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes
+from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes, surfaces_in
 from schemas.pipeline import ConceptArtifact
 
 # 4-point Hammer Gauss quadrature on unit tetrahedron
@@ -68,9 +68,8 @@ def _mesh_c3d10(artifact: ConceptArtifact, project: Project, char_len: float = 4
 
         nsets: dict[str, set[int]] = {}
         for r in artifact.tagged_regions:
-            ents = gmsh.model.getEntitiesInBoundingBox(*r.bbox_min_mm, *r.bbox_max_mm, dim=2)
             s_nodes: set[int] = set()
-            for _, stag in ents:
+            for stag in surfaces_in(r):
                 sn, _, _ = gmsh.model.mesh.getNodes(2, stag, includeBoundary=True)
                 for t in sn:
                     s_nodes.add(tag_to_idx[int(t)])

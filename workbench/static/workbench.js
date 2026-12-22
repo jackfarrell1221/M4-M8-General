@@ -182,10 +182,10 @@ function renderCore() {
   if (!item) { $("core-panel").textContent = "Solve to generate concepts."; return; }
   const parameters = item.artifact.parameters;
   function slider(key) {
-    const {min,max,step} = view().dimensions[key], value = state.draft[key] ?? parameters[key];
+    const {min,max,step,unit} = view().dimensions[key], value = state.draft[key] ?? parameters[key];
     return '<div class="wb-slider"><label class="wb-label" for="input-'+key+'"><span>'+escapeHtml(labelOf(key))+
       '</span><input type="number" id="input-'+key+'" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="any" value="'+value+
-      '"><span class="wb-unit">mm</span></label><div class="wb-track"><input type="range" id="range-'+key+
+      '"><span class="wb-unit">'+escapeHtml(unit)+'</span></label><div class="wb-track"><input type="range" id="range-'+key+
       '" aria-label="'+escapeHtml(labelOf(key))+' slider" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="'+step+
       '" value="'+value+'"></div><div class="wb-scale"><span>'+min+'</span><span>'+max+'</span></div></div>';
   }
@@ -1142,8 +1142,8 @@ $("core-panel").addEventListener("change",event=>{
       setDraft({[key]:event.target.valueAsNumber});
     } else {
       event.target.value=state.draft[key]??currentConcept()?.artifact.parameters[key];
-      const {min,max} = view().dimensions[key];
-      message(labelOf(key) + " must be between " + min + " and " + max + " mm.");
+      const {min,max,unit} = view().dimensions[key];
+      message(labelOf(key) + " must be between " + min + " and " + max + " " + unit + ".");
     }
   }
 });

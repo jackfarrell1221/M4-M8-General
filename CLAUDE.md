@@ -6,6 +6,7 @@ General version of the M4 to M8 bracket pipeline. Part data lives in `projects/<
 - This folder started as a copy of `M4-M8-Pipeline-Revised` at `d461c45` (tag `starting-point`). Never change that repository or the `M4-M8` folder.
 - Scope is M4 to M8. Another team owns M9 to M13. Change M9 only to read results by probe name.
 - Phase 1 (`docs/general/PHASE1_BUILD_PLAN.md`) is built on branch `phase1-build-plan`. Later phases are not approved.
+- New shapes are described as sheets in `family.yaml`, not coded: `docs/general/ADD_A_BRACKET.md`. C1 to C5 keep their own code.
 - C5 must keep giving the results in `baseline/c5`, and C1 to C5 those in `baseline/general`. Do not edit the saved results. Approved changes go in `baseline/dvp_1_1_0.json` and `baseline/general/decisions.json`.
 - AI never supplies a result, a limit or an approval. A missing result is never a pass.
 - LC1, LC2, LC4 and LC7 are screening only until there is approved plasticity data.

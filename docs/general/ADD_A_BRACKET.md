@@ -1,0 +1,62 @@
+# Add a bracket
+
+A new bracket needs two things: a shape in the family pack and a project folder. Neither needs code.
+
+## 1. Describe the shape
+
+Add a template to `families/formed_bolted_bracket/family.yaml`. This one is in the pack:
+
+```yaml
+angled_tab:
+  label: Base with angled tab
+  parameters: [thickness_mm, base_flat_mm, ...]     # declared at the top of the file, with their ranges
+  editable: [thickness_mm, base_flat_mm, ...]       # the ones that get a slider
+  sheet:
+    thickness: thickness_mm
+    inside_radius: inside_bend_radius_mm
+    relief: {width: relief_width_mm, depth: relief_depth_mm}
+    panels:
+      base: {length: base_flat_mm, width: base_width_mm}
+      tab: {joins: base, edge: start, bend: up, angle: bend_angle_deg, length: tab_flat_mm, width: tab_width_mm}
+    holes:
+      - {tag: base_hole, panel: base, at: [bolt_from_bend_mm, -bolt_spacing_mm / 2], diameter: bolt_hole_dia_mm}
+    faces:
+      base_bottom: {panel: base, side: bottom}
+```
+
+**Sizes** are numbers or formulas of the declared dimensions, with `+ - * /` and brackets. `t` is the thickness and `R` the inside bend radius.
+
+| Part | How to write it |
+|---|---|
+| First panel | Lies flat. Its length runs along X and its width along Y. `at` moves it |
+| Other panels | `joins` names an earlier panel. `edge` is `start`, `end`, `left` or `right` of that panel. `bend` is `up` or `down` |
+| `length`, `width` | Flat sizes, without the bend. Without a width, the panel is as wide as the edge it is on. `offset` moves it along that edge |
+| `angle` | Degrees the sheet turns through, 90 if left out. At 90 degrees a flat length is the outside size less `t + R` for each bend |
+| `at` of a hole | Distance from the panel's start edge, then sideways from its middle. The start edge is where the panel joins its parent |
+| Slot | Give a hole a `length`. `runs` is `along` or `across`. Use `kind: slot` for a locating slot. A bolt in a slot stays a bolt hole, and is measured at its worst position |
+| `relief` | One size for every notch. A notch is cut on each side where a bend stops short of the edge. Depth runs from the start of the bend |
+| `faces` | Tags for the faces that a project clamps or loads. `bottom` and `top` follow the sheet round its bends |
+
+The builder refuses a part whose panels run into each other when bent, or overlap when flat. Two bends that meet at a corner need both flanges shortened, with relief between them.
+
+Raise `version` in `family.yaml` when the pack changes, and `family_version` in each project.
+
+## 2. Make the project
+
+Copy `projects/equipment_bracket/` and edit its files. Point each interface at a hole or face tag of the new shape, choose the forming rules, and list the concepts. Every value needs a source. Mark the ones that have none as assumptions.
+
+- List `relief_width` and `relief_depth` in `dfm.rules`. Without them a missing relief is not checked.
+- A rule that cannot be measured does not pass. For example, a part with a single bolt has no bolt spacing. Name that hole under `not_checked` with the reason.
+- For an exact flat size, set `k_factor` to the place of the K-factor in the requirements file. Without it only a range is given.
+
+## 3. Run it
+
+```powershell
+uv run --no-sync python -m scripts.run_project <id> --out runs/<name>
+```
+
+This does not solve anything. The flat pattern is in `m4_concepts/<concept>_flat.json`.
+
+## Not covered
+
+Ribs, embosses, gussets, hems, curved outlines and holes across a bend. These need a builder in `templates.py`.

@@ -17,10 +17,11 @@ HOLES = ("bolt_hole", "locating_hole", "slot")
 class Feature(Strict):
     """One formed or cut feature. ``measures`` holds the distances its template knows, in mm."""
     tag: str
-    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange"]
+    kind: Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief"]
     position_mm: tuple[float, float, float]
     axis: tuple[float, float, float]
-    size_mm: float = Field(gt=0.0, description="Hole diameter, slot width, inside bend radius or flat flange length")
+    size_mm: float = Field(ge=0.0, description="Hole diameter, slot width, inside bend radius, flat flange length or "
+                                               "relief width. A relief of 0 is one that the bend needs and lacks")
     measures: dict[str, float] = {}
 
     def value(self, measure: str) -> float | None:
@@ -118,6 +119,6 @@ def run_rule(name: str, rule: Rule, use: RuleUse, source, features: list[Feature
 
 
 def read_holes(path: Path) -> dict[str, str]:
-    """Tags and kinds of the holes and slots a concept reported."""
+    """Tags and kinds of the holes and slots a concept reported. A slotted bolt hole has the shape of a slot."""
     features = json.loads(path.read_text(encoding="utf-8"))["features"]
-    return {item["tag"]: item["kind"] for item in features if item["kind"] in HOLES}
+    return {item["tag"]: "slot" if "slot_length_mm" in item["measures"] else item["kind"] for item in features if item["kind"] in HOLES}
