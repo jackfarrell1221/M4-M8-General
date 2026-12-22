@@ -91,6 +91,7 @@ class Template(Strict):
     parameters: tuple[str, ...]
     editable: tuple[str, ...] = ()
     options: tuple[str, ...] = ()
+    draft_layout: bool = False   # locating positions are provisional, so every output says so
 
 
 class FamilyFile(Strict):

@@ -210,8 +210,14 @@ def _build_flanged_l(
     params: ConceptParameters,
     add_gussets: bool = False,
     draft_locators: bool = False,
+    located: bool = False,
 ) -> tuple[BuildPart, list[Feature], list[TaggedRegion]]:
-    """Build a Z/L-channel riser foot, optionally with +/-Y side stiffening gussets."""
+    """Build a Z/L-channel riser foot, optionally with +/-Y side stiffening gussets.
+
+    ``located`` takes the bolt and locating hole positions from the concept, always cuts both locating
+    features, and measures every hole to the true start of the bend, half a sheet further out than the
+    fixed layout does.
+    """
     t = params.thickness_mm
     h = params.height_mm
     l_base = params.base_length_mm
@@ -225,9 +231,16 @@ def _build_flanged_l(
     x_web = 0.0
     x_right = (l_base - l_top) - t / 2.0
 
-    x_floor_bolt = 19.0
-    x_track_bolt = -19.0
-    locator_x, locator_y = 24.0, 14.0  # Review layout only. Vehicle datum coordinates are still needed.
+    if located:
+        draft_locators = True
+        x_floor_bolt, x_track_bolt = params.bolt_from_web_mm, -params.bolt_from_web_mm
+        locator_x, locator_y = params.locator_from_web_mm, params.locator_offset_mm
+        bend_start = t / 2.0 + r_in
+    else:
+        x_floor_bolt = 19.0
+        x_track_bolt = -19.0
+        locator_x, locator_y = 24.0, 14.0  # Review layout only. Vehicle datum coordinates are still needed.
+        bend_start = r_in
     if draft_locators and (x_right < locator_x + 8.0 or w / 2.0 < locator_y + 4.0 + t + 3.0):
         raise ValueError("The draft locating features do not fit within this floor pad.")
 
@@ -275,15 +288,15 @@ def _build_flanged_l(
                     SlotOverall(10.0, 8.0)
             extrude(amount=3 * t, mode=Mode.SUBTRACT)
 
-    # Distances run from the rim of a hole. The bend starts at the inside radius, measured from the web centreline.
+    # Distances run from the rim of a hole to bend_start, measured from the web centreline.
     r_floor, r_track = params.floor_hole_dia_mm / 2.0, params.track_hole_dia_mm / 2.0
     side_wall = w / 2.0 - t if add_gussets else float("inf")
     features = [
         _hole("floor_mount_hole", "bolt_hole", (x_floor_bolt, 0.0, t / 2.0), 2.0 * r_floor,
-              edge_mm=min(x_right - x_floor_bolt, w / 2.0) - r_floor, bend_mm=x_floor_bolt - r_in - r_floor,
+              edge_mm=min(x_right - x_floor_bolt, w / 2.0) - r_floor, bend_mm=x_floor_bolt - bend_start - r_floor,
               tool_mm=min(x_floor_bolt, side_wall)),
         _hole("track_mount_hole", "bolt_hole", (x_track_bolt, 0.0, h - t / 2.0), 2.0 * r_track,
-              edge_mm=min(x_track_bolt - x_left, w / 2.0) - r_track, bend_mm=abs(x_track_bolt) - r_in - r_track,
+              edge_mm=min(x_track_bolt - x_left, w / 2.0) - r_track, bend_mm=abs(x_track_bolt) - bend_start - r_track,
               tool_mm=min(abs(x_track_bolt), side_wall)),
         _bend("floor_bend", (x_web, 0.0, t / 2.0), r_in),
         _bend("top_bend", (x_web, 0.0, h - t / 2.0), r_in),
@@ -295,7 +308,7 @@ def _build_flanged_l(
                                      ("locating_slot_C", "slot", locator_y, 5.0)):
             features.append(_hole(tag, kind, (locator_x, y, t / 2.0), 8.0,
                                   edge_mm=min(x_right - locator_x - half_x, w / 2.0 - locator_y - 4.0),
-                                  bend_mm=locator_x - r_in - half_x))
+                                  bend_mm=locator_x - bend_start - half_x))
 
     r_fb = params.floor_hole_dia_mm / 2.0 + 0.5
     r_tb = params.track_hole_dia_mm / 2.0 + 0.5
@@ -481,6 +494,10 @@ def build_flanged_l(params: ConceptParameters):
 
 def build_gusseted_l(params: ConceptParameters, *, draft_locators: bool = False):
     return _build_flanged_l(params, add_gussets=True, draft_locators=draft_locators)
+
+
+def build_located_gusseted_l(params: ConceptParameters):
+    return _build_flanged_l(params, add_gussets=True, located=True)
 
 
 def build_u_channel(params: ConceptParameters):

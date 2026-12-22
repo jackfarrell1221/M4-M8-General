@@ -38,6 +38,9 @@ parameters:
   gusset_gap_mm: {label: Gap from gusset to upright bend, unit: mm, above: 0.0, control: {min: 3, max: 30, step: 0.5}}
   rib_reach_mm: {label: Rib reach from the bend, unit: mm, above: 0.0, control: {min: 5, max: 40, step: 0.5}}
   rib_length_mm: {label: Rib length, unit: mm, above: 0.0, control: {min: 10, max: 120, step: 0.5}}
+  bolt_from_web_mm: {label: Bolt distance from web centre, unit: mm, above: 0.0, control: {min: 15, max: 50, step: 0.5}}
+  locator_from_web_mm: {label: Locator distance from web centre, unit: mm, above: 0.0, control: {min: 15, max: 80, step: 0.5}}
+  locator_offset_mm: {label: Locator offset from centreline, unit: mm, above: 0.0, control: {min: 5, max: 40, step: 0.5}}
   bolt_from_upright_mm: {label: Bolt distance from upright, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
 
 templates:
@@ -61,6 +64,16 @@ templates:
     parameters: *two_level
     editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
                inside_bend_radius_mm, side_flange_height_mm]
+  # As gusseted_L, with the locating hole and slot always cut and every hole measured to the true start of the bend.
+  gusseted_L_located:
+    label: Gusseted L with locators
+    builder: build_located_gusseted_l
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
+                 side_flange_height_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm,
+                 locator_offset_mm, floor_hole_dia_mm, track_hole_dia_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm,
+               side_flange_height_mm, bolt_from_web_mm, locator_from_web_mm, locator_offset_mm]
   u_channel:
     label: U-channel
     builder: build_u_channel

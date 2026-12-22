@@ -173,3 +173,16 @@ concepts:
     top_flange_length_mm: 38.0
     side_flange_height_mm: 50.0
     inside_bend_radius_mm: 3.0
+  # C5 with the locating hole and slot of SRB-INT-008, in thicker sheet. Their positions are a draft layout.
+  - concept_id: C6_located_L_3p0
+    template_name: gusseted_L_located
+    thickness_mm: 3.0
+    height_mm: 55.0
+    base_length_mm: 79.0
+    base_width_mm: 48.0
+    top_flange_length_mm: 34.0
+    side_flange_height_mm: 50.0
+    inside_bend_radius_mm: 3.0
+    bolt_from_web_mm: 20.5
+    locator_from_web_mm: 31.0
+    locator_offset_mm: 13.0

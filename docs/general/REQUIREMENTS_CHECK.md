@@ -35,13 +35,27 @@ Quick M5 screen, one foot, coarse mesh. The locating hole and slot use the exist
 | 3.0 mm with hole and slot | 276.9 g | 10.9 | 4.0 | 22.7 Hz |
 | 2.77 mm with hole and slot | 258.6 g | 8.8 | 3.1 | 20.4 Hz |
 
-2.57 and 2.77 mm assume the sheet can be 0.23 mm thin. That tolerance is not confirmed. One voestalpine table gives 0.34 mm for 2.5 to 3.0 mm hot-rolled strip, which would be worse. The mill or IS/EN tolerance must be stated.
+2.57 and 2.77 mm are 0.23 mm below nominal. HNP Steel's table, based on EN 10051:2024, gives 0.20 mm for 2.5 to 3.0 mm strip up to 1,200 mm wide, plus 15% for steel above 300 MPa yield. Both 2.8 and 3.0 mm fall in that row. For strip over 1,500 mm the same sum gives 0.28 mm. This was read as a search extract, not in the standard, and the IS tolerance was not checked. One voestalpine table shows 0.34 mm.
+
+## C6, added on 22 December 2026
+
+Jack approved C6 the same day. It is C5 in 3.0 mm sheet with the hole and slot. The bolts sit 20.5 mm from the web centre instead of 19 mm, and the locators 31 mm along and 13 mm to each side. The base is 3 mm longer, the top flange 4 mm shorter and the foot 2 mm narrower. Hole distances run from the true start of the bend.
+
+| C6 thickness | Mass (max 300 g) | Vertical (min 5 kN/mm) | Fore-aft (min 2 kN/mm) | First mode (min 20 Hz) |
+|---|---|---|---|---|
+| 3.0 mm, nominal | 281.2 g | 10.1 | 5.0 | 23.8 Hz |
+| 2.77 mm | 262.7 g | 8.3 | 4.1 | 21.3 Hz |
+| 2.72 mm | 258.6 g | 8.0 | 3.9 | 21.0 Hz |
+
+These are M5 screens of one foot. All 8 decks pass preflight at 3.0 mm, and none was solved. An M10 weld nut adds about 9 g (a stainless catalogue weight), so the foot is near 291 g before coating. Bend radius and floor bolt distance sit exactly on their limits. The gussets are still fused blocks, as in C5.
+
+M5 scores C5 at 76.3 and C6 at 72.7, because C6 is heavier and M4 only warns about C5's missing locators. A run of all concepts therefore still recommends C5.
 
 ## Decisions for Jack, most important first
 
-1. **Add a new concept, C6: C5 at 3.0 mm with the hole and slot.** Recommended. It meets SRB-INT-008 and keeps 20 Hz in thin sheet under the 0.23 mm tolerance. C5 stays unchanged as the reference. Its bend radius and hole-to-bend distance sit exactly on their limits, so there is no spare margin there.
-2. **Analyse at minimum thickness (SRB-MAT-008).** Recommended for C6 onwards. It needs the sheet tolerance first.
-3. **Where the hole-to-bend distance starts.** The document says "bend line" and cites PTC Creo, without defining it. A search found no Creo page that settles it. The pipeline measures 10.5 mm on C5, against 10.0 mm. From the true start of the bend it is 9.1 mm, which fails. Recommended: use the true start for C6 and move the holes out.
+1. **Add C6.** Done, see above. C5 stays unchanged as the reference. Open: whether a concept without locating features should fail M4, which would rule out C5 and C3.
+2. **Analyse at minimum thickness (SRB-MAT-008).** Recommended for C6 onwards. The decks still use nominal. It needs an approved sheet tolerance.
+3. **Where the hole-to-bend distance starts.** The document says "bend line" and cites PTC Creo, without defining it. A search found no Creo page that settles it. The pipeline measures 10.5 mm on C5, against 10.0 mm. From the true start of the bend it is 9.1 mm, which fails. C6 uses the true start, and C1 to C5 keep the old measurement.
 4. **Add the two cost requirements.** Recommended, with a planned cost review. They need the plan file to change, so tell the M9 to M13 team.
 5. **Misuse, fatigue and LC1 set.** Nothing to decide yet. They need the load share per foot, fatigue data and an approved stress-strain curve.
 

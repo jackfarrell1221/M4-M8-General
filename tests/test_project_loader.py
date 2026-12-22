@@ -52,8 +52,8 @@ class TestProjectLoader(unittest.TestCase):
         reference = [item["artifact"]["parameters"] for item in json.loads(REFERENCE.read_text(encoding="utf-8"))["m4"]]
         project = load_project()
         self.assertEqual(project.id, "seat_riser")
-        self.assertEqual([item.model_dump() for item in project.concepts()], reference)
-        self.assertEqual([list(item.model_dump()) for item in project.concepts()], [list(item) for item in reference])
+        self.assertEqual([item.model_dump() for item in project.concepts()[:5]], reference)
+        self.assertEqual([list(item.model_dump()) for item in project.concepts()[:5]], [list(item) for item in reference])
         self.assertEqual(project.reference_concept().concept_id, "C5_gusseted_L_2p8")
 
     def test_out_of_range_dimension_names_the_parameter_and_its_range(self):

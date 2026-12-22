@@ -43,11 +43,12 @@ RUN_FILES = (
 )
 
 
-def snapshot_concepts() -> dict:
-    """Build, check, screen and draft the DFMEA for every default concept."""
+def snapshot_concepts(only: set[str] | None = None) -> dict:
+    """Build, check, screen and draft the DFMEA for the default concepts, or only for those named."""
     with TemporaryDirectory() as directory:
         out = Path(directory)
-        built = [generate_concept(params, out_dir=out) for params in load_project().concepts()]
+        built = [generate_concept(params, out_dir=out) for params in load_project().concepts()
+                 if only is None or params.concept_id in only]
         screening = screen_concepts(built, out_dir=out / "m5")
         return json.loads(json.dumps({
             "m4": [{"artifact": artifact.model_dump(exclude=PATH_KEYS), "dfm": dfm.model_dump()}
@@ -92,6 +93,12 @@ def decided_differences(baseline: Path = BASELINE) -> tuple[AllowedDifference, .
                  for item in decisions for where, value in item["values"].items())
 
 
+def reference_ids(baseline: Path = BASELINE) -> set[str]:
+    """Concepts in the reference. One added later is not compared, and must not change the others."""
+    saved = json.loads((baseline / CONCEPTS_FILE).read_text(encoding="utf-8"))
+    return {item["artifact"]["parameters"]["concept_id"] for item in saved["m4"]}
+
+
 def compare_concepts(new: dict, baseline: Path = BASELINE,
                      allowed: tuple[AllowedDifference, ...] | None = None) -> list[str]:
     allowed = decided_differences(baseline) if allowed is None else allowed
@@ -114,7 +121,7 @@ def main() -> int:
     parser.add_argument("run", type=Path, help="C5 run directory")
     parser.add_argument("--write", action="store_true", help="Replace the reference with these results")
     args = parser.parse_args()
-    concepts, run = snapshot_concepts(), snapshot_run(args.run)
+    concepts, run = snapshot_concepts(None if args.write else reference_ids()), snapshot_run(args.run)
     if args.write:
         if missing := [name for name, digest in run["sha256"].items() if digest is None]:
             parser.error(f"The run is incomplete: {missing}")

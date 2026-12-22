@@ -273,4 +273,5 @@ SRB-REQ-001 Rev B was compared with the pipeline on 22 December 2026. `REQUIREME
 - **Verified:** 94 of 96 requirements match. The cost ones, SRB-CST-002 and SRB-CST-003, are absent.
 - **Verified:** the document's wording and assumptions load from `projects/seat_riser/requirement_wording.json` and show in the workbench. They change no number.
 - **Verified in the M5 screen only:** with the hole and slot that SRB-INT-008 asks for, C5 reaches 20.6 Hz, and 18.5 Hz at 2.57 mm, against 20 Hz.
-- **Proposed, not approved:** a new concept C6 at 3.0 mm with the hole and slot, analysis at minimum thickness, and the hole-to-bend starting point.
+- **Verified, no solves:** C6 (`C6_located_L_3p0`), approved by Jack, runs M4 to M8. The M5 screen gives 23.8 Hz, and 21.0 Hz at 2.72 mm. Run it with `python -m scripts.run_project seat_riser --concept C6_located_L_3p0 --out runs/<name>`.
+- **Proposed, not approved:** failing concepts without locating features, decks at minimum thickness, the cost requirements, and solving C6.

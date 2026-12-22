@@ -1,4 +1,4 @@
-"""Run M4 to M8 for the reference concept of any project and optionally solve one of its cases.
+"""Run M4 to M8 for one concept of any project, the reference one by default, and optionally solve one of its cases.
 
     python -m scripts.run_project equipment_bracket --out runs/<name>
     python -m scripts.run_project equipment_bracket --out runs/<name> --solve EQB-DVP-02-SHOCK-Z
@@ -26,7 +26,11 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
     if args.solve and args.solve != "all" and args.solve not in cases:
         parser.error(f"{args.solve} is not a case of {project.spec.id}. Use one of: {', '.join(cases)}, all.")
 
-    concept = project.reference_concept()
+    named = getattr(args, "concept", None)
+    known = {item.concept_id: item for item in project.concepts()}
+    if named and named not in known:
+        parser.error(f"{named} is not a concept of {project.spec.id}. Use one of: {', '.join(known)}.")
+    concept = known[named] if named else project.reference_concept()
     started = datetime.now(timezone.utc).isoformat()
     run_m4_to_m8_pipeline(run_dir=args.out, concept_parameters=[concept], project=project)
     request = args.out / "workbench_request.json"
@@ -57,6 +61,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project", help="Folder name under projects/")
     parser.add_argument("--out", type=Path, required=True, help="New run directory")
+    parser.add_argument("--concept", metavar="ID", help="Run this concept instead of the reference one")
     parser.add_argument("--solve", metavar="CASE",
                         help="Run one nominal, exploratory case, or all of them, with the installed CalculiX "
                              "executable, then write the M9 report")
