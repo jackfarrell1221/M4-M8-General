@@ -7,7 +7,8 @@ This covers what compare_c5_baseline leaves out: M4 and M5 results and DFMEA
 text for C1 to C5, and hashes of the C5 mesh, node sets, decks, DFMEA table,
 RTM and load-path image. Mesh hashes are only comparable on the platform that
 wrote the reference. ``--write`` replaces the reference. Use it only when a
-change has been approved. Exit code 0 means everything matched.
+change has been approved. ``baseline/general/decisions.json`` lists changes that the
+engineer decided on, with their exact new values. Exit code 0 means everything matched.
 """
 
 from __future__ import annotations
@@ -25,11 +26,12 @@ from core.project import load_project
 from modules.m4_concepts.templates import generate_concept
 from modules.m5_screening.screener import screen_concepts
 from modules.m6_dfmea.dfmea_generator import generate_dfmea
-from scripts.compare_c5_baseline import CONCEPT, DECKS, PATH_KEYS, _differences
+from scripts.compare_c5_baseline import CONCEPT, DECKS, PATH_KEYS, AllowedDifference, _apply_allowed, _differences
 
 BASELINE = Path(__file__).resolve().parents[1] / "baseline" / "general"
 CONCEPTS_FILE = "concepts.json"
 RUN_FILE = "c5_run_files.json"
+DECISIONS_FILE = "decisions.json"
 RUN_FILES = (
     "m4_concepts/load_path.png", f"m6_dfmea/{CONCEPT}_dfmea.csv", f"m6_dfmea/{CONCEPT}_dfmea.json",
     f"m6_dfmea/{CONCEPT}_dfmea_method.json", "m7_dvp/rtm_v1.sdoc",
@@ -69,9 +71,30 @@ def snapshot_run(run: Path) -> dict:
             "sha256": {name: _content_hash(run / name) if (run / name).is_file() else None for name in RUN_FILES}}
 
 
-def compare_concepts(new: dict, baseline: Path = BASELINE) -> list[str]:
-    reference = json.loads((baseline / CONCEPTS_FILE).read_text(encoding="utf-8"))
-    return _differences(reference, new, 1e-6, ignored=frozenset())
+def _by_concept(snapshot: dict) -> dict:
+    """Key the results by concept, so that a change in ranking does not hide which concept changed."""
+    screening = {key: value for key, value in snapshot["m5"].items() if key != "scores"}
+    scores = snapshot["m5"]["scores"]
+    return {"m4": {item["artifact"]["parameters"]["concept_id"]: item for item in snapshot["m4"]},
+            "m5": {**screening, "ranking": [item["concept_id"] for item in scores],
+                   "scores": {item["concept_id"]: item for item in scores}},
+            "m6": snapshot["m6"]}
+
+
+def decided_differences(baseline: Path = BASELINE) -> tuple[AllowedDifference, ...]:
+    """Changes the engineer decided after the reference was saved. The reference file itself stays as it was."""
+    path = baseline / DECISIONS_FILE
+    decisions = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    return tuple(AllowedDifference(CONCEPTS_FILE, where, value, item["reason"])
+                 for item in decisions for where, value in item["values"].items())
+
+
+def compare_concepts(new: dict, baseline: Path = BASELINE,
+                     allowed: tuple[AllowedDifference, ...] | None = None) -> list[str]:
+    allowed = decided_differences(baseline) if allowed is None else allowed
+    reference = _by_concept(json.loads((baseline / CONCEPTS_FILE).read_text(encoding="utf-8")))
+    new = _by_concept(new)
+    return _apply_allowed(CONCEPTS_FILE, reference, new, allowed) + _differences(reference, new, 1e-6, ignored=frozenset())
 
 
 def compare_run(new: dict, baseline: Path = BASELINE) -> list[str]:
@@ -102,6 +125,8 @@ def main() -> int:
             print(f"            {line}")
         if len(found) > 20:
             print(f"            and {len(found) - 20} more")
+    for reason in dict.fromkeys(item.reason for item in decided_differences()):
+        print(f"DECIDED   {reason}")
     return int(failed)
 
 

@@ -49,12 +49,19 @@ class TestFormingRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             _, result = generate_concept(project.concepts()[1], Path(folder))
             saved = json.loads((Path(folder) / f"{result.concept_id}_features.json").read_text(encoding="utf-8"))
-        self.assertEqual(result.violations, ["SRB-MFG-003: Hole-to-bend 10.25 mm < 2.5*t+R (11.00 mm)"])
+        self.assertEqual(result.violations, ["SRB-MFG-003: Hole-to-bend 9.75 mm < 2.5*t+R (11.00 mm)"])
         rule = next(item for item in saved["rules"] if item["rule"] == "hole_to_bend")
-        self.assertEqual((rule["feature"], sorted(rule["not_checked"])),
-                         ("floor_mount_hole", ["locating_hole_B", "locating_slot_C"]))
+        self.assertEqual((rule["feature"], rule["not_checked"], len(rule["checked"])), ("locating_slot_C", {}, 4))
         self.assertEqual([item["tag"] for item in saved["features"] if item["kind"] in ("bolt_hole", "locating_hole", "slot")],
                          ["floor_mount_hole", "track_mount_hole", "locating_hole_B", "locating_slot_C"])
+
+    def test_a_hole_left_out_of_a_rule_is_named_with_its_reason(self):
+        project = load_project()
+        hole = Feature(tag="pin", kind="locating_hole", position_mm=(0, 0, 0), axis=(0, 0, 1), size_mm=8.0,
+                       measures={"bend_mm": 1.0})
+        use = RuleUse(requirement="SRB-MFG-003", not_checked={"pin": "Drilled after bending."})
+        result = run_rule("hole_to_bend", project.family.rules["hole_to_bend"], use, None, [hole], 3.0, 3.0)
+        self.assertEqual((result.status, result.not_checked), ("NOT_APPLICABLE", {"pin": "Drilled after bending."}))
 
     def test_a_limit_formula_is_read_and_never_run(self):
         self.assertEqual(formula("2.5*t + R"), {"t": 2.5, "R": 1.0})

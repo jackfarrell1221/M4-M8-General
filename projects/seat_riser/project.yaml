@@ -62,10 +62,6 @@ dfm:
       requirement: SRB-MFG-003
       limit: dfm_rules.min_hole_to_bend_line_rule
       message: "Hole-to-bend {value} mm < 2.5*t+R ({limit} mm)"
-      # OPEN: these two were never checked against this rule. C4 has 8.40 mm against 9.50 mm.
-      not_checked:
-        locating_hole_B: Not checked against the bend in the starting pipeline. Needs an engineering decision.
-        locating_slot_C: Not checked against the bend in the starting pipeline. Needs an engineering decision.
     tool_access:
       requirement: KOZ-07 / SRB-ASM-003
       limit: assumptions.A22.tool_access_cyl_dia_mm

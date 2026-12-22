@@ -95,12 +95,12 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertTrue(by_id["C1_hat_rib_2p5"][1].passed)
             self.assertFalse(by_id["C2_hat_heavy_3p0"][1].passed)
             self.assertTrue(by_id["C3_flanged_L_2p5"][1].passed)
-            self.assertTrue(by_id["C4_u_channel_2p6"][1].passed)
+            self.assertIn("Hole-to-bend 8.40 mm", by_id["C4_u_channel_2p6"][1].violations[0])
             self.assertTrue(by_id["C5_gusseted_L_2p8"][1].passed)
 
             # Verify M5 recommends a passing concept that meets stiffness/modal gates over plain flanged_L
             scr = screen_concepts(results, out_dir=tmp_dir / "m5")
-            self.assertIn(scr.recommended_concept_id, {"C1_hat_rib_2p5", "C4_u_channel_2p6", "C5_gusseted_L_2p8"})
+            self.assertIn(scr.recommended_concept_id, {"C1_hat_rib_2p5", "C5_gusseted_L_2p8"})
 
     def test_nl_parameter_editor(self) -> None:
         base = load_project().concepts()[0]

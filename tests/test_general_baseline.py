@@ -10,7 +10,7 @@ from pathlib import Path
 
 from scripts.compare_c5_baseline import ALLOWED_DIFFERENCES, BASELINE, CONCEPT, AllowedDifference, compare
 from scripts.compare_general_baseline import BASELINE as GENERAL
-from scripts.compare_general_baseline import CONCEPTS_FILE, RUN_FILE, compare_concepts, compare_run
+from scripts.compare_general_baseline import CONCEPTS_FILE, RUN_FILE, compare_concepts, decided_differences, compare_run
 
 PLAN = "m7_dvp/dvp_package.json"
 
@@ -69,9 +69,16 @@ class GeneralComparisonTests(unittest.TestCase):
     def test_reference_covers_five_concepts_and_reports_changes(self) -> None:
         reference = json.loads((GENERAL / CONCEPTS_FILE).read_text(encoding="utf-8"))
         self.assertEqual(len(reference["m4"]), 5)
-        self.assertEqual(compare_concepts(reference), [])
+        self.assertEqual(compare_concepts(reference, allowed=()), [])
         reference["m4"][1]["dfm"]["passed"] = True
-        self.assertIn("/m4[1]/dfm/passed", compare_concepts(reference)[0])
+        self.assertIn("/m4/C2_hat_heavy_3p0/dfm/passed", compare_concepts(reference, allowed=())[0])
+
+    def test_a_decided_change_must_be_present_and_never_touches_c5(self) -> None:
+        decided = decided_differences()
+        self.assertTrue(decided)
+        self.assertFalse([item.path for item in decided if "C5_" in item.path])
+        reference = json.loads((GENERAL / CONCEPTS_FILE).read_text(encoding="utf-8"))
+        self.assertTrue(any("C4_u_channel_2p6/dfm/passed" in line for line in compare_concepts(reference)))
 
     def test_changed_or_missing_run_file_is_named(self) -> None:
         reference = json.loads((GENERAL / RUN_FILE).read_text(encoding="utf-8"))
