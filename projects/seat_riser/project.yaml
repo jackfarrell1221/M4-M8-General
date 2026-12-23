@@ -130,7 +130,7 @@ workbench:
   assembly_confirmation: I reviewed the lower-gauge geometry, coupon material, bolt and weld-nut joints, fixture, retained clamp and seated measurement reference.
   assistant_facts: [assumptions.A4, assumptions.A17, assumptions.A19, assumptions.A23]
 
-reference_concept: C7_located_L_3p2   # Jack Farrell made it the main concept on 23 December 2026
+reference_concept: C7b_sloped_L_3p2   # C7, stiffened on 23 December 2026 when Jack Farrell asked to settle it for thin sheet
 # baseline/c5, baseline/c6 and baseline/general were saved on 22 December 2026 with these inputs.
 # A rebuild with them checks the software. It is not a result for the present design.
 saved_reference:
@@ -138,7 +138,7 @@ saved_reference:
   clamp_radius_mm: {track: 12.0, floor: 12.0}
   leave_out_rules: [weld_nut_to_edge]
   leave_out_modes: [DFMEA-11]
-  leave_out_concepts: [C7_located_L_3p2]
+  leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2]
   load_cases:
     LC4:
       force: load_cases.LC4.force_vector_N
@@ -209,7 +209,7 @@ concepts:
     bolt_from_web_mm: 20.5
     locator_from_web_mm: 31.0
     locator_offset_mm: 13.0
-  # The main concept, chosen by Jack on 23 December 2026. C6 in 3.2 mm sheet and 42 mm wide, because C6 falls below 20 Hz with a real washer size.
+  # The main concept until C7b replaced it, because its first mode is below 20 Hz in thin sheet. C6 in 3.2 mm sheet and 42 mm wide, because C6 falls below 20 Hz with a real washer size.
   # The top flange is longer so that the weld nut clears the edge, and the locators sit clear of the washer.
   - concept_id: C7_located_L_3p2
     template_name: gusseted_L_located
@@ -223,3 +223,18 @@ concepts:
     bolt_from_web_mm: 21.6
     locator_from_web_mm: 33.2
     locator_offset_mm: 10.5
+  # C7 made to hold 20 Hz in the thinnest sheet that IS 1852 allows (3.2 - 0.35 = 2.85 mm) and 300 g in the thickest (3.55 mm).
+  # The foot is narrower, so the side walls sit closer to the bolts, and longer. The side walls slope to save weight.
+  - concept_id: C7b_sloped_L_3p2
+    template_name: gusseted_L_sloped
+    thickness_mm: 3.2
+    height_mm: 55.0
+    base_length_mm: 104.0
+    base_width_mm: 38.6
+    top_flange_length_mm: 44.0
+    side_flange_height_mm: 45.0
+    side_flange_end_height_mm: 12.0
+    inside_bend_radius_mm: 3.2
+    bolt_from_web_mm: 21.5
+    locator_from_web_mm: 42.0
+    locator_offset_mm: 8.7

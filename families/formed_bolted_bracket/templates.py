@@ -8,6 +8,7 @@ A new shape does not need code here: describe it as a sheet in ``family.yaml``.
 from __future__ import annotations
 
 from build123d import (
+    BuildLine,
     BuildPart,
     BuildSketch,
     Cylinder,
@@ -211,12 +212,13 @@ def _build_flanged_l(
     add_gussets: bool = False,
     draft_locators: bool = False,
     located: bool = False,
+    gusset_end_h: float | None = None,
 ) -> tuple[BuildPart, list[Feature], list[TaggedRegion]]:
     """Build a Z/L-channel riser foot, optionally with +/-Y side stiffening gussets.
 
     ``located`` takes the bolt and locating hole positions from the concept, always cuts both locating
     features, and measures every hole to the true start of the bend, half a sheet further out than the
-    fixed layout does.
+    fixed layout does. ``gusset_end_h`` slopes the side walls down to this height at their free ends.
     """
     t = params.thickness_mm
     h = params.height_mm
@@ -268,6 +270,15 @@ def _build_flanged_l(
             gusset_len_top = max(10.0, abs(x_left) - 4.0)
             for sy in (-1.0, 1.0):
                 y_pos = sy * (w / 2.0 - t / 2.0)
+                if gusset_end_h is not None:
+                    for length, foot, up in ((gusset_len_floor, t / 2.0, 1.0), (-gusset_len_top, h - t / 2.0, -1.0)):
+                        with BuildSketch(Plane.XZ.offset(-y_pos)):
+                            with BuildLine():
+                                Polyline((0.0, foot), (length, foot), (length, foot + up * gusset_end_h),
+                                         (0.0, foot + up * gusset_h), close=True)
+                            make_face()
+                        extrude(amount=t / 2.0, both=True)
+                    continue
                 with Locations((gusset_len_floor / 2.0, y_pos, gusset_h / 2.0 + t / 2.0)):
                     Box(gusset_len_floor, t, gusset_h)
                 with Locations((-gusset_len_top / 2.0, y_pos, h - gusset_h / 2.0 - t / 2.0)):
@@ -498,6 +509,11 @@ def build_gusseted_l(params: ConceptParameters, *, draft_locators: bool = False)
 
 def build_located_gusseted_l(params: ConceptParameters):
     return _build_flanged_l(params, add_gussets=True, located=True)
+
+
+def build_sloped_gusseted_l(params: ConceptParameters):
+    """The located gusseted L, with side walls that slope from full height at the web to a low free end."""
+    return _build_flanged_l(params, add_gussets=True, located=True, gusset_end_h=params.side_flange_end_height_mm)
 
 
 def build_u_channel(params: ConceptParameters):

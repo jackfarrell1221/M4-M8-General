@@ -47,7 +47,7 @@ class LocatedFootTests(unittest.TestCase):
     def test_the_floor_clamp_does_not_reach_the_locating_features(self):
         radius = next(item.clamp_radius_mm for item in self.project.spec.interfaces if item.id == "floor")
         for c in self.project.concepts():
-            if c.template_name == "gusseted_L_located":
+            if c.template_name in ("gusseted_L_located", "gusseted_L_sloped"):
                 nearest_slot_end = c.locator_from_web_mm - 1.0 - c.bolt_from_web_mm   # 10 mm slot: end arcs centred 1 mm in
                 self.assertGreater(math.hypot(nearest_slot_end, c.locator_offset_mm) - 4.0, radius, c.concept_id)
 
@@ -84,8 +84,20 @@ class LocatedFootTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             at_thickness(self.project, self.concept, 30.0)
 
-    def test_c7_is_the_main_concept_and_the_saved_checks_keep_c5(self):
-        self.assertEqual(self.project.reference_concept().concept_id, "C7_located_L_3p2")
+    def test_c7b_holds_its_limits_across_the_sheet_tolerance(self):
+        # IS 1852 allows 0.35 mm either way on 3.2 mm sheet from the widest coils.
+        c7b = self.project.reference_concept()
+        with tempfile.TemporaryDirectory() as directory:
+            thin = generate_concept(at_thickness(self.project, c7b, 2.85), Path(directory), project=self.project)
+            nominal, _ = generate_concept(c7b, Path(directory), project=self.project)
+            score = screen_concepts([thin], Path(directory) / "m5", project=self.project).scores[0]
+        self.assertEqual((thin[1].violations, score.gate_status), ([], "ELIGIBLE"))
+        self.assertGreater(score.coarse_first_mode_Hz, 20.0)
+        # 3.55 mm is above the allowed nominal range, so its mass is the same step up from nominal.
+        self.assertLess(2 * nominal.mass_g - thin[0].mass_g, 300.0)
+
+    def test_c7b_is_the_main_concept_and_the_saved_checks_keep_c5(self):
+        self.assertEqual(self.project.reference_concept().concept_id, "C7b_sloped_L_3p2")
         self.assertEqual(self.project.with_saved_inputs().reference_concept().concept_id, "C5_gusseted_L_2p8")
 
 

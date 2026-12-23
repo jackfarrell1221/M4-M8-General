@@ -2,7 +2,7 @@
 
     python -m scripts.mesh_check runs/<name> --size 1.3
 
-It needs CalculiX, and changes nothing in the run except the new file mesh_check/<size>.json. Ask before solving.
+It compares numbers only. Pass or fail comes from the M9 report. It needs CalculiX, and changes nothing in the run except the new file mesh_check/<size>.json. Ask before solving.
 """
 
 from __future__ import annotations
@@ -66,8 +66,7 @@ def check(run: Path, size_mm: float) -> dict:
                                    probes=probes_of(case.model_dump()))
         result["cases"][case.load_case_id] = {
             "completed": solved.completed, "message": solved.message, "frequencies_hz": solved.eigenvalues_hz[:3],
-            "displacement_mm": solved.displacement_vector_mm, "max_von_mises_MPa": solved.max_von_mises_MPa,
-            "checks": solved.acceptance_results}
+            "displacement_mm": solved.displacement_vector_mm, "max_von_mises_MPa": solved.max_von_mises_MPa}
         print(f"  {case.load_case_id}: completed={solved.completed} in {time.monotonic() - started:.0f} s", flush=True)
         (run / "mesh_check" / f"{size_mm:g}mm.json").write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     return result

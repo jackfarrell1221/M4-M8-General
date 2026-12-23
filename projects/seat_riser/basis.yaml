@@ -89,7 +89,7 @@ items:
   plan.DVP-19-SUPPLY: {gap: "Common supplier paperwork. No source was looked up."}
   plan.DVP-19-PROCESS: {gap: "The capability limits come from our own requirements. No source was looked up."}
   # M8
-  cae.mesh_size: {fit: direct, sources: [comsol_mesh], says: "No fixed size is right for every part. The size must be proven with a finer mesh. On C7, 2.1, 1.6 and 1.35 mm meshes agree within about 1% on stiffness and first mode.", gap: "Peak stress still rises with a finer mesh."}
+  cae.mesh_size: {fit: direct, sources: [comsol_mesh], says: "No fixed size is right for every part. The size must be proven with a finer mesh. On C7, 2.1, 1.6 and 1.35 mm meshes agree within about 1% on stiffness and first mode. C7b is recorded in HANDOFF section 16.", gap: "Peak stress still rises with a finer mesh."}
   cae.bolt_clamp: {fit: similar, sources: [engine_bolts, jtam_bolts, rit_bolts, enterfea_bolts, din6921], says: "The clamp has the size of an M10 washer, 10 mm radius. Simple bolt models matched a tested full model below 2000 Hz. They are wrong near the hole.", gap: "The requirements do not name the bolt head or washer. A flange bolt seats on up to 10.9 mm and gives a higher first mode. Preload and slip are not modelled."}
   cae.strength_margin: {fit: similar, sources: [seat_loads_thesis], says: "The carmaker crash loads in the thesis carry a 1.5 margin.", gap: "Our margin of 1.2 has no recorded source."}
   cae.joint_factor: {gap: "No source was found for joints 1.3 times stronger than the bracket."}

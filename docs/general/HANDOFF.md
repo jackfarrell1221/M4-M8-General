@@ -364,7 +364,7 @@ Jack asked for all five changes on 22 December 2026. They are built on `phase2-a
 
 **Research library:** `knowledge/library/` lists every source found so far, for seat brackets and other vehicle brackets. The papers and 1,433 US recalls are in `Desktop\VAIPER Research Library` on Jack's laptop. Search it with `python -m scripts.library find "<words>"`. Most sources are leads that nobody has read yet, and each one says so.
 
-## 15. C7 is the main concept, solved in CalculiX
+## 15. C7 is the main concept, solved in CalculiX (replaced by C7b, section 16)
 
 Jack made C7 the main concept on 23 December 2026 and asked for its 8 load cases. `reference_concept` in the project file is now C7. The saved checks keep C5 (`saved_reference`). Run `c7-full`: all 8 decks completed on the current model.
 
@@ -390,3 +390,41 @@ Stiffness and first mode change by about 1% at most, so they do not depend on th
 **Thin sheet: fails.** At an assumed minimum thickness of 2.92 mm the first mode is 19.71 Hz against 20 Hz (run `c7-thin`, this one case only). The coarse screen had given 20.03 Hz. By straight-line estimate the limit is reached at about 2.95 mm. The ordered tolerance is not known, and the 20 Hz applies to the whole seat, by assumption A15.
 
 **Settings:** CalculiX 2.24 with PARDISO, 8 threads, and the whole load in one increment, because the model is elastic without contact. Bolt preload, slip and contact are not modelled.
+
+## 16. C7 settled for real sheet thickness: C7b
+
+On 23 December 2026 Jack said there is no supplier tolerance and asked to use the usual one and settle C7.
+
+**Tolerance.** SRB-REQ-001 Rev B gives no number. SRB-MAT-008 asks for "minimum thickness within the steel standard's tolerance". IS 1852:1985, clause 8.2.2, for strip over 3 up to 5 mm thick:
+
+| Coil width | Tolerance | Thinnest 3.2 mm sheet |
+|---|---|---|
+| Up to 1250 mm | 0.25 mm either way | 2.95 mm |
+| Up to 1550 mm | 0.30 mm | 2.90 mm |
+| Above 1550 mm | 0.35 mm | 2.85 mm |
+
+EN 10051 as two mills' tables give it, for this strength: 0.25 to 0.31 mm. The coil width is not known, so 2.85 mm is used. It stays an **assumption** until a supplier confirms it. IS 5986:2011 sends sheet dimensions to IS 1730, which was not read, and flats to IS 1852. Only the 1985 edition of IS 1852 was read.
+
+**Change.** C7 falls to about 19.3 Hz at 2.85 mm in the coarse screen. `C7b_sloped_L_3p2` is C7 with a 38.6 mm wide foot (was 42), 104 mm long (was 82.8), the locators 42 mm out and 8.7 mm to each side, and side walls 45 mm high at the web that slope to 12 mm. Picture: `c7-before-after.png`. C7 stays in the list as a record.
+
+**Results.** All 8 decks completed at each thickness, on the current model, in runs `c7b-thin` and `c7b-full`.
+
+| Check | 2.85 mm | 3.2 mm | Limit | Outcome |
+|---|---|---|---|---|
+| Mass, CAD | 231.4 g | 257.2 g | 300 g or less | Pass. About 283 g at 3.55 mm, before a nut of about 9 g and the coating |
+| Vertical stiffness | 7.91 kN/mm | 10.75 kN/mm | 5 or more | Pass |
+| Fore-aft stiffness | 5.12 kN/mm | 7.05 kN/mm | 2 or more | Pass |
+| First mode | 20.64 Hz | 24.14 Hz | 20 or more | Pass, single-foot screening |
+| Working-load peak stress | 50.8 MPa | 37.4 MPa | below 355 | Pass, but the number depends on the mesh |
+| Permanent set | Not evaluated | Not evaluated | 0.1 mm or less | **Open**, needs a plastic curve |
+| LC1, LC2, LC4, LC7 | Completed | Completed | None | **Screening only**, not strength results |
+
+**Mesh check at 2.85 mm.** A 1.2 mm mesh (298,585 nodes) against the standard one (213,804 nodes) gives 20.62 against 20.64 Hz, 7.89 against 7.91 kN/mm and 5.12 kN/mm for both. The working-load peak stress rises from 50.8 to 54.4 MPa.
+
+**Open**
+- **Forming.** The side walls are fused blocks, as in C5 to C7, so there is no true flat pattern. Nobody has shown that C7b can be stamped from one sheet. A toolmaker, or a redraw as a sheet description, has to settle this.
+- `gusseted_L_sloped` is a coded variant of the C6 and C7 builder, not a sheet description, which is the standard for new shapes.
+- The locating hole and slot are 17.4 mm apart, was 21, so they hold the foot's angle less tightly.
+- The first mode still rests on the 10 mm washer radius, and on 20 Hz being a whole-seat limit (A15).
+
+**A mesh fault found on the way.** With walls 48.6 mm high, their top edge ran into the top bend and left a sliver, and the mesh failed the quality check. That run is not used. At 45 mm the mesh passes.
