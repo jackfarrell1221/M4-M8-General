@@ -17,7 +17,7 @@ parameters:
   top_flange_length_mm: {label: Top flange length, unit: mm, above: 0.0, control: {min: 10, max: 70, step: 0.5}}
   inside_bend_radius_mm: {label: Inside bend radius, unit: mm, above: 0.0, control: {min: 1, max: 10, step: 0.1}}
   side_flange_height_mm: {label: Side flange height, unit: mm, min: 0.0, control: {min: 0, max: 60, step: 0.5}}
-  side_flange_end_height_mm: {unit: mm, min: 5.0, max: 60.0, label: Side wall height at the free end}
+  side_flange_end_height_mm: {label: Side wall height at the free end, unit: mm, min: 5.0, max: 60.0, control: {min: 5, max: 60, step: 0.5}}
   rib_depth_mm: {label: Rib depth, unit: mm, min: 0.0, default: 0.0, control: {min: 0, max: 15, step: 0.5}}
   rib_width_mm: {label: Rib width, unit: mm, min: 0.0, default: 0.0, control: {min: 0, max: 25, step: 0.5}}
   floor_hole_dia_mm: {label: Floor hole diameter, unit: mm, default: 11.0}
@@ -214,11 +214,13 @@ templates:
   Z_side_plates:
     label: Bent strip with two welded side plates
     draft_layout: true
-    parameters: &zsp [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, side_flange_height_mm,
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, side_flange_height_mm,
                       side_flange_end_height_mm, side_plate_setback_mm, inside_bend_radius_mm, bolt_from_web_mm,
                       locator_from_web_mm, locator_spacing_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm,
                       slot_length_mm]
-    editable: *zsp
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, side_flange_height_mm,
+               side_flange_end_height_mm, side_plate_setback_mm, inside_bend_radius_mm, bolt_from_web_mm,
+               locator_from_web_mm, locator_spacing_mm, slot_length_mm]
     # Three pieces: one strip with two bends, and a flat plate along each side, welded to the pad, the web and the top.
     # The plates start and end half a sheet inside the outer faces, which leaves a half-open corner joint for the weld.
     # base_length_mm is the overall length. base_width_mm is the width of the strip, between the plates. Positions from the web run from the middle of its sheet.

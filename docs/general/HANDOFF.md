@@ -470,3 +470,9 @@ On 23 December 2026 Jack approved redrawing C7b as bent sheet with welded side w
 ## 18. Run folders removed on 23 December 2026
 
 Jack approved removing old results to free space. The C6 and C7 solver runs (`c6-full`, `c6-thin`, `c7-full`, `c7-thin`), the old test runs and the 4B AI model are gone. Their numbers stay in this document and in `baseline/`, but their stress fields need a new solve. `c7b-thin`, `c7b-full`, `c8-thin` and `c8-nominal` are kept, with Windows file compression on. The 9B model is kept.
+
+## 19. Workbench panels and the priority table page, 23 December 2026
+
+- The workbench side panels were blank for C7b and C8, because some of their dimensions had no slider range. Both are fixed, and a test checks every shape.
+- `DFMEA_PRIORITY_TABLE.md` shows the priority table for review (`python -m scripts.export_priority_table`). A third copy, on fmearatings.com, differs in 14 of 100 cells and would make DFMEA-05 to 10 High instead of Medium. **Open:** check the table against the licensed handbook.
+- `ENGINEERING_BASIS_SEAT_RISER.md` is a copy of the 91 inputs and their sources, from the run `all-concepts` (no solves).

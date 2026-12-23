@@ -11,6 +11,7 @@ from core.project import PROJECTS, available_projects, load_project, run_project
 from modules.m4_concepts.nl_editor import parse_parameter_instruction
 from orchestrator import hash_files
 from schemas.pipeline import ConceptParameters
+from workbench.project_view import project_view
 
 SEAT = PROJECTS / "seat_riser" / "project.yaml"
 REFERENCE = Path(__file__).resolve().parents[1] / "baseline" / "general" / "concepts.json"
@@ -126,6 +127,14 @@ class TestProjectLoader(unittest.TestCase):
         names = {path.as_posix().split("M4-M8-General/")[-1].split("/")[-1] for path in source_files()}
         self.assertTrue({"review.py", "evidence.py", "deck_manifest.py", "working_load.py", "nl_editor.py",
                          "assess.py", "project.py", "family.py", "versions.py", "solve_queue.py"} <= names)
+
+    def test_every_editable_dimension_has_a_slider_range(self):
+        # The workbench page cannot draw its panels if one of them is missing.
+        for name in ("seat_riser", "equipment_bracket"):
+            shown = project_view(load_project(name))
+            for template, item in shown["templates"].items():
+                missing = [key for key in item["core"] + item["extra"] if key not in shown["dimensions"]]
+                self.assertEqual(missing, [], f"{name} / {template}")
 
     def test_dimension_words_come_from_the_pack_and_the_project(self):
         base = load_project().reference_concept()

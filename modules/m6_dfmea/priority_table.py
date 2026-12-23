@@ -2,7 +2,7 @@
 
 Read in the Relyence white paper of 2020. A 2021 journal paper prints the same values wherever severity is 4 or more.
 For severity 2 to 3 with occurrence 8 to 10 the two copies seem to differ, so check those rows against a licensed
-handbook. The letter is a suggestion. The engineer enters the Action Priority.
+handbook. A third copy, on fmearatings.com, disagrees in more places: docs/general/DFMEA_PRIORITY_TABLE.md. The letter is a suggestion. The engineer enters the Action Priority.
 """
 
 from __future__ import annotations

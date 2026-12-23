@@ -23,6 +23,7 @@ from modules.m6_dfmea.dfmea_generator import calculate_action_priority
 from modules.m6_dfmea.priority_table import published_priority, starting_priorities
 from modules.m7_dvp.samples import sample_check, samples_needed, shown_reliability
 from schemas.pipeline import ConceptScore, ScreeningResult
+from scripts.export_priority_table import PAGE, priority_page
 
 
 def source(kind="standard", read="full"):
@@ -197,6 +198,10 @@ class PriorityTests(unittest.TestCase):
         self.assertNotIn("DFMEA-11", rows)
         self.assertEqual(calculate_action_priority(8, 4, 4), "M")
         self.assertEqual(calculate_action_priority(8, None, 4), "PENDING_REVIEW")
+
+    def test_the_readable_page_is_up_to_date(self):
+        self.assertEqual(PAGE.read_text(encoding="utf-8"), priority_page(load_project("seat_riser")),
+                         "Run python -m scripts.export_priority_table")
 
     def test_ratings_outside_the_scale_are_refused(self):
         for ratings in ((0, 5, 5), (5, 11, 5)):
