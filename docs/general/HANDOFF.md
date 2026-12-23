@@ -478,3 +478,13 @@ Jack approved removing old results to free space. The C6 and C7 solver runs (`c6
 - `ENGINEERING_BASIS_SEAT_RISER.md` is a copy of the 91 inputs and their sources, from the run `all-concepts` (no solves).
 - The workbench now names each saved run, shows the CalculiX results beside their limits on the first screen and in **Physics**, and explains the empty Drafts page.
 - `examples/seat_riser/` holds three saved runs without the raw solver output. `python -m scripts.example_runs` unpacks them. The README is the set-up guide.
+
+## 20. New workbench screens, 23 December 2026
+
+Jack asked for a review of the workbench screens and approved the new version. Only `workbench/static/` and the documents changed, not the pipeline, the server or any result.
+
+- M4 to M8 are in one bar under the header, each with its state in words. The names Design, Physics, Basis and Drafts are gone: use the stage names, **Sources** and **AI drafts**.
+- The green dots on the stages are gone, because they meant only that output existed.
+- Exploratory and screening-only warnings sit beside the results. **Still open in this run** lists unfinished work.
+- **Checked:** all 297 tests, and one gated run of the equipment bracket through every approval in the browser. **Not checked:** the buttons that start a CalculiX solve.
+- **Open:** the M5 ranking note can read "31% to -0%", a rounding fault in the Python code. A failed report for a whole activity marks the requirement Failed, but its criterion row still reads Planned.

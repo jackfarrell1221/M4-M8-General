@@ -22,7 +22,7 @@ No AI model is needed. CalculiX is needed only to solve new cases, not to view t
 
 ## What to look at first
 
-Choose a run in the list at the top of the page.
+Choose a run in the list at the top of the page. **Guide**, at the top right, explains the stages and what each label means.
 
 | Run | What it shows |
 |---|---|
