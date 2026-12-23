@@ -1,6 +1,6 @@
 # Phase 1 build plan: general M4 to M8 core
 
-22 December 2026. Status: PROPOSED. No pipeline code has been changed. Building starts only after Jack approves.
+22 December 2026. Status: approved by Jack on 22 December 2026 and built. The text below is the plan as approved.
 
 **Goal:** A new formed, bolted bracket goes from a project file to checked CalculiX decks with no change to core code, while C5 keeps its current results.
 

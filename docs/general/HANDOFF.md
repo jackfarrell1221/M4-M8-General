@@ -13,14 +13,14 @@ Jack wants the pipeline to work for all similar stamped or sheet-metal parts, wi
 | Starting point | Stays as it is. The general version is a separate project | Jack |
 | Build order | General core first, agents after it | Jack chose this on 22 December |
 | Whole plan (`PLAN.md`) | Proposed, not approved | Jack has approved only the build order |
-| Phase 1 build plan | Approved by Jack on 22 December and built on branch `phase1-build-plan`. Not pushed or merged | See section 9 |
+| Phase 1 build plan | Approved by Jack on 22 December and built on branch `phase1-build-plan` | See section 9 |
 
 ## 2. Starting point
 
 - Repository: https://github.com/jackfarrell1221/M4-M8-Pipeline-Revised (public), branch `main`, commit `d461c45`.
 - `d461c45` changes two documentation files only. The code is `8870b42`, which is the commit the tests and solves cover.
 - The original published snapshot was `a4113a6`. Since then the work added the 50 mm C5 base, versioned schemas, the M9 case report, the CalculiX set-up script and two M8 fixes.
-- Laptop copy: `C:\Users\jackf\projects\IITM\M4-M8`. Its `runs/` folder holds the full solver outputs, which are not on GitHub.
+- The full solver outputs are on Jack's laptop only, not on GitHub.
 
 ## 3. What is verified
 

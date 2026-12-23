@@ -1,23 +1,69 @@
-# VAIPER Project 1 · Seat riser bracket workbench
+# VAIPER General · from bracket requirements to a CAE package
 
-VAIPER takes the **rear-inboard driver-seat riser foot** in `SRB-REQ-001` Rev B from bracket requirements to a meshed CAE input package. The foot connects the seat track to the floor. In the demonstrator’s layout, the buckle is mounted on the inboard track, so the rear-inboard foot carries the governing belt-anchorage load. LC4 uses an estimated **13 kN** for initial sizing. Each concept is checked against the configured sheet-metal rules and the **300 g per foot** target.
+VAIPER takes a stamped or sheet-metal bracket from its requirements to 3D concepts, a screened choice, a risk list (DFMEA), a test plan and ready-to-run CalculiX models. These are modules M4 to M8. Tools compute every number, checks decide, and an engineer approves.
 
-The companion documents are *VAIPER Project 1: AI-led Seat Bracket Demonstrator – Pipeline Modules* and *Driver Seat Riser Bracket – Requirements Specification*. The runnable requirements are in [`inputs/srb_req_001.json`](inputs/srb_req_001.json).
+The worked example is the rear-inboard foot of a driver-seat riser, from the requirements document `SRB-REQ-001` Rev B. A second project, a plain L-bracket with made-up values, shows that the same code runs another part.
 
-This repository is the general version. The part now lives in a project file, [`projects/seat_riser/`](projects/seat_riser/project.yaml), and the rules for formed, bolted brackets live in a family pack, [`families/formed_bolted_bracket/`](families/formed_bolted_bracket/family.yaml). A second project, [`projects/equipment_bracket/`](projects/equipment_bracket/project.yaml), shows a plain L-bracket. Every value in it is an assumption for testing the software.
+![C7b, the main concept, beside C7](docs/general/c7-before-after.png)
 
-Contributors can start with the [reproducible C5 example](examples/c5/README.md) and the [M9–M13 handoff](docs/m9-m13-handoff.md). The example regenerates CAD, the DVP and RTM, and all eight C5 CalculiX decks from the tracked inputs.
+## Set up
 
-## Start locally
-
-From the repository root, install the locked dependencies with [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
+You need Windows, about 4 GB of free disk space, [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs Python 3.12 for you. In PowerShell, from the folder you downloaded or cloned:
 
 ```powershell
-uv sync --locked --extra cad --extra cae --extra ui
+uv sync --locked --python 3.12 --extra cad --extra cae --extra ui
+uv run --no-sync python -m scripts.example_runs
 uv run --no-sync python -m workbench.server
 ```
 
-Open [VAIPER Workbench](http://127.0.0.1:8876). Choose **Demo run** or **Engineer gates** in the header, then select **Run M4–M8**. At M5, a gated run lets the engineer choose the concept that feeds M6 and M8. **Needs changes** records the feedback and holds the run. **End run at this gate** preserves the completed outputs and allows a new revision.
+Then open http://127.0.0.1:8876. The first command downloads the CAD and meshing libraries, so it can take a few minutes. The second unpacks three saved runs, so there is something to look at straight away. Leave the third running while you use the page.
+
+No AI model is needed. CalculiX is needed only to solve new cases, not to view the saved results: `uv run --no-sync python -m scripts.setup_calculix` installs it on Windows.
+
+## What to look at first
+
+Choose a run in the list at the top of the page.
+
+| Run | Created | What it shows |
+|---|---|---|
+| `c7b-full` | 23 Dec 2026, 01:37 UTC | C7b, the main concept, with all 8 load cases solved |
+| `c8-nominal` | 23 Dec 2026, 06:29 UTC | C8, the same foot as a bent strip with two welded side plates, solved |
+| `all-concepts` | 23 Dec 2026, 08:47 UTC | All 9 concepts compared in **Design → M5**, not solved |
+
+**Design** opens M4 to M7, **Physics** opens M8, and **Basis** lists where each input comes from. The raw CalculiX output is left out of these runs, because it is over 500 MB for each solved run. See [the example notes](examples/seat_riser/README.md).
+
+## Where the project stands
+
+| Check | C7b, 2.85 mm sheet | C7b, 3.2 mm sheet | C8, 2.85 mm sheet | C8, 3.2 mm sheet | Limit |
+|---|---|---|---|---|---|
+| First mode (screening) | 20.6 Hz | 24.1 Hz | 20.6 Hz | 23.7 Hz | at least 20 |
+| Vertical stiffness | 7.9 kN/mm | 10.7 kN/mm | 7.8 kN/mm | 10.3 kN/mm | at least 5 |
+| Fore-aft stiffness | 5.1 kN/mm | 7.0 kN/mm | 5.0 kN/mm | 6.7 kN/mm | at least 2 |
+| Mass | 231 g | 257 g | 231 g | 258 g | at most 300 |
+
+- **This is a demonstrator, not a released design.** Many inputs are assumptions. The 2.85 mm sheet is one of them, taken from a standard's tolerance.
+- **Crash strength and permanent bending are not proven.** The crash cases are screening only until there is a measured stress-strain curve for the steel.
+- **C7b is not shown to be stampable from one sheet. C8 is easier to make, but it departs from `SRB-MFG-001`,** which asks for a progressive die with only the nuts welded.
+- **The failure-mode ratings are starting points.** The priority table needs a check against the licensed handbook: [DFMEA priority table](docs/general/DFMEA_PRIORITY_TABLE.md).
+- **No local AI model has passed its trial,** so there are no AI drafts in the results.
+
+## Documents
+
+| Document | Read it for |
+|---|---|
+| [Handoff](docs/general/HANDOFF.md) | Everything verified, open and decided, in date order |
+| [Add a bracket](docs/general/ADD_A_BRACKET.md) | Describing a new bracket without code |
+| [Engineering basis](docs/general/ENGINEERING_BASIS_SEAT_RISER.md) | The source of each of the seat riser's 91 inputs |
+| [Requirements check](docs/general/REQUIREMENTS_CHECK.md) | The requirements document against the pipeline |
+| [M9 to M13 handoff](docs/m9-m13-handoff.md) | Which files the next modules can rely on |
+| [Plan](docs/general/PLAN.md), [phase 1](docs/general/PHASE1_BUILD_PLAN.md), [phase 2](docs/general/PHASE2_BUILD_PLAN.md) | The proposed architecture and the two build plans |
+| [Research library](knowledge/library/README.md) | The catalogue of sources |
+
+Part data lives in `projects/<id>/`, the rules and shapes for formed, bolted brackets in `families/formed_bolted_bracket/`, and the code in `core/` and `modules/` names no part. The rest of this page describes the workbench and each module in detail.
+
+## Use the workbench
+
+Choose **Demo run** or **Engineer gates** in the header, then select **Run M4–M8**. At M5, a gated run lets the engineer choose the concept that feeds M6 and M8. **Needs changes** records the feedback and holds the run. **End run at this gate** preserves the completed outputs and allows a new revision.
 
 Choose a concept in **Dimensions**. Orbit its STEP-derived geometry, use **Camera** for standard views, or switch to **Load path**. Move a slider or ask **Assistant** to `raise height to 62 mm`, inspect the draft, and select **Run M4–M8**. The workbench runs the pipeline in a new folder linked to the source run. If M5 selects a different concept after re-screening, the risk and CAE outputs follow that selection.
 
@@ -45,7 +91,7 @@ This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX 
 
 **Assistant** reads the selected run’s parameters, M4 findings, M5 screening, DFMEA, test plan, mesh report, and saved solver activity. Explicit dimension edits populate the sliders and trigger a local CAD preview.
 
-On the configured Windows workstation, `./Start-VAIPER.ps1` brings up the workbench and the local Qwen2.5 model. The portable llama.cpp runtime and model weights are installed separately under `runs/local-llm/`. With another OpenAI-compatible local endpoint, point the workbench at that service.
+The assistant works without a model, using fixed rules for dimension changes. `./Start-VAIPER.ps1` starts the workbench, and a local Qwen2.5 model too if you have put the llama.cpp runtime and that model under `runs/local-llm/`. With another OpenAI-compatible local endpoint, point the workbench at that service.
 
 ```powershell
 $env:VAIPER_LLM_PROVIDER = 'local'
@@ -75,7 +121,7 @@ flowchart TD
 
 | Stage | What it takes in | What it does | What to inspect before proceeding |
 | --- | --- | --- | --- |
-| **M4 · Requirements to CAD** | [Bracket specification](inputs/srb_req_001.json), including LC4, envelope and DFM rules | Runs a 2D SIMP load-path study and builds five parametric STEP candidates across four templates. Checks geometry against configured DFM rules and attaches interface selectors. | Check the model, dimensions, mass, tool access and flagged DFM rules. STEP and selector metadata live in `m4_concepts/`. |
+| **M4 · Requirements to CAD** | [Bracket specification](inputs/srb_req_001.json), including LC4, envelope and DFM rules | Runs a 2D SIMP load-path study and builds a parametric STEP model of each concept in the project file (nine for the seat riser). Checks geometry against configured DFM rules and attaches interface selectors. | Check the model, dimensions, mass, tool access and flagged DFM rules. STEP and selector metadata live in `m4_concepts/`. |
 | **M5 · Screen and select** | M4 candidates and DFM findings, plus the structural proxy | Ranks concepts using mass, DFM, stress, stiffness and first-mode estimates. The gated run carries the engineer’s selection forward. | Review the trade-offs and record the reason for any override. See `m5_screening/screening_result.json`. |
 | **M6 · Draft the DFMEA** | Selected concept and bracket requirements | Drafts failure modes, effects, causes, prevention and detection controls. Flags proposed special characteristics and links risks to verification cases. | Open **Design → M6 DFMEA → Review** for an individual mode. Record ratings, actions, ownership, due dates and related M7 evidence. Review history is saved alongside the draft under `m6_dfmea/`. |
 | **M7 · Plan verification** | Requirements, configured load cases and DFMEA detection links | Produces eight single-foot CAE cases, six physical test plans, additional verification activities, and a 94-requirement traceability matrix (RTM). | Check fixtures, load application, acceptance criteria and requirement coverage. See `m7_dvp/dvp_package.json` and `rtm_v1.sdoc`. |
@@ -88,7 +134,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     S["Rear-inboard dimensions and LC4 sizing load"] --> G["Discretize the X–Z design area"]
-    S --> T["Instantiate five parameter sets across four templates"]
+    S --> T["Instantiate the concepts in the project file"]
     G --> E["Solve plane-stress displacements"]
     E --> D["Filter sensitivities and update material densities"]
     D --> Q{"SIMP iteration budget reached?"}
@@ -127,7 +173,7 @@ The built-in coarse C3D10 model screens working-load stress, stiffness and the s
 
 ### M6 · Turn design risks into verification hooks
 
-Open a failure mode’s review to see provisional 1–10 severity, occurrence and detection ratings and the reasoning behind them. These project-specific starting estimates use the draft effects and controls. A complete set of ratings produces a demo priority suggestion. Engineers can change every rating and enter their own Action Priority and its approved lookup reference. Choose **Draft** for work in progress and **Engineer reviewed** after reviewing all three ratings. Evidence becomes linkable once M7 has a matching saved record. The review keeps a revision history and the original generated DFMEA draft.
+Open a failure mode’s review to see provisional 1–10 severity, occurrence and detection ratings and the reasoning behind them. These project-specific starting estimates use the draft effects and controls. A complete set of ratings gives a suggested priority from the published AIAG and VDA table. Engineers can change every rating and enter their own Action Priority and its approved lookup reference. Choose **Draft** for work in progress and **Engineer reviewed** after reviewing all three ratings. Evidence becomes linkable once M7 has a matching saved record. The review keeps a revision history and the original generated DFMEA draft.
 
 ```mermaid
 flowchart TD
@@ -212,7 +258,7 @@ Minimum SICN and inverse gamma are the mesh quality measures used here. The repo
 
 ## Read a baseline run
 
-1. **M4** generates five concepts for the same rear-inboard foot. The heavy hat (C2) and the U-channel (C4) flag hole-to-bend violations. Locating holes and slots count in that check.
+1. **M4** generates the concepts for the same rear-inboard foot. A default run uses only the main concept, C7b. Add `--all-concepts` to `scripts.run_project` to compare all nine.
 2. **M5** ranks the concepts using DFM, mass and structural estimates.
 3. **M6 → M7** produces the selected bracket’s risk draft and traces the verification plan back to requirements such as `SRB-SAF-003`.
 4. **M8** produces eight solver decks. The workbench displays the mesh report and provides the two include files used by the decks.
