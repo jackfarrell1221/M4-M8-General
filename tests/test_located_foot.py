@@ -12,6 +12,13 @@ from modules.m5_screening.screener import screen_concepts
 from scripts.run_project import at_thickness
 
 
+ONE_SHEET, WRONG_SIDE = "One sheet, no structural welds", "Wrong side cannot be fitted"
+
+
+def failed(score) -> list[str]:
+    return [check.name for check in score.gate_checks if check.status != "PASS"]
+
+
 class LocatedFootTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -57,7 +64,7 @@ class LocatedFootTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             built = generate_concept(c7, Path(directory), project=self.project)
             score = screen_concepts([built], Path(directory) / "m5", project=self.project).scores[0]
-        self.assertEqual((built[1].violations, score.gate_status), ([], "ELIGIBLE"))
+        self.assertEqual((built[1].violations, failed(score)), ([], [ONE_SHEET, WRONG_SIDE]))
         self.assertGreater(score.coarse_first_mode_Hz, 22.0)
         self.assertLess(built[0].mass_g, 300.0)
 
@@ -91,7 +98,7 @@ class LocatedFootTests(unittest.TestCase):
             thin = generate_concept(at_thickness(self.project, c7b, 2.85), Path(directory), project=self.project)
             nominal, _ = generate_concept(c7b, Path(directory), project=self.project)
             score = screen_concepts([thin], Path(directory) / "m5", project=self.project).scores[0]
-        self.assertEqual((thin[1].violations, score.gate_status), ([], "ELIGIBLE"))
+        self.assertEqual((thin[1].violations, failed(score)), ([], [ONE_SHEET, WRONG_SIDE]))
         self.assertGreater(score.coarse_first_mode_Hz, 20.0)
         # 3.55 mm is above the allowed nominal range, so its mass is the same step up from nominal.
         self.assertLess(2 * nominal.mass_g - thin[0].mass_g, 300.0)
@@ -109,7 +116,7 @@ class LocatedFootTests(unittest.TestCase):
             flat = json.loads((Path(directory) / "C8_side_plates_3p2_flat.json").read_text(encoding="utf-8"))
             features = {row["tag"]: row for row in json.loads(
                 (Path(directory) / "C8_side_plates_3p2_features.json").read_text(encoding="utf-8"))["features"]}
-        self.assertEqual((dfm.violations, thin[1].violations, score.gate_status), ([], [], "ELIGIBLE"))
+        self.assertEqual((dfm.violations, thin[1].violations, failed(score)), ([], [], [ONE_SHEET]))
         self.assertGreater(score.coarse_first_mode_Hz, 20.0)
         self.assertLess(2 * nominal.mass_g - thin[0].mass_g, 300.0)
         self.assertEqual((sorted(flat["plates"]), len(flat["welds"])), (["plate_left", "plate_right"], 6))

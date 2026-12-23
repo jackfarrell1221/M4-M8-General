@@ -36,7 +36,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
         self.assertFalse(result.passed)
         self.assertIn("Tool access clearance", result.unevaluated_checks)
         self.assertIn("Weld nut to edge distance", result.unevaluated_checks)
-        self.assertEqual(len(result.unevaluated_checks), 8)
+        self.assertEqual(len(result.unevaluated_checks), 10)
 
     def test_failed_pipeline_finalizes_manifest_and_edited_artifact_hash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -102,7 +102,11 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertTrue(by_id["C7_located_L_3p2"][1].passed)
             self.assertTrue(by_id["C7b_sloped_L_3p2"][1].passed)
 
-            # Verify M5 recommends a passing concept that meets stiffness/modal gates over plain flanged_L
+            # C7b leads on strength, stiffness and mass, but M5 recommends nothing that the stated route cannot make.
+            scr = screen_concepts(results, out_dir=tmp_dir / "m5")
+            self.assertIsNone(scr.recommended_concept_id)
+            for _, dfm in results:
+                dfm.production = None
             scr = screen_concepts(results, out_dir=tmp_dir / "m5")
             self.assertEqual(scr.recommended_concept_id, "C7b_sloped_L_3p2")
 
@@ -314,6 +318,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
     def test_m5_screening_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             artifact, dfm = generate_concept(load_project().concepts()[0], out_dir=Path(tmp))
+            dfm.production = None      # tests/test_production_check.py covers those checks
             with patch(
                 "modules.m5_screening.screener.run_coarse_c3d10_fea",
                 return_value=(200.0, 25.0, 6.0, 3.0, "test_fixture"),
@@ -322,7 +327,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertEqual(result.selected_concept_id, artifact.parameters.concept_id)
             self.assertEqual(result.scores[0].gate_status, "ELIGIBLE")
             self.assertEqual(result.scores[0].gate_checks[2].margin, 155.0)
-            self.assertTrue(any("Screening weights are loaded" in note for note in result.methodology_notes))
+            self.assertTrue(any("Points follow the margin" in note for note in result.methodology_notes))
             self.assertGreater(result.scores[0].weighted_score, 0.0)
             self.assertEqual(result.scores[0].coarse_stress_statistic, "99.5th percentile von Mises")
             self.assertTrue(result.scores[0].coarse_analysis_method)

@@ -1,7 +1,7 @@
 # Family pack: formed, bolted sheet brackets.
 id: formed_bolted_bracket
 name: Formed bolted bracket
-version: 0.2.0
+version: 0.3.0
 status: DRAFT
 approved_by: null   # An engineer approves the pack. Nothing in this repository can.
 scope: >-
@@ -44,6 +44,8 @@ parameters:
   locator_from_web_mm: {label: Locator distance from web centre, unit: mm, above: 0.0, control: {min: 15, max: 80, step: 0.5}}
   locator_offset_mm: {label: Locator offset from centreline, unit: mm, above: 0.0, control: {min: 5, max: 40, step: 0.5}}
   locator_spacing_mm: {label: Distance between the two locators, unit: mm, above: 0.0, control: {min: 12, max: 60, step: 0.5}}
+  top_wall_height_mm: {label: Height of the walls under the top, unit: mm, above: 0.0, control: {min: 15, max: 55, step: 0.5}}
+  web_wall_length_mm: {label: Length of the walls on the web, unit: mm, above: 0.0, control: {min: 15, max: 70, step: 0.5}}
   bolt_from_upright_mm: {label: Bolt distance from upright, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
 
 templates:
@@ -268,6 +270,129 @@ templates:
       faces:
         floor_pad_bottom: {panel: pad, side: bottom}
         track_face_datum_A: {panel: top, side: top}
+  # One-sheet feet for the concept search: a strip with two bends, stiffened by walls bent from the same sheet. No welds.
+  # A wall hangs on one panel only. Two walls that meet at a corner would need a weld or a drawn corner.
+  # The locators are in line, so the foot is its own mirror image where the walls are. Lengths are as in Z_side_plates.
+  Z_strip:
+    label: Bent strip
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, slot_length_mm]
+    # Two bends and nothing else.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t / 2 + R, 0, 0]
+      panels:
+        pad: {length: base_length_mm - top_flange_length_mm - R, width: base_width_mm}
+        web: {joins: pad, edge: start, bend: up, bend_tag: floor_bend, length: height_mm - 2 * t - 2 * R}
+        top: {joins: web, edge: end, bend: down, bend_tag: top_bend, length: top_flange_length_mm - t - R}
+      holes: &z_holes
+        - {tag: floor_mount_hole, panel: pad, at: [bolt_from_web_mm - t / 2 - R, 0], diameter: floor_hole_dia_mm}
+        - {tag: track_mount_hole, panel: top, at: [bolt_from_web_mm - t / 2 - R, 0], diameter: track_hole_dia_mm}
+        - {tag: locating_hole_B, kind: locating_hole, panel: pad, at: [locator_from_web_mm - t / 2 - R, 0], diameter: locating_hole_dia_mm}
+        - {tag: locating_slot_C, kind: slot, panel: pad, at: [locator_from_web_mm + locator_spacing_mm - t / 2 - R, 0],
+           diameter: locating_hole_dia_mm, length: slot_length_mm}
+      faces: &z_faces
+        floor_pad_bottom: {panel: pad, side: bottom}
+        track_face_datum_A: {panel: top, side: top}
+  Z_pad_walls:
+    label: Bent strip with walls up from the pad
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, side_flange_height_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, side_flange_height_mm, slot_length_mm]
+    # side_flange_height_mm runs from the underside of the pad.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t / 2 + R, 0, 0]
+      relief: {width: 1.5 * t, depth: t + R}
+      panels:
+        pad: {length: base_length_mm - top_flange_length_mm - R, width: base_width_mm}
+        web: {joins: pad, edge: start, bend: up, bend_tag: floor_bend, length: height_mm - 2 * t - 2 * R}
+        top: {joins: web, edge: end, bend: down, bend_tag: top_bend, length: top_flange_length_mm - t - R}
+        pad_wall_left: {joins: pad, edge: left, bend: up, length: side_flange_height_mm - t - R, width: base_length_mm - top_flange_length_mm - R - 2 * t, offset: 0 - t}
+        pad_wall_right: {joins: pad, edge: right, bend: up, length: side_flange_height_mm - t - R, width: base_length_mm - top_flange_length_mm - R - 2 * t, offset: t}
+      holes: *z_holes
+      faces: *z_faces
+  Z_top_walls:
+    label: Bent strip with walls down from the top
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, top_wall_height_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, top_wall_height_mm, slot_length_mm]
+    # top_wall_height_mm runs from the track face.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t / 2 + R, 0, 0]
+      relief: {width: 1.5 * t, depth: t + R}
+      panels:
+        pad: {length: base_length_mm - top_flange_length_mm - R, width: base_width_mm}
+        web: {joins: pad, edge: start, bend: up, bend_tag: floor_bend, length: height_mm - 2 * t - 2 * R}
+        top: {joins: web, edge: end, bend: down, bend_tag: top_bend, length: top_flange_length_mm - t - R}
+        top_wall_left: {joins: top, edge: left, bend: down, length: top_wall_height_mm - t - R, width: top_flange_length_mm - t - R - 2 * t, offset: 0 - t}
+        top_wall_right: {joins: top, edge: right, bend: down, length: top_wall_height_mm - t - R, width: top_flange_length_mm - t - R - 2 * t, offset: t}
+      holes: *z_holes
+      faces: *z_faces
+  Z_pad_top_walls:
+    label: Bent strip with walls on the pad and the top
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, side_flange_height_mm, top_wall_height_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, side_flange_height_mm, top_wall_height_mm, slot_length_mm]
+    # Both of the above.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t / 2 + R, 0, 0]
+      relief: {width: 1.5 * t, depth: t + R}
+      panels:
+        pad: {length: base_length_mm - top_flange_length_mm - R, width: base_width_mm}
+        web: {joins: pad, edge: start, bend: up, bend_tag: floor_bend, length: height_mm - 2 * t - 2 * R}
+        top: {joins: web, edge: end, bend: down, bend_tag: top_bend, length: top_flange_length_mm - t - R}
+        pad_wall_left: {joins: pad, edge: left, bend: up, length: side_flange_height_mm - t - R, width: base_length_mm - top_flange_length_mm - R - 2 * t, offset: 0 - t}
+        pad_wall_right: {joins: pad, edge: right, bend: up, length: side_flange_height_mm - t - R, width: base_length_mm - top_flange_length_mm - R - 2 * t, offset: t}
+        top_wall_left: {joins: top, edge: left, bend: down, length: top_wall_height_mm - t - R, width: top_flange_length_mm - t - R - 2 * t, offset: 0 - t}
+        top_wall_right: {joins: top, edge: right, bend: down, length: top_wall_height_mm - t - R, width: top_flange_length_mm - t - R - 2 * t, offset: t}
+      holes: *z_holes
+      faces: *z_faces
+  Z_web_walls:
+    label: Bent strip with both sides of the web turned forward
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, web_wall_length_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, web_wall_length_mm, slot_length_mm]
+    # The web is wider than the pad by the relief on each side, and its sides turn towards the floor bolt.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t / 2 + R, 0, 0]
+      relief: {width: 1.5 * t, depth: t + R}
+      panels:
+        pad: {length: base_length_mm - top_flange_length_mm - R, width: base_width_mm}
+        web: {joins: pad, edge: start, bend: up, bend_tag: floor_bend, length: height_mm - 2 * t - 2 * R, beyond: {left: 1.5 * t, right: 1.5 * t}}
+        top: {joins: web, edge: end, bend: down, bend_tag: top_bend, length: top_flange_length_mm - t - R, width: base_width_mm}
+        web_wall_left: {joins: web, edge: left, bend: up, length: web_wall_length_mm - t - R, width: height_mm - 2 * t - 2 * R - 2 * (t + R + 1)}
+        web_wall_right: {joins: web, edge: right, bend: up, length: web_wall_length_mm - t - R, width: height_mm - 2 * t - 2 * R - 2 * (t + R + 1)}
+      holes: *z_holes
+      faces: *z_faces
+  Z_web_walls_each_way:
+    label: Bent strip with one side of the web forward and one back
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, web_wall_length_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm, locator_spacing_mm, web_wall_length_mm, slot_length_mm]
+    # As Z_web_walls, with the right side turned back under the top. This foot is not its own mirror image.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t / 2 + R, 0, 0]
+      relief: {width: 1.5 * t, depth: t + R}
+      panels:
+        pad: {length: base_length_mm - top_flange_length_mm - R, width: base_width_mm}
+        web: {joins: pad, edge: start, bend: up, bend_tag: floor_bend, length: height_mm - 2 * t - 2 * R, beyond: {left: 1.5 * t, right: 1.5 * t}}
+        top: {joins: web, edge: end, bend: down, bend_tag: top_bend, length: top_flange_length_mm - t - R, width: base_width_mm}
+        web_wall_left: {joins: web, edge: left, bend: up, length: web_wall_length_mm - t - R, width: height_mm - 2 * t - 2 * R - 2 * (t + R + 1)}
+        web_wall_right: {joins: web, edge: right, bend: down, length: web_wall_length_mm - t - R, width: height_mm - 2 * t - 2 * R - 2 * (t + R + 1)}
+      holes: *z_holes
+      faces: *z_faces
   L_ribbed:
     label: L with a pressed rib in the base
     parameters: &rib [thickness_mm, height_mm, base_length_mm, base_width_mm, inside_bend_radius_mm, bolt_hole_dia_mm,
@@ -333,6 +458,8 @@ aliases:
   inside_bend_radius_mm: [bend radius, inside radius, radius]
   base_length_mm: [base length, footprint length, length]
   base_width_mm: [base width, width]
+  top_wall_height_mm: [top wall]
+  web_wall_length_mm: [web wall]
   rib_depth_mm: [rib depth, gusset depth, rib]
   rib_reach_mm: [rib reach]
   rib_length_mm: [rib length]

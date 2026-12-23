@@ -82,6 +82,8 @@ items:
   screen.structural_weights: {gap: "No recorded reason for the split between stress, stiffness and first mode."}
   screen.mass_headroom: {gap: "No recorded reason for full mass points at 150 g under the limit."}
   screen.stress_points: {gap: "No recorded reason for full stress points at one fifth of the limit."}
+  screen.weight_order: {fit: similar, sources: [seat_thesis, recliner_thesis], says: "Both theses set weights by comparing criteria in pairs, one with an industry expert.", gap: "The order is one engineer's judgement. The project file names who set it."}
+  screen.margin_points: {gap: "Our choice. Full points at 50% inside a limit is the scale the mass points already had, 150 g under 300 g, now used for every criterion."}
   screen.ranking_check: {fit: direct, sources: [nasa_se, mcdm_review, frame_thesis], says: "NASA asks how firm the ranking is and to put forward every close option. A thesis kept concepts within 4% of each other.", gap: "The 4% band is one study's choice. An engineer may set another."}
   screen.mesh_sensitivity: {fit: direct, sources: [comsol_mesh], says: "A mesh refinement study should always be made.", gap: "The 5% trigger and the 3.6 mm mesh are our choice."}
   screen.coarse_model: {fit: direct, sources: [ccx_manual, comsol_mesh], says: "Ten-node tetrahedra suit bending. Coarse meshes give stiffness and frequency sooner than peak stress.", gap: "The 99.5th percentile stress is our choice. It is for ranking only."}

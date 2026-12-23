@@ -43,7 +43,8 @@ The bar under the header opens each stage from M4 to M8, and **Sources** lists w
 
 - **This is a demonstrator, not a released design.** Many inputs are assumptions. The 2.85 mm sheet is one of them, taken from a standard's tolerance.
 - **Crash strength and permanent bending are not proven.** The crash cases are screening only until there is a measured stress-strain curve for the steel.
-- **C7b is not shown to be stampable from one sheet. C8 is easier to make, but it departs from `SRB-MFG-001`,** which asks for a progressive die with only the nuts welded.
+- **C7b cannot be bent from one sheet as drawn, and a left foot fits on the right.** M4 now fails both, so M5 recommends no seat concept. A search of six one-sheet shapes found none near the limits: section 21 of the [handoff](docs/general/HANDOFF.md).
+- **C8 can be made and has one part for both sides, but it departs from `SRB-MFG-001`,** which asks for a progressive die with only the nuts welded.
 - **The failure-mode ratings are starting points.** The priority table needs a check against the licensed handbook: [DFMEA priority table](docs/general/DFMEA_PRIORITY_TABLE.md).
 - **No local AI model has passed its trial,** so there are no AI drafts in the results.
 

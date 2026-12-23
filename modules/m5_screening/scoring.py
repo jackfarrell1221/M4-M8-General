@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from core.project import Project
+from core.project import MarginScoring, Project
 from schemas.pipeline import ScreeningResult
 
 # A concept this close to the first is put to the engineer as well. One design study kept concepts within 4%
@@ -25,6 +25,37 @@ def criterion_points(scoring: dict, limits: dict[str, float], max_mass_g: float,
     if "first_mode" in limits:
         earned["modal"] = points(values["first_mode"] / limits["first_mode"])
     return earned
+
+
+MARGIN_NOTE = "Points follow the margin inside each limit"
+
+
+def margin_note(method: MarginScoring) -> str:
+    """How the scores of a run were made. ``check_ranking`` also reads it, to treat an older run by its own method."""
+    weights = ", ".join(f"{NAMES[name]} {share:.0%}" for name, share in method.weights().items())
+    return (f"{MARGIN_NOTE}, up to full points at {method.full_margin:.0%}. Weights: {weights}. "
+            + (f"The order of importance was set by {method.decided_by}." if method.decided_by else
+               "They are PROVISIONAL, because no engineer has set the order of importance."))
+
+
+def margin_points(method: MarginScoring, limits: dict[str, float], max_mass_g: float, mass_g: float, values: dict) -> dict[str, float]:
+    """Points from 0 on a limit to 100 at the full margin inside it, the same way for every criterion."""
+    def points(inside: float) -> float:
+        return max(0.0, min(100.0, 100.0 * inside / method.full_margin))
+
+    earned = {"mass": points(1.0 - mass_g / max_mass_g)}
+    if "stress" in limits:
+        earned["stress"] = points(1.0 - values["stress"] / limits["stress"])
+    stiffness = [values[metric] / limits[metric] - 1.0 for metric in ("stiffness_z", "stiffness_x") if metric in limits]
+    if stiffness:
+        earned["stiffness"] = points(min(stiffness))
+    if "first_mode" in limits:
+        earned["modal"] = points(values["first_mode"] / limits["first_mode"] - 1.0)
+    return earned
+
+
+def margin_score(method: MarginScoring, earned: dict[str, float]) -> float:
+    return round(sum(share * earned[name] for name, share in method.weights().items()), 2)
 
 
 def weighted_score(scoring: dict, earned: dict[str, float]) -> float:
@@ -63,13 +94,18 @@ def check_ranking(result: ScreeningResult, project: Project) -> dict:
     scoring, checks = project.screening_model, project.spec.screening.checks
     limits = {check.metric: float(project.lookup(check.limit)) for check in checks}
     passed = [score for score in result.scores if score.gate_status == "ELIGIBLE" and score.weighted_score is not None]
-    weights = criterion_weights(scoring)
-    earned = {score.concept_id: criterion_points(scoring, limits, project.mass_limit_g, score.mass_g, {
-        "stress": score.coarse_max_von_mises_MPa, "first_mode": score.coarse_first_mode_Hz,
-        "stiffness_z": score.coarse_vertical_stiffness_kN_mm, "stiffness_x": score.coarse_fore_aft_stiffness_kN_mm})
-        for score in passed}
+    method = project.spec.screening.scoring
+    if not any(note.startswith(MARGIN_NOTE) for note in result.methodology_notes):
+        method = None      # the run was scored before the margin method
+    weights = method.weights() if method else criterion_weights(scoring)
+    earned = {}
+    for score in passed:
+        values = {"stress": score.coarse_max_von_mises_MPa, "first_mode": score.coarse_first_mode_Hz,
+                  "stiffness_z": score.coarse_vertical_stiffness_kN_mm, "stiffness_x": score.coarse_fore_aft_stiffness_kN_mm}
+        earned[score.concept_id] = (margin_points(method, limits, project.mass_limit_g, score.mass_g, values) if method
+                                    else criterion_points(scoring, limits, project.mass_limit_g, score.mass_g, values))
     # A concept that passes its must-have checks already has full points here, so these cannot separate two of them.
-    fixed = [name for name in weights if name in ("dfm", "stiffness", "modal")]
+    fixed = [] if method else [name for name in weights if name in ("dfm", "stiffness", "modal")]
     rivals = []
     for other in passed[1:]:
         first = passed[0]
@@ -95,9 +131,12 @@ def check_ranking(result: ScreeningResult, project: Project) -> dict:
             if change else "No change of a single weight puts it first."))
     if close:
         findings.append(f"Within {CLOSE_BAND:.0%} of the first: {', '.join(close)}. Treat them as equal and choose with a recorded reason.")
-    findings.append(f"{share:.0%} of the score is the same for every passing concept ({', '.join(NAMES[name] for name in fixed)}), "
-                    "because the must-have checks already ask for the full-point value. "
-                    f"Only {' and '.join(NAMES[name] for name in weights if name not in fixed)} can separate them.")
+    if method and not method.decided_by:
+        findings.append("The weights are provisional. An engineer still has to set the order of importance.")
+    if fixed:
+        findings.append(f"{share:.0%} of the score is the same for every passing concept ({', '.join(NAMES[name] for name in fixed)}), "
+                        "because the must-have checks already ask for the full-point value. "
+                        f"Only {' and '.join(NAMES[name] for name in weights if name not in fixed)} can separate them.")
     return {
         "status": "NO_COMPARISON" if len(passed) < 2 else "CLOSE" if close else "CLEAR",
         "passed": [score.concept_id for score in passed], "dropped": dropped, "close_band": CLOSE_BAND,

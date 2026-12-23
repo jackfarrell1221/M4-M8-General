@@ -1,0 +1,39 @@
+# Ranges for scripts/search_concepts.py. The ranges only say where to look. Every limit stays in the project files.
+# Positions and sizes are in mm. A pair is a range, a single number is held.
+seed: 20261223
+thinnest_mm: 2.85        # 3.2 mm less the 0.35 mm that IS 1852 allows. M5 judges every candidate here
+thickest_mm: 3.55        # the same 0.35 mm the other way. The mass limit is checked here
+clamp_radii_mm: [9.8, 10.9]   # smallest and largest seat of a flange bolt (DIN 6921), tried on the shortlist
+tries: 160               # candidates drawn for each shape
+screen: 30               # of those that pass M4, how many go to M5
+refine: {best: 5, around: 12, share_of_range: 0.15}   # a second round close to the best ones of each route
+control: [C7b_sloped_L_3p2, C8_side_plates_3p2]       # run the same way, to compare with
+common:
+  thickness_mm: 3.2
+  height_mm: 55.0        # fixed by the seat height
+  base_length_mm: [101.0, 120.0]
+  base_width_mm: [34.0, 60.0]
+  top_flange_length_mm: [40.0, 48.0]
+  inside_bend_radius_mm: [3.2, 3.7]
+  bolt_from_web_mm: [21.5, 23.5]
+  locator_from_web_mm: [37.0, 40.0]
+  locator_spacing_mm: 14.0
+  slot_length_mm: 10.0
+shapes:
+  Z_strip: {base_width_mm: [34.0, 80.0]}
+  Z_pad_walls: {side_flange_height_mm: [20.0, 50.0]}
+  Z_top_walls: {top_wall_height_mm: [20.0, 50.0]}
+  Z_pad_top_walls: {base_length_mm: [101.0, 110.0], base_width_mm: [34.0, 42.0], side_flange_height_mm: [20.0, 40.0], top_wall_height_mm: [20.0, 40.0]}
+  Z_web_walls: {web_wall_length_mm: [20.0, 60.0]}
+  Z_web_walls_each_way: {web_wall_length_mm: [20.0, 45.0]}
+  Z_side_plates:         # the shape of C8. It has welds, so it needs a change of the stated route
+    # Narrowed after the first search to where the forming rules are met with 0.25 mm to spare.
+    base_length_mm: [104.0, 109.0]
+    base_width_mm: [32.5, 33.2]
+    top_flange_length_mm: [42.0, 45.0]
+    inside_bend_radius_mm: [3.45, 3.54]
+    bolt_from_web_mm: [22.4, 22.8]
+    locator_from_web_mm: [37.0, 38.0]
+    side_flange_height_mm: [46.0, 51.0]
+    side_flange_end_height_mm: [5.0, 14.0]
+    side_plate_setback_mm: [1.0, 3.0]

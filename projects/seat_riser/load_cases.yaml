@@ -42,6 +42,9 @@ cases:
   - {name: vertical_stiffness_kN_mm, kind: stiffness, interface: track, direction: z, unit: kN/mm}
   acceptance_criterion: Vertical stiffness Fz / dz >= {load_cases.PER_STIFF.min_vertical_kN_mm} kN/mm
   acceptance_status: DEFINED
+  modeling_limitations:
+  - The 1 kN force measures stiffness and is not a design load. The peak stress sits at the edge of the bolt clamp, where
+    the rigid coupling ends, and it can be above the yield strength there. No limit judges it. It is not a strength result.
   acceptance_checks:
   - metric: vertical_stiffness_kN_mm
     operator: '>='
@@ -60,6 +63,9 @@ cases:
   - {name: fore_aft_stiffness_kN_mm, kind: stiffness, interface: track, direction: x, unit: kN/mm}
   acceptance_criterion: Fore-aft stiffness Fx / dx >= {load_cases.PER_STIFF.min_fore_aft_kN_mm} kN/mm
   acceptance_status: DEFINED
+  modeling_limitations:
+  - The 1 kN force measures stiffness and is not a design load. The peak stress sits at the edge of the bolt clamp, where
+    the rigid coupling ends, and it can be above the yield strength there. No limit judges it. It is not a strength result.
   acceptance_checks:
   - metric: fore_aft_stiffness_kN_mm
     operator: '>='

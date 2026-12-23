@@ -16,6 +16,8 @@ class DfmCheckResult(BaseModel):
     warnings: list[str]
     unevaluated_checks: list[str] = Field(default_factory=list)
     metrics: dict[str, float]
+    # Kept in <concept>_production.json, so the shared M4 summary keeps its shape.
+    production: dict | None = Field(default=None, exclude=True)
 
 
 def run_rules(params: ConceptParameters, features: list[Feature] | None, project: Project) -> list[RuleResult]:

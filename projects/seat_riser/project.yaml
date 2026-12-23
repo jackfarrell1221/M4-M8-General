@@ -2,7 +2,7 @@
 id: seat_riser
 name: Driver-seat riser foot
 family: formed_bolted_bracket
-family_version: 0.2.0
+family_version: 0.3.0
 requirements: inputs/srb_req_001.json
 requirement_wording: projects/seat_riser/requirement_wording.json   # text only, no value is read from it
 cae_sop: inputs/cae_sop.yaml
@@ -68,6 +68,8 @@ dfm:
     weld_nut_to_edge:
       requirement: SRB-MFG-006
       message: "Weld nut corner to edge {value} mm < {limit} mm"
+    relief_width: {requirement: SRB-MFG-003}
+    relief_depth: {requirement: SRB-MFG-003}
     weld_length: {requirement: SRB-MFG-003}
     tool_access:
       requirement: KOZ-07 / SRB-ASM-003
@@ -83,6 +85,27 @@ cad_review:
     - "SRB-CST-001: CAD mass covers the bracket solid. Verify the assembled foot and four-foot set."
     - "SRB-PKG-004 / SRB-ASM-003: Full vehicle keep-outs and axial tool access need an assembly check."
     - "SRB-MFG-003: Bend relief and prototype bend tolerance need separate verification."
+
+# Checks of the whole foot, added on 23 December 2026 after M11 to M13 found what M4 had missed.
+production:
+  one_sheet: SRB-MFG-001            # progressive die, and only the nuts are welded
+  wrong_part:
+    requirement: SRB-ASM-002
+    common_part: SRB-PKG-007        # one part for left and right, if achievable
+    holes: [floor_mount_hole, track_mount_hole, locating_hole_B, locating_slot_C]
+    allowance_mm: 1.0               # the 10 mm slot on an 8 mm pin moves 1 mm each way
+  hole_position:
+    requirement: SRB-INT-010
+    hole: track_mount_hole
+    datum: locating_hole_B
+    zone_dia_mm: interfaces.tolerances.hole_position_dia_mm
+    bend_tolerance_deg: 1.0         # SRB-MFG-005, marked assumed there
+    cpk: 1.33                       # SRB-QUA-004
+    note: "SRB-MFG-004 asks for holes near bends to be pierced before forming, so the order needs a decision."
+  little_room_mm: 0.25              # half of the 0.5 mm hole position zone. A choice, not a requirement
+  open_items:
+    - "SRB-ASM-002: Front and rear feet are not compared, because the project has no front foot."
+    - "SRB-CST-002 / SRB-CST-003: The RFQ limits the price to 50 rupees a foot. No cost is worked out in M4 to M8."
 
 interfaces:
   # 10 mm is the radius of an M10 washer (ISO 7089, 20 mm across). ASSUMPTION: the requirements give the bolt but not
@@ -117,6 +140,12 @@ screening:
     - {name: Vertical stiffness, metric: stiffness_z, operator: ">=", limit: load_cases.PER_STIFF.min_vertical_kN_mm, unit: kN/mm}
     - {name: Fore-aft stiffness, metric: stiffness_x, operator: ">=", limit: load_cases.PER_STIFF.min_fore_aft_kN_mm, unit: kN/mm}
     - {name: Single-foot first mode, metric: first_mode, operator: ">=", limit: load_cases.PER_MODAL.min_first_mode_Hz, unit: Hz}
+  # Points run from 0 on a limit to 100 at 50% inside it, so extra margin counts. Passing the forming rules earns nothing,
+  # because every ranked concept passes them.
+  scoring:
+    full_margin: 0.5
+    order: [[modal], [mass], [stiffness], [stress]]     # most important first. Names in one group count the same
+    decided_by: Jack Farrell, 23 December 2026
   method_note: Stress is a working-load estimate (PER_WORK). Stiffness and first mode are single-foot screens.
 
 workbench:
@@ -137,10 +166,12 @@ reference_concept: C7b_sloped_L_3p2   # C7, stiffened on 23 December 2026 when J
 saved_reference:
   reference_concept: C5_gusseted_L_2p8
   clamp_radius_mm: {track: 12.0, floor: 12.0}
-  leave_out_rules: [weld_nut_to_edge]
+  leave_out_rules: [weld_nut_to_edge, relief_width, relief_depth]
   leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14]
   leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2, C8_side_plates_3p2]
   load_cases:
+    PER_STIFF_Z: {modeling_limitations: []}
+    PER_STIFF_X: {modeling_limitations: []}
     LC4:
       force: load_cases.LC4.force_vector_N
       modeling_limitations:

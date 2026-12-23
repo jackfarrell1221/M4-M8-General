@@ -489,3 +489,60 @@ Jack asked for a review of the workbench screens and approved the new version. O
 - **Checked:** all 297 tests, and one gated run of the equipment bracket through every approval in the browser. **Not checked:** the buttons that start a CalculiX solve.
 - **Fixed the same day:** the M5 ranking note could read "31% to -0%". A failed report for a whole activity now shows Failed on each criterion row that has no report of its own. A pass for a whole activity still does not pass a criterion.
 - **Fixed the same day:** `run_c5_example` and `run_project --saved-inputs` crashed while writing the sources page, the last file of a run, because the saved inputs leave out DFMEA-11 to 14. The page now lists only the modes those inputs kept. The full tests had missed it, because none wrote that page with saved inputs. One does now.
+
+## 21. Whole-part checks and the concept search, 23 December 2026 (branch `m4-fixes-and-search`)
+
+Jack asked to fix what the M9 to M13 report showed. The branch is not merged. No CalculiX solve was run.
+
+**New checks in M4 (`modules/m4_concepts/production_check.py`).** A project turns them on with a `production` block. They decide in M5 beside the structural limits, and the results are in `m4_concepts/<concept>_production.json`.
+
+| Check | C7b | C8 |
+|---|---|---|
+| One sheet with no structural welds (`SRB-MFG-001`) | **Fail.** Three walls meet, so it has no flat blank | **Fail.** 3 pieces, 6 structural welds |
+| Wrong side cannot be fitted (`SRB-ASM-002`) | **Fail.** The mirror-image foot fits the same bolts and pins | Pass, because left and right are one part (`SRB-PKG-007`). The customer has to agree |
+| Forming rules met with less than 0.25 mm to spare (a note) | 4 | 4 |
+| Track hole inside its 0.5 mm zone, if pierced before bending (a note, an estimate) | 73% | 73% |
+
+- M5 now recommends no concept of the seat project. C7b stays the main concept until Jack decides.
+- A run without a reviewer still goes on with a concept that fails only these checks. M5 is recorded as failed and the run as exploratory. A gated run needs an engineer with a reason.
+- The two stiffness cases now state that their peak stress at the clamp edge (590 and 652 MPa on C7b at 3.2 mm) has no limit and is not a strength result.
+- **Open:** front and rear feet are not compared, because there is no front foot. The price limit (`SRB-CST-002` and `003`) is not worked out. The pierce order is a question for the customer.
+- The pack is now version 0.3.0, with six one-sheet shapes (`Z_strip` and the shapes with walls after it). The saved C5 and C1 to C5 results still match.
+
+**The search (`scripts/search_concepts.py`, ranges in `projects/seat_riser/search.yaml`).** It draws sizes, checks them with M4, and screens those that pass with M5 in 2.85 mm sheet. The mass is checked at 3.55 mm. The first run drew 1,300 candidates and screened 333. These are coarse M5 numbers for one foot.
+
+| Shape | Screened | Best vertical stiffness (5 kN/mm or more) | Its first mode (20 Hz or more) |
+|---|---|---|---|
+| Bent strip | 63 | 0.67 kN/mm | 5.7 Hz |
+| Walls up from the pad | 30 | 0.49 | 4.9 |
+| Walls down from the top | 30 | 0.53 | 4.9 |
+| Walls on both | 27 | 0.41 | 4.3 |
+| Both sides of the web forward | 39 | 0.60 | 5.4 |
+| One side forward, one back | 75 | 0.63 | 5.4 |
+| C8 shape, with welded plates | 69 | 7.69 | 20.8 |
+
+**No one-sheet shape that was searched comes near the limits.** The best has about an eighth of the vertical stiffness. A wall bent from one panel does not hold the corner between the pad and the web, so the bends still flex. That reason is a reading of the results, not a separate check.
+
+- Two throwaway trials, not in the repository, also fell short: two ribs across each bend on an 80 mm wide strip gave 8.7 Hz and 1.57 kN/mm, at 310 g and against the rib spacing rules. C7b with walls only in front of the web, only behind it, or split between both gave 8.1, 6.9 and 11.0 Hz. In those three the walls stay joined to both the web and the pad or the top. A bent sheet cannot do that without a weld or a drawn corner, so they are rough estimates for a foot with drawn corners and not one-sheet bent shapes.
+- A 75 mm wide strip gave 6.0 Hz and 0.78 kN/mm in an early try. It is a real bent shape, but it is over 300 g in 3.55 mm sheet, so the search drops it.
+- **Not searched:** drawn corners, which are outside the pack, two or more separate parts, and other bolt positions than those in the file. This does not prove that no one-sheet foot exists.
+
+**C8 with more forming margin.** A second run searched only the C8 shape, with every forming rule met by at least 0.25 mm (220 candidates, 77 screened). 29 passed M5, and all of them sit on the first-mode limit.
+
+| Foot, in 2.85 mm sheet | Mass at 3.2 / 3.55 mm | Rules with little room | First mode, 10 mm clamp | First mode, 9.8 mm clamp |
+|---|---|---|---|---|
+| C8 | 258.3 / 285.8 g | 4 | 20.55 Hz | 20.18 Hz |
+| Lightest found | 259.5 / 287.1 g | 0 | 20.07 Hz | **19.83 Hz, fails** |
+| Stiffest found | 271.0 / 299.8 g | 0 | 20.24 Hz | **19.80 Hz, fails** |
+
+Room for the press takes away the room on the first mode, so no new concept was added. The one-foot 20 Hz check is the limit that decides. `SRB-PER-006` sets 20 Hz for the seat on its brackets, so whether it applies to one foot is a question for the customer.
+
+**M5 scoring changed for the seat project.** The old weights were typed in with no recorded reason, and 56% of the score was the same for every passing concept.
+
+- Points now run from 0 on a limit to 100 at 50% inside it, the same way for mass, stress, stiffness and first mode. 50% is the scale the mass points already had. Passing the forming rules earns nothing, because every ranked concept passes them.
+- The weights come from an order of importance in `project.yaml` (`screening.scoring`), by comparing every pair. Jack set the order on 23 December 2026: first mode 44%, mass 31%, stiffness 19%, stress 6%. A project without a named engineer is marked provisional.
+- C7b scores 51.3 at 3.2 mm and 41.6 at 2.85 mm. The old method gave 77.7 and 83.0, so it preferred the riskier thin sheet. C8 scores 50.6 and 40.4.
+- C7b leads C8 and C7 in all 24 strict orders of the four factors, but C8 is within 4%. These scores leave out the failed M4 checks.
+- The equipment bracket and the saved C5 inputs keep the old method.
+
+**Checked:** the full test suite, and C5 rebuilt without solving. **Not checked:** the workbench screens with these new checks, CalculiX on any new shape, weld strength, and cracking of the sheet.

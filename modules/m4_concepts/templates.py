@@ -11,6 +11,7 @@ from build123d import export_step
 from core.project import Project, load_project
 from core.sheet import flat_report
 from modules.m4_concepts.dfm_check import DfmCheckResult, check_concept_dfm, run_rules
+from modules.m4_concepts.production_check import check_production
 from schemas.pipeline import ConceptArtifact, ConceptParameters
 
 
@@ -61,11 +62,12 @@ def generate_concept(
         features=features,
         project=project,
     )
+    rules = run_rules(params, features, project)
     (out_dir / f"{params.concept_id}_features.json").write_text(json.dumps({
         "concept_id": params.concept_id,
         "units": "mm",
         "features": [item.model_dump(mode="json") for item in features],
-        "rules": [item.model_dump(mode="json") for item in run_rules(params, features, project)],
+        "rules": [item.model_dump(mode="json") for item in rules],
         "rules_not_used": [name for name in project.family.rules if name not in project.spec.dfm.rules],
     }, indent=2), encoding="utf-8")
     if sheet := project.family.sheets.get(params.template_name):
@@ -96,4 +98,10 @@ def generate_concept(
         if any(item.kind == "bend_rib" for item in pressed):
             dfm_res.warnings.append("ASSUMPTION: a rib across a bend meets the flat sheet at a sharp corner in the model. "
                                     "Stress along that corner is not reliable.")
+    if project.spec.production:
+        dfm_res.production = check_production(params, solid, features, rules, project)
+        (out_dir / f"{params.concept_id}_production.json").write_text(json.dumps(
+            {**dfm_res.production, "checks": [item.model_dump() for item in dfm_res.production["checks"]]}, indent=2), encoding="utf-8")
+        dfm_res.warnings += [f"{item.requirement}: {item.finding}" for item in dfm_res.production["checks"] if item.status != "PASS"]
+        dfm_res.warnings += dfm_res.production["notes"]
     return artifact, dfm_res

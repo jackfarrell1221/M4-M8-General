@@ -111,11 +111,16 @@ def project_items(project: Project) -> list[Item]:
     add("M4", "limit.mass", "Mass limit", f"{project.mass_limit_g:g} g")
 
     add("M5", "screen.gates_first", "Must-have checks before any score")
-    add("M5", "screen.weights", "Score weights", ", ".join(f"{name} {share:g}" for name, share in scoring["weights"].items()))
-    add("M5", "screen.structural_weights", "Split of the structure weight",
-        ", ".join(f"{name} {share:g}" for name, share in scoring["structural_subweights"].items()))
-    add("M5", "screen.mass_headroom", "Full mass points", f"{scoring['mass_score_headroom_g']:g} g under the limit")
-    add("M5", "screen.stress_points", "Full stress points", f"at 1/{100 / scoring['stress_score_full_points']:g} of the limit")
+    if method := spec.screening.scoring:
+        add("M5", "screen.weight_order", "Score weights, from an order of importance",
+            ", ".join(f"{name} {share:.0%}" for name, share in method.weights().items()) + ("" if method.decided_by else ", provisional"))
+        add("M5", "screen.margin_points", "Points for margin", f"full points {method.full_margin:.0%} inside a limit")
+    else:
+        add("M5", "screen.weights", "Score weights", ", ".join(f"{name} {share:g}" for name, share in scoring["weights"].items()))
+        add("M5", "screen.structural_weights", "Split of the structure weight",
+            ", ".join(f"{name} {share:g}" for name, share in scoring["structural_subweights"].items()))
+        add("M5", "screen.mass_headroom", "Full mass points", f"{scoring['mass_score_headroom_g']:g} g under the limit")
+        add("M5", "screen.stress_points", "Full stress points", f"at 1/{100 / scoring['stress_score_full_points']:g} of the limit")
     add("M5", "screen.ranking_check", "Check that the ranking is firm")
     if mesh := scoring.get("mesh_sensitivity"):
         add("M5", "screen.mesh_sensitivity", "Second mesh near a limit",

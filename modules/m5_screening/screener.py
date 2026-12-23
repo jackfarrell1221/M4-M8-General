@@ -8,7 +8,7 @@ from pathlib import Path
 from core.project import Project, load_project
 from modules.m4_concepts.dfm_check import DfmCheckResult
 from modules.m5_screening.coarse_fea import run_coarse_c3d10_fea
-from modules.m5_screening.scoring import criterion_points, weighted_score
+from modules.m5_screening.scoring import criterion_points, margin_note, margin_points, margin_score, weighted_score
 from schemas.pipeline import (
     ConceptArtifact,
     ConceptScore,
@@ -27,6 +27,7 @@ def screen_concepts(
     out_dir.mkdir(parents=True, exist_ok=True)
     project = project or load_project()
     setup, scoring = project.spec.screening, project.screening_model
+    margin = setup.scoring
     if not math.isclose(sum(float(value) for value in scoring["weights"].values()), 1.0, abs_tol=1e-6):
         raise ValueError("M5 decision weights must sum to 1.0")
     if not math.isclose(sum(float(value) for value in scoring["structural_subweights"].values()), 1.0, abs_tol=1e-6):
@@ -35,6 +36,8 @@ def screen_concepts(
     if unscored := {name for name, share in scoring["structural_subweights"].items() if share} - {
             groups[check.metric] for check in setup.checks}:
         raise ValueError(f"M5 gives a score to {', '.join(sorted(unscored))} without a limit to score against.")
+    if margin and set(margin.weights()) != {"mass", *(groups[check.metric] for check in setup.checks)}:
+        raise ValueError("The M5 order of importance has to name mass and every group of limits, and nothing else.")
     max_mass_g = project.mass_limit_g
     limits = {check.metric: float(project.lookup(check.limit)) for check in setup.checks}
 
@@ -80,6 +83,10 @@ def screen_concepts(
             notes.append("Structural screening skipped because a preliminary gate did not clear.")
         structural = structural_checks(values)
         checks.extend(structural)
+        # They decide too, but the structure is still screened, because the shape may be kept with another route.
+        production = dfm.production["checks"] if dfm.production else []
+        checks.extend(ScreeningCheck(name=item.name, status=item.status) for item in production)
+        notes += [f"{item.requirement}: {item.finding}" for item in production if item.status != "PASS"]
         sensitivity = None
         if sensitivity_config and all(check.margin is not None for check in structural):
             near_checks = {
@@ -107,7 +114,8 @@ def screen_concepts(
         gate_status = "FLAGGED" if "FAIL" in statuses else "NOT_EVALUATED" if "NOT_EVALUATED" in statuses else "ELIGIBLE"
         weighted = None
         if all(values[metric] is not None for metric in limits):
-            weighted = weighted_score(scoring, criterion_points(scoring, limits, max_mass_g, artifact.mass_g, values))
+            weighted = margin_score(margin, margin_points(margin, limits, max_mass_g, artifact.mass_g, values)) if margin \
+                else weighted_score(scoring, criterion_points(scoring, limits, max_mass_g, artifact.mass_g, values))
         scores.append(ConceptScore(
             concept_id=cid, mass_g=artifact.mass_g, dfm_pass=dfm.passed, dfm_violations=dfm.violations,
             coarse_max_von_mises_MPa=values["stress"], coarse_first_mode_Hz=values["first_mode"],
@@ -138,7 +146,7 @@ def screen_concepts(
             if recommendation else "No concept cleared every screening gate. Revise the designs or record an engineer override."
         ),
         methodology_notes=[
-            f"Screening weights are loaded from {Path(project.spec.requirements)}.",
+            margin_note(margin) if margin else f"Screening weights are loaded from {Path(project.spec.requirements)}.",
             "Mandatory screening checks determine eligibility before weighted ranking. A missing analysis has no score.",
             setup.method_note,
             "The comparison mesh reports sensitivity of near-limit structural checks. Baseline results determine the ranking.",

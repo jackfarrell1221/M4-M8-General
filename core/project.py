@@ -85,6 +85,34 @@ class Dfm(Strict):
     rules: dict[str, RuleUse]
 
 
+class WrongPart(Strict):
+    """The holes that decide whether the mirror-image part can be fitted by mistake."""
+    requirement: str
+    common_part: str                         # the requirement that allows one part for both sides
+    holes: tuple[str, ...] = Field(min_length=2)
+    allowance_mm: float = Field(gt=0.0)      # play between a hole and its bolt or pin
+
+
+class HolePosition(Strict):
+    """A hole whose place depends on the angle of a bend."""
+    requirement: str
+    hole: str
+    datum: str
+    zone_dia_mm: str                         # path in the requirements file
+    bend_tolerance_deg: float = Field(gt=0.0)
+    cpk: float = Field(gt=0.0)
+    note: str = ""
+
+
+class Production(Strict):
+    """Checks of the whole part against its production route and assembly."""
+    one_sheet: str                           # the requirement that asks for one pressed sheet
+    wrong_part: WrongPart
+    hole_position: HolePosition
+    little_room_mm: float = Field(ge=0.0)    # a forming rule met with less room than this is named
+    open_items: tuple[str, ...] = ()
+
+
 class ScreeningLimit(Strict):
     """One structural screen. A metric without a limit is reported, not judged."""
     name: str
@@ -94,12 +122,38 @@ class ScreeningLimit(Strict):
     unit: str
 
 
+Criterion = Literal["mass", "stress", "stiffness", "modal"]
+
+
+class MarginScoring(Strict):
+    """Points for how far a concept is inside each limit, and weights from an order of importance."""
+    full_margin: float = Field(gt=0.0, lt=1.0)      # full points this far inside a limit, as a share of the limit
+    order: tuple[tuple[Criterion, ...], ...]        # most important first. Criteria in one group count the same
+    decided_by: str | None = None                   # the engineer who set the order
+
+    @model_validator(mode="after")
+    def each_criterion_once(self):
+        names = [name for group in self.order for name in group]
+        if not names or len(set(names)) != len(names):
+            raise ValueError("the order of importance needs each criterion once")
+        return self
+
+    def weights(self) -> dict[str, float]:
+        """Compare every pair: 1 for the more important, a half for equal. Each criterion also ties with itself, so
+        that the least important one keeps a small weight."""
+        place = {name: i for i, group in enumerate(self.order) for name in group}
+        points = {name: sum(1.0 if place[name] < place[other] else 0.5 if place[name] == place[other] else 0.0
+                            for other in place) for name in place}
+        return {name: value / sum(points.values()) for name, value in points.items()}
+
+
 class Screening(Strict):
     model: str
     mass_limit: str
     stress_case: str
     checks: tuple[ScreeningLimit, ...]
     method_note: str
+    scoring: MarginScoring | None = None      # without it, the weights and points of the model apply
 
 
 class CarriedMass(Strict):
@@ -204,6 +258,7 @@ class ProjectFile(Strict):
     load_path: LoadPath
     dfm: Dfm
     cad_review: CadReview = CadReview()
+    production: Production | None = None
     k_factor: str | None = None   # path in the requirements file, for the flat pattern of a described sheet
     interfaces: tuple[Interface, ...]
     carried_mass: CarriedMass | None = None
@@ -449,6 +504,8 @@ class Project:
         dfm = self.spec.dfm
         other.spec = self.spec.model_copy(update={
             "reference_concept": old.reference_concept or self.spec.reference_concept,
+            "production": None,    # these checks came after the references were saved, and so did the margin scoring
+            "screening": self.spec.screening.model_copy(update={"scoring": None}),
             "interfaces": tuple(item.model_copy(update={"clamp_radius_mm": old.clamp_radius_mm[item.id]})
                                 if item.id in old.clamp_radius_mm else item for item in self.spec.interfaces),
             "dfm": dfm.model_copy(update={"rules": {k: v for k, v in dfm.rules.items() if k not in old.leave_out_rules}}),

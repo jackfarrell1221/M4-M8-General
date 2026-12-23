@@ -195,6 +195,21 @@ def _run_m4_to_m8_pipeline(
         gates[-1].checks_passed = selected_score.gate_status == "ELIGIBLE"
         gates[-1].approved = True
         gates[-1].notes = reason or f"Selected {selected_id}"
+    if selected_id is None and review_stage is None:
+        # Without a reviewer the run is exploratory. A concept that fails only the checks of the production route and
+        # assembly can go on, so its risks and decks can be studied. It is not recommended, and M5 stays failed.
+        open_checks = {artifact.parameters.concept_id: {item.name for item in dfm.production["checks"]}
+                       for artifact, dfm in concepts_with_dfm if dfm.production}
+        selected_id = next((score.concept_id for score in screening.scores if all(
+            check.status == "PASS" or check.name in open_checks.get(score.concept_id, ()) for check in score.gate_checks)), None)
+        if selected_id:
+            failed = [check.name for check in next(
+                score for score in screening.scores if score.concept_id == selected_id).gate_checks if check.status != "PASS"]
+            gates[-1].notes = (f"EXPLORATORY: no concept passed. {selected_id} goes on for study only. It does not pass: "
+                               f"{', '.join(failed)}. An engineer has to decide on it.")
+            print(f"  {gates[-1].notes}")
+            screening.selected_concept_id, screening.selection_rationale = selected_id, gates[-1].notes
+            (m5_dir / "screening_result.json").write_text(screening.model_dump_json(indent=2), encoding="utf-8")
     if selected_id is None:
         raise ValueError("M5 found no eligible concept. A gated run with an engineer rationale is required to override.")
     selected_artifact = next(a for a, _ in concepts_with_dfm if a.parameters.concept_id == selected_id)
