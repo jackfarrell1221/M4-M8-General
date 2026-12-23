@@ -36,7 +36,7 @@ class TestM4ToM8Pipeline(unittest.TestCase):
         self.assertFalse(result.passed)
         self.assertIn("Tool access clearance", result.unevaluated_checks)
         self.assertIn("Weld nut to edge distance", result.unevaluated_checks)
-        self.assertEqual(len(result.unevaluated_checks), 7)
+        self.assertEqual(len(result.unevaluated_checks), 8)
 
     def test_failed_pipeline_finalizes_manifest_and_edited_artifact_hash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -193,7 +193,7 @@ class PriorityTests(unittest.TestCase):
         found = starting_priorities(load_project("seat_riser"))
         rows = {row["item_id"]: row["priority"] for row in found["rows"]}
         self.assertEqual((rows["DFMEA-04"], rows["DFMEA-06"], rows["DFMEA-08"]), ("L", "M", "M"))
-        self.assertEqual(found["unrated"], ["DFMEA-11"])
+        self.assertEqual(found["unrated"], ["DFMEA-11", "DFMEA-12", "DFMEA-13", "DFMEA-14"])
         self.assertNotIn("DFMEA-11", rows)
         self.assertEqual(calculate_action_priority(8, 4, 4), "M")
         self.assertEqual(calculate_action_priority(8, None, 4), "PENDING_REVIEW")

@@ -428,3 +428,41 @@ EN 10051 as two mills' tables give it, for this strength: 0.25 to 0.31 mm. The c
 - The first mode still rests on the 10 mm washer radius, and on 20 Hz being a whole-seat limit (A15).
 
 **A mesh fault found on the way.** With walls 48.6 mm high, their top edge ran into the top bend and left a sliver, and the mesh failed the quality check. That run is not used. At 45 mm the mesh passes.
+
+## 17. C8: C7b redrawn as a bent strip with two welded side plates
+
+On 23 December 2026 Jack approved redrawing C7b as bent sheet with welded side walls and solving it again. **C8 is a candidate. C7b stays the main concept until he chooses.** Picture: `c8-welded-plates.png`.
+
+**It departs from a requirement.** SRB-MFG-001 (a "must") sets the route: progressive die, projection welding of the nuts, e-coat. C8 needs two extra plates, six welds and a fixture. SRB-CST-002 also limits the price to ₹50 a foot, and no cost was worked out. Using C8 needs a change or a deviation that the customer agrees to. This was found after welding had been recommended to Jack.
+
+**Shape.** `Z_side_plates` in `family.yaml` is a sheet description, not code. `stands_at` is new in `core/sheet.py`: a separate flat plate that is welded on.
+
+| Piece | Blank |
+|---|---|
+| Strip with two bends | 32.2 mm wide, 150.4 to 152.7 mm long. A range, because no K-factor is stated |
+| Side plates, two | Cut from 101 by 51.8 mm |
+
+- The strip's 32.2 mm leaves the 32 mm bolt tool (A22) 0.1 mm on each side.
+- The locating hole and slot are in line, 14 mm apart. Side by side, as in C7b, they are too close to the edge of the strip. It is a draft layout, as before.
+- A plate overlaps half of the pad and top flange edges, a half-open corner joint. The welds are modelled as solid metal over that contact.
+
+**Bent walls were tried first and dropped.** With the side walls bent up from the same blank and welded to the web, the hole-to-bend rule pushes the walls out to 46 mm overall. In the coarse screen that gave 18.2 to 18.8 Hz at 2.85 mm, for 274 to 314 g nominal.
+
+**Results.** All 8 decks completed at each thickness, on the current model, in runs `c8-thin` and `c8-nominal`. The run `c8-full` was cut off and is not used.
+
+| Check | 2.85 mm | 3.2 mm | Limit | Outcome |
+|---|---|---|---|---|
+| Mass, CAD | 230.8 g | 258.3 g | 300 g or less | Pass. 285.6 g at 3.55 mm, before a nut of about 9 g, the weld metal and the coating |
+| Vertical stiffness | 7.76 kN/mm | 10.27 kN/mm | 5 or more | Pass |
+| Fore-aft stiffness | 5.02 kN/mm | 6.71 kN/mm | 2 or more | Pass |
+| First mode | 20.58 Hz | 23.72 Hz | 20 or more | Pass, single-foot screening |
+| Working-load peak stress | 42.1 MPa | 37.1 MPa | below 355 | Pass, but the number depends on the mesh |
+| Permanent set | Not evaluated | Not evaluated | 0.1 mm or less | **Open**, needs a plastic curve |
+| LC1, LC2, LC4, LC7 | Completed | Completed | None | **Screening only**, not strength results |
+
+**Mesh check at 2.85 mm.** A 1.2 mm mesh (231,467 nodes) against the standard one (160,229) gives 20.49 against 20.58 Hz, 7.70 against 7.76 kN/mm and 4.99 against 5.02 kN/mm. The working-load peak stress rises from 42.1 to 51.4 MPa.
+
+**Open**
+- Weld strength, weld size, heat distortion and access for the weld gun are not checked. The web welds sit inside a 32 mm channel.
+- DFMEA-12 to 14 (weld crack, bad fusion, distortion) and test DVP-20-WELD appear only for a concept with structural welds. They have no ratings, and the test limits are assumptions.
+- The thin-sheet margin on the first mode is about 0.5 Hz, on a 20 Hz limit that applies to the whole seat (A15).

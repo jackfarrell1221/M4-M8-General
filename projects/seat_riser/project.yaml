@@ -68,6 +68,7 @@ dfm:
     weld_nut_to_edge:
       requirement: SRB-MFG-006
       message: "Weld nut corner to edge {value} mm < {limit} mm"
+    weld_length: {requirement: SRB-MFG-003}
     tool_access:
       requirement: KOZ-07 / SRB-ASM-003
       limit: assumptions.A22.tool_access_cyl_dia_mm
@@ -137,8 +138,8 @@ saved_reference:
   reference_concept: C5_gusseted_L_2p8
   clamp_radius_mm: {track: 12.0, floor: 12.0}
   leave_out_rules: [weld_nut_to_edge]
-  leave_out_modes: [DFMEA-11]
-  leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2]
+  leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14]
+  leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2, C8_side_plates_3p2]
   load_cases:
     LC4:
       force: load_cases.LC4.force_vector_N
@@ -238,3 +239,21 @@ concepts:
     bolt_from_web_mm: 21.5
     locator_from_web_mm: 42.0
     locator_offset_mm: 8.7
+  # C7b as a part that can be made from flat sheet: one strip with two bends and two flat plates welded to its sides.
+  # The strip is 32.2 mm wide, which leaves the 32 mm bolt tool 0.1 mm at each plate. The locators are in line, because
+  # side by side they are too close to the edge of the strip. Welded plates depart from SRB-MFG-001, a progressive die.
+  - concept_id: C8_side_plates_3p2
+    template_name: Z_side_plates
+    thickness_mm: 3.2
+    height_mm: 55.0
+    base_length_mm: 105.0
+    base_width_mm: 32.2
+    top_flange_length_mm: 44.0
+    side_flange_height_mm: 50.0
+    side_flange_end_height_mm: 8.0
+    side_plate_setback_mm: 2.0
+    inside_bend_radius_mm: 3.2
+    bolt_from_web_mm: 21.5
+    locator_from_web_mm: 37.0
+    locator_spacing_mm: 14.0
+    slot_length_mm: 10.0

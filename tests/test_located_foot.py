@@ -100,6 +100,24 @@ class LocatedFootTests(unittest.TestCase):
         self.assertEqual(self.project.reference_concept().concept_id, "C7b_sloped_L_3p2")
         self.assertEqual(self.project.with_saved_inputs().reference_concept().concept_id, "C5_gusseted_L_2p8")
 
+    def test_the_welded_plate_foot_is_three_pieces_inside_the_limits(self):
+        foot = next(item for item in self.project.concepts() if item.concept_id == "C8_side_plates_3p2")
+        with tempfile.TemporaryDirectory() as directory:
+            nominal, dfm = generate_concept(foot, Path(directory), project=self.project)
+            thin = generate_concept(at_thickness(self.project, foot, 2.85), Path(directory), project=self.project)
+            score = screen_concepts([thin], Path(directory) / "m5", project=self.project).scores[0]
+            flat = json.loads((Path(directory) / "C8_side_plates_3p2_flat.json").read_text(encoding="utf-8"))
+            features = {row["tag"]: row for row in json.loads(
+                (Path(directory) / "C8_side_plates_3p2_features.json").read_text(encoding="utf-8"))["features"]}
+        self.assertEqual((dfm.violations, thin[1].violations, score.gate_status), ([], [], "ELIGIBLE"))
+        self.assertGreater(score.coarse_first_mode_Hz, 20.0)
+        self.assertLess(2 * nominal.mass_g - thin[0].mass_g, 300.0)
+        self.assertEqual((sorted(flat["plates"]), len(flat["welds"])), (["plate_left", "plate_right"], 6))
+        self.assertTrue(all(row["length_mm"] >= 30.0 for row in flat["welds"]))
+        # The 32 mm bolt tool has to fit between the plates, 32.2 mm apart, not only clear the web.
+        for tag in ("floor_mount_hole", "track_mount_hole"):
+            self.assertAlmostEqual(features[tag]["measures"]["tool_mm"], 16.1)
+
 
 if __name__ == "__main__":
     unittest.main()

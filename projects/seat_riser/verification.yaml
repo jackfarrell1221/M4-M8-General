@@ -82,6 +82,13 @@ tests:
   sample_size: 3
   instrumentation: [Servo-hydraulic actuator, Dye penetrant / MPI, Torque audit]
 
+- from: weld_inspection      # used only when the selected concept has structural welds
+  dvp_id: DVP-20-WELD
+  load_case_id: PHYS_WELD
+  req_ids: [SRB-SAF-002]
+  load_target_tag: track_mount_hole
+  acceptance_criterion: "ASSUMPTION: check every weld by eye and cut sample welds to measure length, size and fusion. The weld size, the ISO 5817 quality level and the sample count are not yet agreed."
+
 - dvp_id: DVP-M18-CORRELATION
   load_case_id: PHYS_LC4_CORRELATION
   name: Prototype bracket static strength and CAE correlation

@@ -116,7 +116,8 @@ class TestProjectLoader(unittest.TestCase):
         for value, expected in zip(force(now), (9192.39 + inertia / 4, 0.0, 9192.39 + inertia * 300.0 / (2 * 400.0))):
             self.assertAlmostEqual(value, expected, places=6)
         self.assertEqual((clamp(now), now.saved_inputs, old.saved_inputs), ({10.0}, False, True))
-        self.assertEqual([item.concept_id for item in now.concepts()][-2:], ["C7_located_L_3p2", "C7b_sloped_L_3p2"])
+        self.assertEqual([item.concept_id for item in now.concepts()][-3:],
+                         ["C7_located_L_3p2", "C7b_sloped_L_3p2", "C8_side_plates_3p2"])
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "run_manifest.json").write_text(json.dumps({"project": {"id": "seat_riser", "saved_inputs": True}}), encoding="utf-8")
             self.assertEqual(clamp(run_project(Path(folder))), {12.0})

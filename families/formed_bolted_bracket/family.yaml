@@ -33,6 +33,7 @@ parameters:
   relief_depth_mm: {label: Bend relief depth, unit: mm, above: 0.0, control: {min: 1, max: 15, step: 0.1}}
   bolt_from_bend_mm: {label: Bolt distance from bend, unit: mm, above: 0.0, control: {min: 5, max: 80, step: 0.5}}
   slot_length_mm: {label: Slot length, unit: mm, above: 0.0, control: {min: 5, max: 30, step: 0.5}}
+  side_plate_setback_mm: {label: Side plate distance from the free ends, unit: mm, min: 0.0, control: {min: 0, max: 30, step: 0.5}}
   gusset_length_mm: {label: Gusset length, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
   gusset_height_mm: {label: Gusset height, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
   gusset_tip_mm: {label: Gusset short side, unit: mm, above: 0.0, control: {min: 3, max: 30, step: 0.5}}
@@ -42,6 +43,7 @@ parameters:
   bolt_from_web_mm: {label: Bolt distance from web centre, unit: mm, above: 0.0, control: {min: 15, max: 50, step: 0.5}}
   locator_from_web_mm: {label: Locator distance from web centre, unit: mm, above: 0.0, control: {min: 15, max: 80, step: 0.5}}
   locator_offset_mm: {label: Locator offset from centreline, unit: mm, above: 0.0, control: {min: 5, max: 40, step: 0.5}}
+  locator_spacing_mm: {label: Distance between the two locators, unit: mm, above: 0.0, control: {min: 12, max: 60, step: 0.5}}
   bolt_from_upright_mm: {label: Bolt distance from upright, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
 
 templates:
@@ -209,6 +211,61 @@ templates:
       faces:
         base_bottom: {panel: base, side: bottom}
         upright_outer_face: {panel: upright, side: bottom}
+  Z_side_plates:
+    label: Bent strip with two welded side plates
+    draft_layout: true
+    parameters: &zsp [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, side_flange_height_mm,
+                      side_flange_end_height_mm, side_plate_setback_mm, inside_bend_radius_mm, bolt_from_web_mm,
+                      locator_from_web_mm, locator_spacing_mm, floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm,
+                      slot_length_mm]
+    editable: *zsp
+    # Three pieces: one strip with two bends, and a flat plate along each side, welded to the pad, the web and the top.
+    # The plates start and end half a sheet inside the outer faces, which leaves a half-open corner joint for the weld.
+    # base_length_mm is the overall length. base_width_mm is the width of the strip, between the plates. Positions from the web run from the middle of its sheet.
+    # The upper edge of a plate slopes through side_flange_height_mm at the web to side_flange_end_height_mm at the free
+    # end of the pad, both from the underside of the pad. The lower edge does the same under the top flange, upside down.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [t / 2 + R, 0, 0]
+      panels:
+        pad: {length: base_length_mm - top_flange_length_mm - R, width: base_width_mm}
+        web: {joins: pad, edge: start, bend: up, bend_tag: floor_bend, length: height_mm - 2 * t - 2 * R}
+        top: {joins: web, edge: end, bend: down, bend_tag: top_bend, length: top_flange_length_mm - t - R}
+        plate_left:
+          stands_at: [t / 2 + side_plate_setback_mm - top_flange_length_mm, base_width_mm / 2 + t, height_mm / 2]
+          length: base_length_mm - 2 * side_plate_setback_mm
+          width: height_mm - t
+          cut:
+            end_left: [(base_length_mm - top_flange_length_mm - side_plate_setback_mm) * (height_mm - t / 2 - side_flange_end_height_mm) / (side_flange_height_mm - side_flange_end_height_mm),
+                       height_mm - t / 2 - side_flange_end_height_mm]
+            start_right: [(top_flange_length_mm - t - side_plate_setback_mm) * (height_mm - t / 2 - side_flange_end_height_mm) / (side_flange_height_mm - side_flange_end_height_mm),
+                          height_mm - t / 2 - side_flange_end_height_mm]
+        plate_right:
+          stands_at: [t / 2 + side_plate_setback_mm - top_flange_length_mm, 0 - base_width_mm / 2, height_mm / 2]
+          length: base_length_mm - 2 * side_plate_setback_mm
+          width: height_mm - t
+          cut:
+            end_left: [(base_length_mm - top_flange_length_mm - side_plate_setback_mm) * (height_mm - t / 2 - side_flange_end_height_mm) / (side_flange_height_mm - side_flange_end_height_mm),
+                       height_mm - t / 2 - side_flange_end_height_mm]
+            start_right: [(top_flange_length_mm - t - side_plate_setback_mm) * (height_mm - t / 2 - side_flange_end_height_mm) / (side_flange_height_mm - side_flange_end_height_mm),
+                          height_mm - t / 2 - side_flange_end_height_mm]
+      holes:
+        - {tag: floor_mount_hole, panel: pad, at: [bolt_from_web_mm - t / 2 - R, 0], diameter: floor_hole_dia_mm}
+        - {tag: track_mount_hole, panel: top, at: [bolt_from_web_mm - t / 2 - R, 0], diameter: track_hole_dia_mm}
+        - {tag: locating_hole_B, kind: locating_hole, panel: pad, at: [locator_from_web_mm - t / 2 - R, 0], diameter: locating_hole_dia_mm}
+        - {tag: locating_slot_C, kind: slot, panel: pad, at: [locator_from_web_mm + locator_spacing_mm - t / 2 - R, 0],
+           diameter: locating_hole_dia_mm, length: slot_length_mm}
+      welds:
+        - {tag: pad_weld_left, panels: [plate_left, pad], contact_width: t / 2}
+        - {tag: pad_weld_right, panels: [plate_right, pad], contact_width: t / 2}
+        - {tag: web_weld_left, panels: [plate_left, web]}
+        - {tag: web_weld_right, panels: [plate_right, web]}
+        - {tag: top_weld_left, panels: [plate_left, top], contact_width: t / 2}
+        - {tag: top_weld_right, panels: [plate_right, top], contact_width: t / 2}
+      faces:
+        floor_pad_bottom: {panel: pad, side: bottom}
+        track_face_datum_A: {panel: top, side: top}
   L_ribbed:
     label: L with a pressed rib in the base
     parameters: &rib [thickness_mm, height_mm, base_length_mm, base_width_mm, inside_bend_radius_mm, bolt_hole_dia_mm,

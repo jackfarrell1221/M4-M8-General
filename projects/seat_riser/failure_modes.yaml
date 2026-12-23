@@ -193,3 +193,8 @@ modes:
   prevention_control: Asymmetric locating features and visible handedness marking (SRB-ASM-002)
   detection_control: Try every foot in every position during the fit-up trial (DVP-18)
   linked_dvp_id: DVP-18-FITUP
+
+# Used only for a concept with structural welds. They have no ratings until the engineer sets them.
+- {from: weld_crack, item_id: DFMEA-12, function_and_req_ids: [SRB-SAF-002, SRB-PER-002], failure_effect: The side plate comes loose and the foot flexes until it cracks, linked_dvp_id: DVP-12-FATIGUE}
+- {from: weld_fusion, item_id: DFMEA-13, function_and_req_ids: [SRB-SAF-002], failure_effect: The foot is weaker and less stiff than the analysis shows, linked_dvp_id: DVP-20-WELD}
+- {from: weld_distortion, item_id: DFMEA-14, function_and_req_ids: [SRB-INT-010, SRB-INT-011], failure_effect: The track face is out of position and the track binds, linked_dvp_id: DVP-10-CMM}

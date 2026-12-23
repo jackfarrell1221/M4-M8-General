@@ -35,6 +35,8 @@ angled_tab:
 | `cut` | Straight cut across a corner, for a taper or a gusset: `cut: {end_left: [along, across]}`. Corners are `end_left`, `end_right` and, on the first panel only, `start_left` and `start_right`. Two cuts can meet at a point |
 | `beyond` | How far a panel reaches past the `left` or `right` end of its bend, so that it can meet another panel |
 | `welds` | `{tag: weld_left, panels: [gusset_left, upright]}`. The two panels must touch. They are joined over their whole contact at full thickness, which is an assumption |
+| `stands_at` | Makes a panel a separate flat plate, cut on its own and welded on. It stands upright with its length along X. The three numbers are the middle of its start edge, on its +Y face. Its thickness goes towards -Y, and its `left` edge is the upper one. It needs a weld, and cannot carry holes, ribs or bends. See `Z_side_plates` |
+| `contact_width` of a weld | How much of the sheet edge the two panels share, `t` if left out. Use `t / 2` for a half-open corner joint. The weld length is the contact area divided by it, and counts flat panels only, not the bends |
 | `at` of a hole | Distance from the panel's start edge, then sideways from its middle. The start edge is where the panel joins its parent |
 | Slot | Give a hole a `length`. `runs` is `along` or `across`. Use `kind: slot` for a locating slot. A bolt in a slot stays a bolt hole, and is measured at its worst position |
 | `pressed` | Ribs and round embosses: `{tag: base_rib, panel: base, at: [along, across], side: top, depth: .., width: .., length: ..}`. `at` is the middle of the shape. `side` is the side it stands out from. `width` is where the sheet leaves the flat, so it includes the sloping walls. Without a `length` it is a round emboss. `runs` is `along` or `across`. `wall_angle` is the steepest slope, 45 degrees if left out. The bends of the shape use the part's inside radius |
@@ -77,4 +79,4 @@ A pressed shape keeps the full sheet thickness in the model, which is an assumpt
 
 A rib across a bend meets the flat sheet at a sharp corner in the model. Stress along that corner is not reliable.
 
-Weld strength, heat effects and distortion are not checked. Stress at the end of a weld is not reliable, because the model has a sharp corner there.
+A weld bead is not drawn or checked for tool access. Weld strength, heat effects and distortion are not checked. Stress at the end of a weld is not reliable, because the model has a sharp corner there.

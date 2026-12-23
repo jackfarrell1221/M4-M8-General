@@ -426,6 +426,26 @@ class TestSheet(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 self.bend_rib(**options)
 
+    def test_a_separate_plate_needs_a_weld_and_carries_nothing_else(self):
+        base = {"thickness": 3.0, "inside_radius": 3.0, "panels": {
+            "strip": {"length": 60, "width": 40},
+            "plate": {"stands_at": [0, 23, 21.5], "length": 60, "width": 40}},
+            "welds": [{"tag": "seam", "panels": ["plate", "strip"], "contact_width": "t / 2"}]}
+        part = SheetPart(Sheet.model_validate(base), l_params("plain_L"))
+        # The plate starts half a sheet up, so it covers half of the strip's edge over its full 60 mm.
+        self.assertAlmostEqual(part.weld_lengths["seam"], 60.0, places=6)
+        self.assertAlmostEqual(part.solid().part.volume, 3.0 * (60 * 40 + 60 * 40), places=3)
+        flat = part.flat(0.4)
+        self.assertEqual((flat["blank_mm"], list(flat["panels"]), flat["plates"]["plate"]["blank_mm"]), ([60.0, 40.0], ["strip"], [60.0, 40.0]))
+        self.assertEqual([row.tag for row in part.features() if row.kind == "flange"], ["strip_flange"])
+        plate = base["panels"]["plate"]
+        for change, message in (({"welds": []}, "needs a weld"),
+                                ({"panels": {**base["panels"], "plate": {**plate, "joins": "strip"}}}, "separate plate"),
+                                ({"panels": {**base["panels"], "tab": {"joins": "plate", "edge": "end", "bend": "up", "length": 20}}}, "separate flat plate"),
+                                ({"holes": [{"tag": "hole", "panel": "plate", "at": [20, 0], "diameter": 8}]}, "not covered")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                Sheet.model_validate({**base, **change})
+
     def test_welded_gussets_join_the_upright_and_touching_without_a_weld_is_refused(self):
         params = l_params("L_welded_gussets", **{**GUSSETS, "relief_width_mm": 6.0})
         sheet = FAMILY.sheets["L_welded_gussets"]

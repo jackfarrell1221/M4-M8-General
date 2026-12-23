@@ -37,15 +37,15 @@ class TestPackContent(unittest.TestCase):
 
     def test_c5_failure_modes_and_plan_are_unchanged(self):
         project = load_project().with_saved_inputs()
-        rows = generate_dfmea(self.concept(), project=project)
+        rows = generate_dfmea(self.concept(), project=project)     # the weld modes are newer than the saved result
         saved = json.loads((BASELINE / "m6_dfmea" / "C5_gusseted_L_2p8_dfmea.json").read_text(encoding="utf-8"))
         self.assertEqual([row.model_dump() for row in rows], saved)
-        plan = generate_dvp_from_spec(project, dfmea_rows=rows)
+        plan = generate_dvp_from_spec(project, dfmea_rows=rows, feature_kinds={"bolt_hole", "bend", "flange"})   # no welds in C5
         self.assertEqual((len(rows), len(plan.cae_load_cases), len(plan.physical_tests), len(plan.rtm_links)),
                          (10, 8, 6, 94))
 
     def test_the_wrong_part_mode_has_a_test_and_no_ratings(self):
-        rows = generate_dfmea(self.concept())
+        rows = generate_dfmea(self.concept(), feature_kinds={"bend"})
         added = rows[-1]
         self.assertEqual((len(rows), added.item_id, added.linked_dvp_id), (11, "DFMEA-11", "DVP-18-FITUP"))
         self.assertEqual((added.severity, added.occurrence, added.detection, added.action_priority),
@@ -65,9 +65,21 @@ class TestPackContent(unittest.TestCase):
                 self.assertTrue(all(row.severity is row.occurrence is row.detection is None for row in rows))
         self.assertEqual(plan.dfmea_links["EQB-FM-10"], ["EQB-DVP-10-WELD"])
         self.assertEqual(plan.physical_tests[-1].sample_size, 0)
+        def no_weld_modes(data):
+            data["modes"] = [mode for mode in data["modes"] if not str(mode.get("from", "")).startswith("weld_")]
+        without = self.project(no_weld_modes, "failure_modes.yaml")
         for kind, name in (("weld", "welds"), ("pressed", "pressed shapes")):
             with self.assertRaisesRegex(ValueError, f"has {name}, but the project lists no failure mode"):
-                generate_dfmea(concept, project=load_project(), feature_kinds={kind})
+                generate_dfmea(concept, project=without, feature_kinds={kind})
+
+    def test_the_riser_gets_weld_modes_and_a_weld_test_only_with_structural_welds(self):
+        project = load_project()
+        for kinds, extra in (({"bend"}, []), ({"bend", "weld"}, ["DFMEA-12", "DFMEA-13", "DFMEA-14"])):
+            rows = generate_dfmea(self.concept(), project=project, feature_kinds=kinds)
+            plan = generate_dvp_from_spec(project, dfmea_rows=rows, feature_kinds=kinds)
+            self.assertEqual([row.item_id for row in rows][11:], extra)
+            self.assertTrue(all(row.action_priority == "PENDING_REVIEW" for row in rows[11:]))
+            self.assertEqual(any(test.dvp_id == "DVP-20-WELD" for test in plan.physical_tests), bool(extra))
 
     def test_a_missing_required_case_is_refused(self):
         def drop(data):

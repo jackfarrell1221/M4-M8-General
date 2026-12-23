@@ -41,6 +41,7 @@ class Panel(Strict):
     offset: Formula = 0.0                 # sideways shift along the parent's edge
     beyond: dict[Literal["left", "right"], Formula] = {}      # how far the panel reaches past the ends of its bend
     cut: dict[Corner, tuple[Formula, Formula]] = {}      # straight cut across a corner: size along, size across
+    stands_at: tuple[Formula, Formula, Formula] | None = None    # a separate flat plate, upright, with its length along X
 
 
 class Hole(Strict):
@@ -96,6 +97,7 @@ class Weld(Strict):
     """Two panels that touch, joined over their whole contact. The solid treats them as one piece of sheet metal."""
     tag: str
     panels: tuple[str, str]
+    contact_width: Formula = "t"          # less than t where the edges overlap only in part, as in a half-open corner joint
 
 
 class Sheet(Strict):
@@ -115,8 +117,15 @@ class Sheet(Strict):
         used, seen = set(), []
         for name, panel in self.panels.items():
             joined = (panel.joins, panel.edge, panel.bend)
-            if not seen:
+            if seen and panel.stands_at is not None:
                 if any(joined) or panel.beyond or panel.width is None:
+                    raise ValueError(f"panel '{name}' is a separate plate, so it needs a width and no 'joins', 'edge', 'bend' or 'beyond'")
+                if not any(name in weld.panels for weld in self.welds):
+                    raise ValueError(f"panel '{name}' is a separate plate, so it needs a weld")
+            elif panel.joins and self.panels.get(panel.joins) and self.panels[panel.joins].stands_at is not None:
+                raise ValueError(f"panel '{name}' cannot be bent from '{panel.joins}', which is a separate flat plate")
+            elif not seen:
+                if any(joined) or panel.beyond or panel.width is None or panel.stands_at is not None:
                     raise ValueError(f"panel '{name}' comes first, so it needs a width and no 'joins', 'edge', 'bend' or 'beyond'")
             elif {"start_left", "start_right"} & panel.cut.keys():
                 raise ValueError(f"panel '{name}' is bent at its start edge, so only its end corners can be cut")
@@ -129,6 +138,9 @@ class Sheet(Strict):
         for item in [*self.holes, *self.pressed, *self.faces.values()]:
             if item.panel not in self.panels:
                 raise ValueError(f"unknown panel '{item.panel}'")
+        for item in (*self.holes, *self.pressed):
+            if self.panels[item.panel].stands_at is not None:
+                raise ValueError(f"'{item.tag}' is on '{item.panel}': holes and pressed shapes in a separate plate are not covered")
         for item in self.pressed:
             if any((face.panel, face.side) == (item.panel, item.side) for face in self.faces.values()):
                 raise ValueError(f"'{item.tag}' would stand out from a tagged face, which has to stay flat")
@@ -150,7 +162,8 @@ class Sheet(Strict):
     def formulas(self) -> list[Formula]:
         return [self.thickness, self.inside_radius, *self.at,
                 *(value for item in self.panels.values()
-                  for value in (item.length, item.width, item.offset, item.angle) if value is not None),
+                  for value in (item.length, item.width, item.offset, item.angle, *(item.stands_at or ())) if value is not None),
+                *(item.contact_width for item in self.welds),
                 *(value for item in self.panels.values() for value in item.beyond.values()),
                 *(value for item in self.panels.values() for size in item.cut.values() for value in size),
                 *((self.relief.width, self.relief.depth) if self.relief else ()),
@@ -396,7 +409,11 @@ class SheetPart:
         self.panels: dict[str, _Placed] = {}
         self.bends: dict[str, _Bend] = {}         # panel -> the bend at its start
         for name, item in sheet.panels.items():
-            if item.joins is None:
+            if item.stands_at is not None:        # its thickness goes towards -Y and its left edge is the upper one
+                self.panels[name] = _Placed(name, self.value(item.length), self.value(item.width),
+                                            tuple(map(self.value, item.stands_at)), (1.0, 0.0, 0.0), (0.0, -1.0, 0.0),
+                                            self._corner_cuts(item))
+            elif item.joins is None:
                 self.panels[name] = _Placed(name, self.value(item.length), self.value(item.width),
                                             tuple(map(self.value, sheet.at)), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0),
                                             self._corner_cuts(item))
@@ -751,6 +768,7 @@ class SheetPart:
 
         solids = {name: self._panel_solid(panel) for name, panel in self.panels.items()} if len(self.panels) > 1 else {}
         welds, names, found = {frozenset(item.panels): item.tag for item in self.sheet.welds}, list(solids), {}
+        widths = {item.tag: self.value(item.contact_width) for item in self.sheet.welds}
         for i, first in enumerate(names):
             for second in names[i + 1:]:
                 a, b, tag = solids[first], solids[second], welds.get(frozenset((first, second)))
@@ -765,7 +783,7 @@ class SheetPart:
                     raise ValueError(f"The welded panels '{first}' and '{second}' run into each other.")
                 if contact < 1e-3:
                     raise ValueError(f"The weld '{tag}' has nothing to join: '{first}' and '{second}' share no surface.")
-                found[tag] = contact / self.t
+                found[tag] = contact / widths[tag]
                 # The faces that vanish in the join are the contact, once from each panel.
                 moment = [sum(sign * face.area * getattr(face.center(CenterOf.MASS), axis)
                               for shape, sign in ((a, 1.0), (b, 1.0), (joined, -1.0)) for face in shape.faces()) for axis in "XYZ"]
@@ -813,6 +831,19 @@ class SheetPart:
                 free.append((gap, gap - cut.width / 2.0))
         return free, [distances[edge] - reach[edge] for edge in distances if edge in panel.bends]
 
+    def _plates_beside(self, panel: _Placed, centre, core) -> list[float]:
+        """Distance from a bolt, anywhere along its slot, to the near face of each separate plate welded to its panel."""
+        found = []
+        for weld in self.sheet.welds:
+            other = next((name for name in weld.panels if name != panel.name), None)
+            if panel.name in weld.panels and self.sheet.panels[other].stands_at is not None:
+                plate = self.panels[other]
+                for i in (-1, 1):
+                    point = _add(panel.point(centre[0] + i * core[0], centre[1] + i * core[1]), plate.o, -1.0)
+                    level = sum(a * b for a, b in zip(point, plate.n))
+                    found.append(max(-level, level - self.t, 0.0))
+        return found
+
     def features(self) -> list[Feature]:
         found = []
         for cut in self.cuts:
@@ -832,7 +863,8 @@ class SheetPart:
                 measures["bend_mm"] = min(to_bends)
                 # Past 90 degrees the next panel leans over the hole, so its distance says nothing about the tool.
                 if all(panel.bends[edge][2] <= 90.0 for edge in bends):
-                    measures["tool_mm"] = min(distances[edge] - travel[edge] for edge in bends) + self.r
+                    measures["tool_mm"] = min([min(distances[edge] - travel[edge] for edge in bends) + self.r,
+                                               *self._plates_beside(panel, centre, core)])
             if others:
                 measures["spacing_mm"] = min(others)
             if cut.half[0] != cut.half[1]:
@@ -845,7 +877,7 @@ class SheetPart:
         # A tapered flange is only as good as its shortest side, because the press tool has to hold all of the bend.
         found += [Feature(tag=f"{name}_flange", kind="flange", position_mm=panel.point(panel.length / 2.0, 0.0, self.t / 2.0),
                           axis=panel.u, size_mm=min(high - low for low, high in (panel.reach("left"), panel.reach("right"))))
-                  for name, panel in self.panels.items()]
+                  for name, panel in self.panels.items() if self.sheet.panels[name].stands_at is None]
         for bend in self.bends.values():
             for notch in self.notches:
                 if notch.tag.startswith(f"{bend.tag}_relief_"):
@@ -888,9 +920,11 @@ class SheetPart:
                         for cut in self.cuts]
 
     def flat(self, k_factor: float) -> dict:
-        """Unfold the part. Each bend becomes a strip as long as its neutral line."""
+        """Unfold the part. Each bend becomes a strip as long as its neutral line. A separate plate is its own blank."""
         placed, strips = {}, []
-        for name, panel in self.panels.items():
+        plates = {name: panel for name, panel in self.panels.items() if self.sheet.panels[name].stands_at is not None}
+        blank = {name: panel for name, panel in self.panels.items() if name not in plates}
+        for name, panel in blank.items():
             bend = self.bends.get(name)
             if bend is None:
                 placed[name] = ((0.0, 0.0), (1.0, 0.0))
@@ -908,7 +942,7 @@ class SheetPart:
                            self._flat_point((middle, out), strip / 2.0, -width / 2.0),
                            self._flat_point((middle, out), strip / 2.0, width / 2.0)))
         areas = {**{name: [self._flat_point(placed[name], *corner) for corner in panel.outline()]
-                    for name, panel in self.panels.items()},
+                    for name, panel in blank.items()},
                  **{bend.tag: corners for bend, _, corners, *_ in strips}}
         boxes = {name: (min(x for x, _ in c), min(y for _, y in c), max(x for x, _ in c), max(y for _, y in c))
                  for name, c in areas.items()}
@@ -929,7 +963,7 @@ class SheetPart:
         return {
             "k_factor": k_factor,
             "blank_mm": [round(high[0] - low[0], 3), round(high[1] - low[1], 3)],
-            "panels": {name: [moved(p) for p in areas[name]] for name in self.panels},
+            "panels": {name: [moved(p) for p in areas[name]] for name in blank},
             "bends": [{"tag": bend.tag, "direction": "up" if bend.up else "down", "angle_deg": bend.angle,
                        "inside_radius_mm": self.r, "strip_mm": round(strip, 4), "strip": [moved(p) for p in corners],
                        "line": [moved(a), moved(b)]} for bend, strip, corners, a, b in strips],
@@ -948,6 +982,9 @@ class SheetPart:
                         for item in self.pressed],
             "bend_ribs": [{"tag": item.tag, "outlines": {name: [moved(self._flat_point(placed[name], *point)) for point in outline]
                                                          for name, outline in item.prints.items()}} for item in self.bend_ribs],
+            **({"plates": {name: {"blank_mm": [round(panel.length, 3), round(panel.width, 3)],
+                                  "outline": [(round(x, 4), round(y + panel.width / 2.0, 4)) for x, y in panel.outline()]}
+                           for name, panel in plates.items()}} if plates else {}),
         }
 
     @staticmethod
@@ -982,5 +1019,7 @@ def flat_report(sheet: Sheet, params: ConceptParameters, k_factor: float | None)
         "note": None if k_factor is not None else
                 "No K-factor is stated for this sheet and press, so the blank size is only a range.",
         "blank_range_mm": {"k_factor": [round(k, 3) for k in K_RANGE], "low": low, "high": high},
+        # A flat plate has no bends, so its size does not depend on the K-factor.
+        **({"plates": plates} if (plates := part.flat(K_RANGE[0]).get("plates")) else {}),
         "flat": part.flat(k_factor) if k_factor is not None else None,
     }

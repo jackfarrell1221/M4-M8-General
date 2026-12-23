@@ -209,9 +209,10 @@ class TrialScoreTests(DraftingCase):
 
     def test_the_hidden_modes_cover_the_real_ones(self):
         modes, sorting = try_models.tasks(self.project)
-        real = {mode.item_id: list(mode.function_and_req_ids) for mode in self.project.failure_modes.modes}
+        real = {mode.item_id: list(mode.function_and_req_ids) for mode in self.project.failure_modes.modes
+                if mode.needs is None}         # the weld modes do not apply to the concept in the trial
         self.assertEqual({key: value["requirements"] for key, value in modes.items()}, real)
-        for mode in self.project.failure_modes.modes:       # the answer key must accept the existing wording
+        for mode in (mode for mode in self.project.failure_modes.modes if mode.needs is None):       # the answer key must accept the existing wording
             for pattern in modes[mode.item_id]["says"]:
                 self.assertRegex(mode.failure_mode.lower(), re.compile(pattern, re.I))
         used = {req_id for ids in real.values() for req_id in ids}
