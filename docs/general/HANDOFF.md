@@ -476,3 +476,5 @@ Jack approved removing old results to free space. The C6 and C7 solver runs (`c6
 - The workbench side panels were blank for C7b and C8, because some of their dimensions had no slider range. Both are fixed, and a test checks every shape.
 - `DFMEA_PRIORITY_TABLE.md` shows the priority table for review (`python -m scripts.export_priority_table`). A third copy, on fmearatings.com, differs in 14 of 100 cells and would make DFMEA-05 to 10 High instead of Medium. **Open:** check the table against the licensed handbook.
 - `ENGINEERING_BASIS_SEAT_RISER.md` is a copy of the 91 inputs and their sources, from the run `all-concepts` (no solves).
+- The workbench now names each saved run, shows the CalculiX results beside their limits on the first screen and in **Physics**, and explains the empty Drafts page.
+- `examples/seat_riser/` holds three saved runs without the raw solver output. `python -m scripts.example_runs` unpacks them. The README is the set-up guide.

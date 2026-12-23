@@ -8,7 +8,7 @@ The worked example is the rear-inboard foot of a driver-seat riser, from the req
 
 ## Set up
 
-You need Windows, about 4 GB of free disk space, [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs Python 3.12 for you. In PowerShell, from the folder you downloaded or cloned:
+You need Windows, about 2 GB of free disk space, [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs Python 3.12 for you. In PowerShell, from the folder you downloaded or cloned:
 
 ```powershell
 uv sync --locked --python 3.12 --extra cad --extra cae --extra ui
@@ -24,11 +24,11 @@ No AI model is needed. CalculiX is needed only to solve new cases, not to view t
 
 Choose a run in the list at the top of the page.
 
-| Run | Created | What it shows |
-|---|---|---|
-| `c7b-full` | 23 Dec 2026, 01:37 UTC | C7b, the main concept, with all 8 load cases solved |
-| `c8-nominal` | 23 Dec 2026, 06:29 UTC | C8, the same foot as a bent strip with two welded side plates, solved |
-| `all-concepts` | 23 Dec 2026, 08:47 UTC | All 9 concepts compared in **Design → M5**, not solved |
+| Run | What it shows |
+|---|---|
+| `c7b-full` | C7b, the main concept, with all 8 load cases solved |
+| `c8-nominal` | C8, the same foot as a bent strip with two welded side plates, solved |
+| `all-concepts` | All 9 concepts compared in **Design → M5**, not solved |
 
 **Design** opens M4 to M7, **Physics** opens M8, and **Basis** lists where each input comes from. The raw CalculiX output is left out of these runs, because it is over 500 MB for each solved run. See [the example notes](examples/seat_riser/README.md).
 

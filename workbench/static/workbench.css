@@ -92,7 +92,7 @@ input, textarea { background: #f4f6f9; border: 1px solid var(--line); border-rad
 .wb-track input::-moz-range-thumb { width: 9px; height: 14px; border-radius: 3px; border: 1px solid #aa752f; background: #d79a46 }
 .wb-scale { font: 9px var(--mono); color: var(--muted); margin: 4px 3px 0 }
 .wb-core-foot, .wb-drawer-tools { display: flex; flex-wrap: wrap; gap: 5px; align-items: center }
-.wb-core-foot { border-top: 1px solid var(--rule); padding-top: 9px; margin-top: 6px }
+.wb-core-foot { border-top: 1px solid var(--rule); padding-top: 9px; margin: 6px 0 10px }
 .wb-core-foot select { flex: 1; min-width: 0 }
 .wb-chip, .pill {
   display: inline-block; padding: 0 6px; border: 1px solid currentColor; border-radius: 9px;
@@ -107,6 +107,9 @@ input, textarea { background: #f4f6f9; border: 1px solid var(--line); border-rad
 .wb-chip.bad, .pill.bad { color: var(--red) }
 .wb-hud-row { display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid var(--rule); font-size: 11.5px }
 .wb-hud-row strong { font: 600 11px var(--mono); text-align: right }
+.wb-hud-row small { display: block; color: var(--muted) }
+.wb-panel-title { font-size: 13px; margin: 14px 0 4px }
+.wb-panel p.muted { font-size: 11.5px; margin: 7px 0 0 }
 .wb-finding { border-bottom: 1px solid var(--rule); padding: 3px 0; margin: 0 }
 .wb-finding summary { list-style: none; display: flex; gap: 6px; align-items: center; justify-content: space-between; font-size: 11.5px }
 .wb-finding summary::-webkit-details-marker { display: none }

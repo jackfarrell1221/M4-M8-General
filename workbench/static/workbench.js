@@ -71,8 +71,9 @@ function pressed(key, value) {
 }
 function controls() {
   const options = state.runs.map(run => {
+    // A run started on this page has a generated ID. Any other run was named by a person, so show that name.
     const label = run.id === "full_m4_m8_demo" ? "Baseline demo" :
-      (run.parent ? "Revision" : run.gated ? "Gated run" : "Demo run") + " · " + day(run.created_at);
+      (run.parent ? "Revision" : !run.id.startsWith("run-") ? run.id : run.gated ? "Gated run" : "Demo run") + " · " + day(run.created_at);
     return '<option value="' + escapeHtml(run.id) + '">' + escapeHtml(label) + "</option>";
   }).join("");
   if ($("run-select").innerHTML !== options) $("run-select").innerHTML = options;
@@ -207,6 +208,46 @@ function finding(text, kind) {
     badge(kind==="bad"?"Flagged":"Warning",kind)+"</summary><p>"+escapeHtml(text)+"</p></details>";
 }
 
+// The latest current CalculiX result of each case. Limits and outcomes come from the saved record, never from here.
+function solverResults(data) {
+  const latest = {};
+  for (const record of Object.values(data.evidence?.records || {})) {
+    if (record.source !== "CALCULIX" || record.stale || !record.solver_result?.completed) continue;
+    if (!latest[record.activity_id] || latest[record.activity_id].recorded_at < record.recorded_at) latest[record.activity_id] = record;
+  }
+  const cases = (data.dvp.cae_load_cases || []).filter(item => latest[item.dvp_id])
+    .map(item => ({item, result: latest[item.dvp_id].solver_result}));
+  const checks = cases.flatMap(({item, result}) => (result.acceptance_results || []).map(check => ({...check, item})));
+  return {cases, checks, noLimit: cases.filter(({result}) => !result.acceptance_results?.length).map(({item}) => item.load_case_id),
+    exploratory: cases.some(({result}) => String(result.engineering_validity).startsWith("EXPLORATORY"))};
+}
+const checkName = check => check.metric.replace("_" + check.unit.replaceAll("/", "_"), "").replaceAll("_", " ")
+  .replace("von mises", "von Mises").replace(/^./, char => char.toUpperCase());
+const checkLimit = check => ({">=": "at least ", "<=": "at most ", ">": "above ", "<": "below "}[check.operator] || check.operator + " ") +
+  fmt(check.limit) + " " + check.unit;
+const CHECKS = {PASS: ["Meets limit", "good"], FAIL: ["Misses limit", "bad"]};
+const checkBadge = check => badge(...(CHECKS[check.status] || ["Not evaluated", "warn"]));
+function solverNotes({noLimit, exploratory}) {
+  return (exploratory ? '<p class="muted">Exploratory results from the nominal model. They do not sign off a requirement.</p>' : "") +
+    (noLimit.length ? '<p class="muted">Also solved, with no limit set: ' + escapeHtml(noLimit.join(", ")) + ".</p>" : "");
+}
+function solverPanel(data) {
+  if (preview || pending || hasDraft() || data.mesh?.concept_id !== state.concept) return "";
+  const results = solverResults(data);
+  if (!results.cases.length) return '<h3 class="wb-panel-title">CalculiX results</h3><p class="muted">Not solved in this run.</p>';
+  return '<h3 class="wb-panel-title">CalculiX results</h3>' + results.checks.map(check =>
+    '<div class="wb-hud-row"' + (check.reason ? ' title="' + escapeHtml(check.reason) + '"' : "") + "><span>" + escapeHtml(checkName(check)) +
+    "<small>" + escapeHtml(checkLimit(check)) + "</small></span><strong>" +
+    (check.status === "NOT_EVALUATED" ? "" : escapeHtml(fmt(check.value) + " " + check.unit) + "<br>") + checkBadge(check) +
+    "</strong></div>").join("") + solverNotes(results);
+}
+function solverCard(data) {
+  const results = solverResults(data);
+  return results.cases.length ? card("CalculiX results", table(["Load case", "Result", "Value", "Limit", "Outcome"], results.checks.map(check => row([
+    escapeHtml(check.item.name), escapeHtml(checkName(check)), check.status === "NOT_EVALUATED" ? "—" : escapeHtml(fmt(check.value) + " " + check.unit),
+    escapeHtml(checkLimit(check)), checkBadge(check) + (check.reason ? "<p>" + escapeHtml(check.reason) + "</p>" : "")]))) + solverNotes(results)) : "";
+}
+
 function locatingFeaturesModeled(item) {
   const tags = new Set(item.artifact.tagged_regions?.map(region => region.tag));
   return view().locating.tags.every(tag => tags.has(tag));
@@ -221,7 +262,8 @@ function renderMetrics() {
   }
   const {artifact: art, dfm} = shown;
   const status = pending ? "Rebuilding…" : previewError ? "Draft invalid" : preview ? "Draft CAD" : "Saved CAD";
-  const key = JSON.stringify([state.run, state.concept, status, art, dfm]);
+  const solved = solverPanel(state.data);
+  const key = JSON.stringify([state.run, state.concept, status, art, dfm, solved]);
   if (key === metricsKey) return;
   metricsKey = key;
   $("concept-metrics").innerHTML = [
@@ -230,7 +272,7 @@ function renderMetrics() {
     hudRow("Envelope X × Y × Z", art.bbox_mm.map(v => fmt(v)).join(" × ") + " mm"),
     hudRow("Manufacturability", dfm.passed ? "Pass" : "Flagged"),
     view().locating ? hudRow(view().locating.label, locatingFeaturesModeled(shown) ? "Modeled · inspection pending" : "Open · missing in CAD") : "",
-  ].join("");
+  ].join("") + solved;
   const findings = [
     ...dfm.violations.map(text => finding(text, "bad")),
     ...dfm.warnings.map(text => finding(text, "warn")),
@@ -763,7 +805,7 @@ function renderM8(data) {
       '<label><input name="allow_exploratory" type="checkbox"> Use the nominal deck for an exploratory solve</label>' +
       '<button type="submit">Start queue</button></form>') : "";
   return '<div id="solve-queue-display">' + renderSolveBatch(data) + '</div>' +
-    preflightCard + solveForm + readinessCard +
+    solverCard(data) + preflightCard + solveForm + readinessCard +
     disclosure("mesh-quality", "Mesh quality · " + mesh.concept_id, '<div class="metrics">' + [
       metric("Nodes", fmt(mesh.node_count)), metric(mesh.element_type + " elements", fmt(mesh.element_count)),
       metric("Minimum SICN", fmt(mesh.min_jacobian, 4)), metric("Maximum aspect proxy", fmt(mesh.max_aspect_ratio)),

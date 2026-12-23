@@ -144,4 +144,10 @@ api("/api/drafts").then(drafts => {
   $("draft-select").hidden = !drafts.length;
   if (drafts.length) return load(drafts[0].name);
   $("counts").textContent = "No drafts yet";
+  $("engineer").closest("label").hidden = true;
+  $("draft").innerHTML = '<article class="card"><h2>No AI drafts to review yet</h2>' +
+    "<p>When a model drafts failure modes and tests, each line appears here with its source. An engineer approves, edits or rejects it. " +
+    "Nothing enters a run without that approval.</p>" +
+    "<p>No local AI model has passed the project's trial yet, so there is nothing to review. The failure modes and tests in the saved runs were not drafted here.</p>" +
+    '<p><a class="button" href="/">Back to the workbench</a></p></article>';
 }).catch(error => message(error.message));

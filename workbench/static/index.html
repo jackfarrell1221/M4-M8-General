@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>VAIPER Workbench</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/workbench.css">
 </head>
 <body>
@@ -19,9 +20,9 @@
         <button id="chat-toggle" aria-expanded="false" aria-controls="chat">Assistant</button>
       </nav>
       <div class="wb-run-controls">
-        <label for="run-select" class="sr-only">Choose a run</label><select id="run-select"></select>
-        <label for="project-select" class="sr-only">Project for a new run</label><select id="project-select"></select>
-        <label for="run-mode" class="sr-only">Run mode</label><select id="run-mode"><option value="demo">Demo run</option><option value="gated">Engineer gates</option></select>
+        <label for="run-select" class="sr-only">Choose a run</label><select id="run-select" title="Saved run to look at"></select>
+        <label for="project-select" class="sr-only">Project for a new run</label><select id="project-select" title="Part for the next new run"></select>
+        <label for="run-mode" class="sr-only">Run mode</label><select id="run-mode" title="Demo run goes straight through. Engineer gates stops for a review after each module."><option value="demo">Demo run</option><option value="gated">Engineer gates</option></select>
         <button class="wb-solve" id="run-new">Run M4–M8</button>
       </div>
     </header>

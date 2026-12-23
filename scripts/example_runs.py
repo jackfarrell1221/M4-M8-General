@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import tempfile
 import zipfile
@@ -19,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "seat_riser"
+MAIN = "c7b-full"
 LEFT_OUT = {".dat", ".frd"}
 
 
@@ -69,6 +71,7 @@ def unpack(archive: Path, runs: Path) -> Path | None:
         with zipfile.ZipFile(archive) as source:
             source.extractall(made)
         shutil.move(made, target)
+    os.utime(target)
     return target
 
 
@@ -80,7 +83,8 @@ def main() -> None:
         made = pack(args.pack, EXAMPLES / f"{args.pack.name}.zip")
         print(f"Wrote {made.relative_to(ROOT)} ({made.stat().st_size / 1e6:.1f} MB)")
         return
-    for archive in sorted(EXAMPLES.glob("*.zip"), reverse=True):
+    # The workbench opens the newest run, so the main concept goes last.
+    for archive in sorted(EXAMPLES.glob("*.zip"), key=lambda path: (path.stem == MAIN, path.stem)):
         made = unpack(archive, ROOT / "runs")
         print(f"{archive.stem}: {'unpacked into runs/' if made else 'already in runs/, left as it is'}")
 
