@@ -12,7 +12,9 @@ export function createViewer(host) {
   const orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 3000);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.domElement.setAttribute("aria-label", "Interactive bracket. Drag to rotate, scroll to zoom, or select an interface.");
+  renderer.domElement.setAttribute("aria-label", "3D model of the bracket. Drag or use the arrow keys to turn it. Scroll or use plus and minus to zoom.");
+  renderer.domElement.setAttribute("role", "img");
+  renderer.domElement.tabIndex = 0;
   host.append(renderer.domElement);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x637084, 2.1));
@@ -216,6 +218,20 @@ export function createViewer(host) {
     zoom = THREE.MathUtils.clamp(zoom * Math.exp(event.deltaY * .001), .4, 2.8);
     updateCamera();
   }, { passive: false });
+
+  canvas.addEventListener("keydown", event => {
+    const turn = {ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .12], ArrowDown: [0, -.12]}[event.key];
+    const scale = {"+": .9, "=": .9, "-": 1.1}[event.key];
+    if (!turn && !scale || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    if (turn) {
+      camera = perspective;
+      angle += turn[0];
+      elevation = THREE.MathUtils.clamp(elevation + turn[1], -1.53, 1.53);
+      host.dispatchEvent(new Event("orbit"));
+    } else zoom = THREE.MathUtils.clamp(zoom * scale, .4, 2.8);
+    updateCamera();
+  });
 
   new ResizeObserver(resize).observe(host);
   grid.visible = false;

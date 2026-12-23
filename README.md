@@ -28,9 +28,9 @@ Choose a run in the list at the top of the page.
 |---|---|
 | `c7b-full` | C7b, the main concept, with all 8 load cases solved |
 | `c8-nominal` | C8, the same foot as a bent strip with two welded side plates, solved |
-| `all-concepts` | All 9 concepts compared in **Design → M5**, not solved |
+| `all-concepts` | All 9 concepts compared in **M5 Screening**, not solved |
 
-**Design** opens M4 to M7, **Physics** opens M8, and **Basis** lists where each input comes from. The raw CalculiX output is left out of these runs, because it is over 500 MB for each solved run. See [the example notes](examples/seat_riser/README.md).
+The bar under the header opens each stage from M4 to M8, and **Sources** lists where each input comes from. The raw CalculiX output is left out of these runs, because it is over 500 MB for each solved run. See [the example notes](examples/seat_riser/README.md).
 
 ## Where the project stands
 
@@ -63,9 +63,9 @@ Part data lives in `projects/<id>/`, the rules and shapes for formed, bolted bra
 
 ## Use the workbench
 
-Choose **Demo run** or **Engineer gates** in the header, then select **Run M4–M8**. At M5, a gated run lets the engineer choose the concept that feeds M6 and M8. **Needs changes** records the feedback and holds the run. **End run at this gate** preserves the completed outputs and allows a new revision.
+Select **Run M4–M8…** in the header, choose the part and whether to stop for your review after each stage, then select **Start run**. At M5, a gated run lets the engineer choose the concept that feeds M6 and M8. **Needs changes** records the feedback and holds the run. **End this run** preserves the completed outputs and allows a new revision.
 
-Choose a concept in **Dimensions**. Orbit its STEP-derived geometry, use **Camera** for standard views, or switch to **Load path**. Move a slider or ask **Assistant** to `raise height to 62 mm`, inspect the draft, and select **Run M4–M8**. The workbench runs the pipeline in a new folder linked to the source run. If M5 selects a different concept after re-screening, the risk and CAE outputs follow that selection.
+Choose a concept in **Shape**. Orbit its STEP-derived geometry, use **View from** for standard views, or switch to **Load path**. Move a slider or ask **Assistant** to `raise height to 62 mm`, inspect the draft, and select **Run M4–M8…**. The workbench runs the pipeline in a new folder linked to the source run. If M5 selects a different concept after re-screening, the risk and CAE outputs follow that selection.
 
 The command-line demo and original Streamlit interface are also available.
 
@@ -81,11 +81,11 @@ uv run --no-sync python -m unittest discover -s tests -v
 uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>
 ```
 
-This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the project beside the run list before selecting **Run M4–M8**. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A shape that no template covers is described as flat panels, bends and holes in the family pack, without code: see [Add a bracket](docs/general/ADD_A_BRACKET.md).
+This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the part in the window that **Run M4–M8…** opens. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A shape that no template covers is described as flat panels, bends and holes in the family pack, without code: see [Add a bracket](docs/general/ADD_A_BRACKET.md).
 
-### Drafts
+### AI drafts
 
-**Drafts** opens the page where an engineer approves, edits or rejects AI-drafted failure modes and tests, one at a time. Make a draft with `scripts.draft`, and add approved lines to a run with `scripts.run_project ... --with-approved <file>`. No local model has passed the trial yet, so there is no real draft. See section 12 of `docs/general/HANDOFF.md`.
+**AI drafts** opens the page where an engineer approves, edits or rejects AI-drafted failure modes and tests, one at a time. Make a draft with `scripts.draft`, and add approved lines to a run with `scripts.run_project ... --with-approved <file>`. No local model has passed the trial yet, so there is no real draft. See section 12 of `docs/general/HANDOFF.md`.
 
 ### Assistant
 
@@ -104,7 +104,7 @@ Set `VAIPER_LLM_API_KEY` if the local endpoint requires a bearer token.
 
 Alternatively use the default local Ollama connection and set `VAIPER_LLM_MODEL` to an installed model. To use OpenRouter as in the TE workbench, set `VAIPER_LLM_PROVIDER=openrouter`, `VAIPER_LLM_MODEL` to the desired model ID and `OPENROUTER_API_KEY` in the server environment. OpenRouter receives the current chat and the relevant run context, so it works only for a project whose `project.yaml` sets `data_policy: cloud_allowed`. The default, `local_only`, allows no address outside this computer. The chat labels its rules fallback when the model cannot respond.
 
-**Bracket results** shows the CAD dimensions, mass, and manufacturability. Expand **Tagged interfaces** to highlight a feature in the preview. **Register outline** captures a comparison outline for the current concept. Use **Design → M7 Verification** to search the RTM by requirement or activity ID, and **Physics** for constraint preflight, solver results, and deck downloads. Press **Escape** to close a panel and return focus to its opener.
+**Results** shows the CAD dimensions, mass, and manufacturability. Expand **Named holes and faces** to highlight a feature in the preview. **Compare outline** captures a comparison outline for the current concept. Use **M7 Verification** to search the RTM by requirement or activity ID, and **M8 Simulation** for the check of the solver files, solver results, and deck downloads. Press **Escape** to close the assistant and return focus to its button.
 
 ## How the stages fit together
 
@@ -123,7 +123,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | **M4 · Requirements to CAD** | [Bracket specification](inputs/srb_req_001.json), including LC4, envelope and DFM rules | Runs a 2D SIMP load-path study and builds a parametric STEP model of each concept in the project file (nine for the seat riser). Checks geometry against configured DFM rules and attaches interface selectors. | Check the model, dimensions, mass, tool access and flagged DFM rules. STEP and selector metadata live in `m4_concepts/`. |
 | **M5 · Screen and select** | M4 candidates and DFM findings, plus the structural proxy | Ranks concepts using mass, DFM, stress, stiffness and first-mode estimates. The gated run carries the engineer’s selection forward. | Review the trade-offs and record the reason for any override. See `m5_screening/screening_result.json`. |
-| **M6 · Draft the DFMEA** | Selected concept and bracket requirements | Drafts failure modes, effects, causes, prevention and detection controls. Flags proposed special characteristics and links risks to verification cases. | Open **Design → M6 DFMEA → Review** for an individual mode. Record ratings, actions, ownership, due dates and related M7 evidence. Review history is saved alongside the draft under `m6_dfmea/`. |
+| **M6 · Draft the DFMEA** | Selected concept and bracket requirements | Drafts failure modes, effects, causes, prevention and detection controls. Flags proposed special characteristics and links risks to verification cases. | Open **M6 Risks → Review** for an individual mode. Record ratings, actions, ownership, due dates and related M7 evidence. Review history is saved alongside the draft under `m6_dfmea/`. |
 | **M7 · Plan verification** | Requirements, configured load cases and DFMEA detection links | Produces eight single-foot CAE cases, six physical test plans, additional verification activities, and a 94-requirement traceability matrix (RTM). | Check fixtures, load application, acceptance criteria and requirement coverage. See `m7_dvp/dvp_package.json` and `rtm_v1.sdoc`. |
 | **M8 · Prepare the CAE model** | Selected STEP and interface tags, M7 CAE cases and the [CAE SOP](inputs/cae_sop.yaml) | Uses Gmsh to produce a C3D10 mesh and node sets, checks configured mesh limits, and writes one CalculiX deck per CAE case. | Review mesh metrics, interface sets and any SOP deviations. Keep the `_mesh.inp` and `_sets.inp` includes beside each exported deck. See `m8_cae/`. |
 
@@ -234,7 +234,7 @@ Record the approved input values and references in `inputs/cae_sop.yaml`. Once t
 
 Save the reviewed main deck as `m8_cae/working_load_assembly/working_load.inp` inside the saved run. Put its includes beside the deck. Use three static steps for preload seating, the 250 N downward working load, and unloading while retaining the installed clamp. Request displacement output with `*NODE PRINT` on the same single track node in `NSET_TRACK_SEATED_REF`, `NSET_TRACK_REF`, and `NSET_TRACK_UNLOAD_REF` in those steps. Apply the working force to that node and request bracket stress output in the working-load step. The Workbench calculates residual set from the seated baseline.
 
-In **Physics → Working-load verification**, enter the engineer and review reference and register the assembly. The review records the input hashes and is invalidated by changes to the deck, includes, SOP, or DVP. Under **Run CalculiX**, choose the working-load case with the exploratory option clear. Review the numerical result and record the two analysis criteria and physical rig evidence in M7 before requesting sign-off for `SRB-PER-001`. **M7 → Working-load rig test** provides the draft data sheet.
+In **M8 Simulation → What the working-load check still needs**, enter the engineer and review reference and register the assembly. The review records the input hashes and is invalidated by changes to the deck, includes, SOP, or DVP. Under **Run CalculiX**, choose the working-load case with the exploratory option clear. Review the numerical result and record the two analysis criteria and physical rig evidence in M7 before requesting sign-off for `SRB-PER-001`. **M7 → Working-load rig test** provides the draft data sheet.
 
 **M4 → Concepts** shows the locating-feature status for `SRB-INT-008`. The gusseted L can export a separate provisional STEP with the specified locator and slot sizes. Use the mating drawing to confirm their positions and orientation before revising the engineering model.
 
@@ -269,13 +269,13 @@ Workbench runs are stored in `runs/run-*/`. The CLI demo writes to `runs/full_m4
 
 Use **View criteria** beside a requirement in M7 to see each check's limit, result, status, and supporting record. Solver checks and physical rig checks appear separately. A physical report can target a single criterion. Requirement closure still uses a reviewed whole-activity report.
 
-Open **Design → M7 → Record a verification report** on a completed run. Pick the planned activity and requirement, enter the report reference, measured result, and applicable limit, and save the outcome. Add the report URL if available. A passing activity remains **Evaluated** at requirement level until a reviewer explicitly confirms the evidence covers the whole requirement. A current failure takes precedence over a pass.
+Open **M7 Verification → Record a test or analysis report** on a completed run. Pick the planned activity and requirement, enter the report reference, measured result, and applicable limit, and save the outcome. Add the report URL if available. A passing activity remains **Evaluated** at requirement level until a reviewer explicitly confirms the evidence covers the whole requirement. A current failure takes precedence over a pass.
 
-Use **Physics → Run CalculiX** to queue a saved case or all saved cases. The queue shows each case’s solver status, elapsed time, log, and linked RTM status. **Cancel queue** stops the active case and leaves the remaining cases pending for **Resume unfinished cases**. Resume keeps finished cases and requires the same plan and model inputs. The run preserves evidence, input hashes, and available CalculiX output files.
+Use **M8 Simulation → Run CalculiX** to queue a saved case or all saved cases. The queue shows each case’s solver status, elapsed time, log, and linked RTM status. **Cancel queue** stops the active case and leaves the remaining cases pending for **Resume unfinished cases**. Resume keeps finished cases and requires the same plan and model inputs. The run preserves evidence, input hashes, and available CalculiX output files.
 
 In **M7 → Requirements traceability**, exploratory results from the current model stay **Evaluated**. If the deck, mesh, or node sets change, the previous solve remains in history as **Earlier model** and affected solver criteria show **Rerun needed** until there is current evidence. Records linked to an earlier version of the DVP remain visible with an **Earlier plan** label.
 
-**Physics → CalculiX constraint preflight** lists a pass or fail for every planned deck. It checks include and node references, floor grounding, track freedom, conflicting boundary conditions, overlapping rigid or equation dependencies, and loads applied to constrained DOFs. Workbench repeats the relevant check before starting CalculiX and blocks a failed deck. The downloadable report records input hashes at check time. Stability, convergence, and fixture validity still require separate review.
+**M8 Simulation → Check of the solver files** lists a pass or fail for every planned deck. It checks include and node references, floor grounding, track freedom, conflicting boundary conditions, overlapping rigid or equation dependencies, and loads applied to constrained DOFs. Workbench repeats the relevant check before starting CalculiX and blocks a failed deck. The downloadable report records input hashes at check time. Stability, convergence, and fixture validity still require separate review.
 
 The Workbench marks a saved preflight result **Recheck needed** if any deck or include it checked has changed. In M7, the single-foot modal and static crash-sizing decks are labeled **Screening only**. Use the linked installed-system or physical verification activity for requirement sign-off.
 

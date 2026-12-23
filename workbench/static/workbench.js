@@ -1,12 +1,13 @@
 import { createViewer } from "./viewer.js";
 
+// Title, short name for the stage bar, and one line for a reader who has not seen the pipeline before.
 const STAGES = {
-  M4: ["Concept design", "Concepts"],
-  M5: ["Concept screening", "Screening"],
-  M6: ["Design risk · DFMEA", "DFMEA"],
-  M7: ["Verification plan and evidence", "Verification"],
-  M8: ["CAE preparation and results", "CAE"],
-  audit: ["Run log & exports", "Logs & exports"],
+  M4: ["Concepts", "Concepts", "Bracket shapes built from the part's dimensions. Each one is checked against the sheet-metal forming rules."],
+  M5: ["Concept screening", "Screening", "Each concept must clear every gate. The ones that do are ranked by a weighted score from quick estimates."],
+  M6: ["Design risks (DFMEA)", "Risks", "How the bracket could fail, what that would cause, and how it would be caught. An engineer sets every rating."],
+  M7: ["Verification plan and evidence", "Verification", "Which test or simulation covers each requirement, and what is on record so far."],
+  M8: ["Simulation set-up and results", "Simulation", "The mesh, the CalculiX files and the solver results for the chosen concept."],
+  audit: ["Run log and files", "Files", "What each stage did, and every file this run saved."],
 };
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? "-").replace(/[&<>"']/g, char => ({
@@ -17,11 +18,13 @@ const fmt = (value, digits = 2) => value == null ? "-" : Number(value).toLocaleS
   maximumFractionDigits: digits,
 });
 const day = value => value ? new Date(value).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "";
+const sentence = text => String(text).replaceAll("_", " ").toLowerCase().replace(/^./, char => char.toUpperCase());
+const plural = (count, one, many = one + "s") => count + " " + (count === 1 ? one : many);
 const badge = (text, kind = "") => '<span class="pill ' + kind + '">' + escapeHtml(text) + "</span>";
 const row = values => "<tr>" + values.map(value => "<td>" + value + "</td>").join("") + "</tr>";
 const table = (headings, rows) => '<div class="table-wrap" tabindex="0" role="region" aria-label="' +
   escapeHtml(headings[0] + " table") + '"><table><thead><tr>' +
-  headings.map(h => "<th scope=\"col\">" + escapeHtml(h) + "</th>").join("") +
+  headings.map(h => { const [name, limit] = h.split("\n"); return '<th scope="col">' + escapeHtml(name) + (limit ? "<small>" + escapeHtml(limit) + "</small>" : "") + "</th>"; }).join("") +
   "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
 const list = values => "<ul>" + values.map(value => "<li>" + escapeHtml(value) + "</li>").join("") + "</ul>";
 const card = (title, html) => '<article class="card"><h2>' + escapeHtml(title) + "</h2>" + html + "</article>";
@@ -29,16 +32,23 @@ const disclosure = (id, title, html, summary = "") => '<details class="card" dat
   '"><summary>' + escapeHtml(title) + summary + "</summary>" + html + "</details>";
 const metric = (label, value) => '<div class="metric"><small>' + escapeHtml(label) +
   "</small><strong>" + escapeHtml(value) + "</strong></div>";
+const callout = (kind, html) => '<div class="callout ' + kind + '">' + html + "</div>";
+const shortId = cid => cid.split("_")[0];
 const conceptId = item => item.artifact.parameters.concept_id;
 const conceptLabel = item => view().templates[item.artifact.parameters.template_name].label + " · " + fmt(item.artifact.parameters.thickness_mm) + " mm";
 
 // Labels, ranges and notes come from the project of the selected run.
 const view = () => state.data.project_view;
+const conceptName = cid => {
+  const item = state.data.concepts.find(concept => conceptId(concept) === cid);
+  return '<strong>' + escapeHtml(shortId(cid)) + "</strong>" + (item ? " " + escapeHtml(conceptLabel(item)) : "") +
+    '<small class="code">' + escapeHtml(cid) + "</small>";
+};
 const labelOf = key => view().dimensions[key]?.label || key;
 const state = {stage:"M4", display:"cad", runs:[], data:null, run:"", concept:"", camera:"iso", draft:{}, drawer:false};
 let viewer, viewKey="", generation=0, busy=false, syncing=false, coreKey="", metricsKey="";
-let noticeSource = "", drawerKey = "", drawerTrigger = "", nextPoll = 0, drawerPending = false;
-let rtmQuery = "", rtmStatus = "", rtmShowAll = false;
+let noticeSource = "", noticeTimer, drawerKey = "", nextPoll = 0, drawerPending = false;
+let rtmQuery = "", rtmStatus = "";
 let preview, timer, version=0, pending=false, previewError="", blueprint="", feature="";
 const hasDraft = () => Object.keys(state.draft).length > 0;
 const locked = () => state.runs.some(run => ["running","awaiting_review"].includes(run.status));
@@ -50,8 +60,8 @@ const fileUrl = file => base() + "/files/" + file.split("/").map(enc).join("/");
 function link(file, label) {
   return '<a class="button" href="' + fileUrl(file) + '">' + escapeHtml(label || file.split("/").at(-1)) + "</a>";
 }
-function fileLinks(predicate) {
-  return '<div class="export-grid">' + state.data.files.filter(predicate).map(file => link(file)).join("") + "</div>";
+function fileList(files) {
+  return '<ul class="file-list">' + files.map(file => '<li><a href="' + fileUrl(file) + '">' + escapeHtml(file.split("/").at(-1)) + "</a></li>").join("") + "</ul>";
 }
 async function api(route, body) {
   const options = body ? { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) } : {};
@@ -60,11 +70,16 @@ async function api(route, body) {
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
 }
-function message(text="", source="action") {
+// Problems stay until they are dismissed or solved. Confirmations go away on their own.
+function message(text="", source="action", tone="bad") {
+  clearTimeout(noticeTimer);
   noticeSource = text ? source : "";
   $("message").textContent = text;
-  $("message").hidden = !text;
+  $("notice").className = "wb-notice " + tone;
+  $("notice").hidden = !text;
+  if (tone === "good") noticeTimer = setTimeout(message, 7000);
 }
+const done = text => message(text, "action", "good");
 function pressed(key, value) {
   document.querySelectorAll("[data-"+key+"]").forEach(button =>
     button.setAttribute("aria-pressed", button.dataset[key] === value));
@@ -79,13 +94,18 @@ function controls() {
   if ($("run-select").innerHTML !== options) $("run-select").innerHTML = options;
   $("run-select").value = state.run;
   $("run-select").disabled = !state.runs.length;
-  $("run-new").disabled = busy || locked() || pending || Boolean(previewError);
-  $("run-new").title = hasDraft() ? "Run M4–M8 on this draft" : "Run the M4–M8 baseline";
+  const active = locked();
+  $("run-new").disabled = busy || active || pending || Boolean(previewError);
+  $("run-new").textContent = active ? "Run in progress" : hasDraft() ? "Run changed shape…" : "Run M4–M8…";
   $("register").disabled = !currentConcept() || pending || Boolean(previewError);
+  $("register").setAttribute("aria-pressed", Boolean(blueprint));
+  renderDraftBar();
 }
 function renderCanvas() {
   const item = currentConcept();
-  $("viewport-label").textContent = item ? conceptId(item) : "";
+  $("viewport-label").innerHTML = item ? conceptName(conceptId(item)) : "";
+  $("step-link").innerHTML = item ? link("m4_concepts/" + conceptId(item) + ".step", "Download saved STEP") : "";
+  $("cad-hint").hidden = state.display !== "cad" || !item;
   $("cad-canvas").hidden = state.display !== "cad";
   $("topology-view").hidden = state.display !== "topology";
   pressed("display", state.display);
@@ -93,8 +113,8 @@ function renderCanvas() {
     const image = "m4_concepts/load_path.png";
     $("cad-message").textContent = "";
     $("topology-view").innerHTML = state.data?.files.includes(image) ?
-      '<figure><img src="' + fileUrl(image) + '" alt="SIMP material density map"><figcaption>' + escapeHtml(view().load_path_caption) + '</figcaption></figure>' :
-      "Run M4 to generate the topology image.";
+      '<figure><img src="' + fileUrl(image) + '" alt="Map of where material carries the load, from topology optimisation"><figcaption>' + escapeHtml(view().load_path_caption) + '</figcaption></figure>' :
+      "This run has no load path image. M4 makes it.";
   } else {
     loadGeometry(item);
   }
@@ -104,8 +124,8 @@ async function loadGeometry(item) {
   if (key && key === viewKey) { viewer?.resize(); return; }
   const request = ++generation;
   viewKey = key;
-  $("cad-message").textContent = item ? "Loading STEP geometry…" : state.data?.status === "running" ?
-    "Generating bracket concepts…" : "Solve to generate bracket concepts.";
+  $("cad-message").textContent = item ? "Loading the 3D model…" : state.data?.status === "running" ?
+    "Building the bracket concepts…" : "Nothing to show yet. Choose Run M4–M8 to build the concepts.";
   if (!item) { viewer?.clear(); return; }
   try {
     viewer ??= createViewer($("cad-canvas"));
@@ -117,7 +137,7 @@ async function loadGeometry(item) {
     $("cad-message").textContent = "";
   } catch (error) {
     if (request === generation) {
-      $("cad-message").textContent = "3D preview unavailable. Download STEP from the results panel.";
+      $("cad-message").textContent = "The 3D model could not be shown. You can still download the STEP file above.";
       console.error(error);
     }
   }
@@ -180,13 +200,13 @@ function renderCore() {
   const signature = state.run + "/" + state.concept + "/" + items.length;
   if (coreKey === signature) return;
   coreKey = signature;
-  if (!item) { $("core-panel").textContent = "Solve to generate concepts."; return; }
+  if (!item) { $("core-panel").innerHTML = '<p class="muted">The dimensions appear here once a run has concepts.</p>'; return; }
   const parameters = item.artifact.parameters;
   function slider(key) {
     const {min,max,step,unit} = view().dimensions[key], value = state.draft[key] ?? parameters[key];
-    return '<div class="wb-slider"><label class="wb-label" for="input-'+key+'"><span>'+escapeHtml(labelOf(key))+
-      '</span><input type="number" id="input-'+key+'" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="any" value="'+value+
-      '"><span class="wb-unit">'+escapeHtml(unit)+'</span></label><div class="wb-track"><input type="range" id="range-'+key+
+    return '<div class="wb-slider"><div class="wb-label"><label for="input-'+key+'">'+escapeHtml(labelOf(key))+
+      '</label><span class="wb-value"><input type="number" id="input-'+key+'" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="any" value="'+value+
+      '"><span class="wb-unit">'+escapeHtml(unit)+'</span></span></div><div class="wb-track"><input type="range" id="range-'+key+
       '" aria-label="'+escapeHtml(labelOf(key))+' slider" data-dimension="'+key+'" min="'+min+'" max="'+max+'" step="'+step+
       '" value="'+value+'"></div><div class="wb-scale"><span>'+min+'</span><span>'+max+'</span></div></div>';
   }
@@ -194,18 +214,27 @@ function renderCore() {
   const choices = items.map(candidate => {
     const cid = conceptId(candidate);
     return '<option value="'+escapeHtml(cid)+'"'+(cid===state.concept?" selected":"")+">"+
-      escapeHtml(cid.split("_")[0]+" / "+conceptLabel(candidate))+"</option>";
+      escapeHtml(shortId(cid)+" · "+conceptLabel(candidate))+"</option>";
   }).join("");
-  $("core-panel").innerHTML = '<div class="wb-core-foot"><label class="sr-only" for="concept-select">Concept</label>'+
-    '<select id="concept-select">'+choices+'</select><button id="reset-draft">Reset</button></div>' +
-    core.map(slider).join("")+'<details><summary>Additional dimensions</summary>'+extra.map(slider).join("")+'</details>';
+  $("core-panel").innerHTML = '<div class="wb-concept"><label for="concept-select">Concept</label>'+
+    '<select id="concept-select">'+choices+'</select></div>' +
+    core.map(slider).join("")+(extra.length ? '<details><summary>More dimensions ('+extra.length+')</summary>'+extra.map(slider).join("")+'</details>' : "");
 }
-function hudRow(label, value) {
-  return '<div class="wb-hud-row"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong></div>';
+const draftChanges = () => Object.entries(state.draft).map(([key, value]) =>
+  labelOf(key) + " " + fmt(currentConcept().artifact.parameters[key]) + " → " + fmt(value) + " " + view().dimensions[key].unit);
+function renderDraftBar() {
+  const changed = currentConcept() && hasDraft();
+  $("draft-bar").hidden = !changed;
+  const html = changed ? "<strong>Preview only, not run</strong>" + list(draftChanges()) +
+    '<button id="reset-draft">Undo changes</button>' : "";
+  if ($("draft-bar").dataset.html !== html) $("draft-bar").innerHTML = $("draft-bar").dataset.html = html;
+}
+function hudRow(label, value, note = "", mark = "") {
+  return '<div class="wb-hud-row"><span>'+escapeHtml(label)+(note ? "<small>"+escapeHtml(note)+"</small>" : "")+
+    '</span><strong>'+escapeHtml(value)+mark+'</strong></div>';
 }
 function finding(text, kind) {
-  return '<details class="wb-finding"><summary><span>'+escapeHtml(text.split(":")[0])+'</span>'+
-    badge(kind==="bad"?"Flagged":"Warning",kind)+"</summary><p>"+escapeHtml(text)+"</p></details>";
+  return "<li>" + badge(kind === "bad" ? "Breaks a rule" : "To check", kind) + " " + escapeHtml(text) + "</li>";
 }
 
 // The latest current CalculiX result of each case. Limits and outcomes come from the saved record, never from here.
@@ -217,88 +246,142 @@ function solverResults(data) {
   }
   const cases = (data.dvp.cae_load_cases || []).filter(item => latest[item.dvp_id])
     .map(item => ({item, result: latest[item.dvp_id].solver_result}));
+  const unlimited = cases.filter(({result}) => !result.acceptance_results?.length).map(({item}) => item);
   const checks = cases.flatMap(({item, result}) => (result.acceptance_results || []).map(check => ({...check, item})));
-  return {cases, checks, noLimit: cases.filter(({result}) => !result.acceptance_results?.length).map(({item}) => item.load_case_id),
+  return {cases, checks, noLimit: unlimited,
     exploratory: cases.some(({result}) => String(result.engineering_validity).startsWith("EXPLORATORY"))};
 }
 const checkName = check => check.metric.replace("_" + check.unit.replaceAll("/", "_"), "").replaceAll("_", " ")
   .replace("von mises", "von Mises").replace(/^./, char => char.toUpperCase());
-const checkLimit = check => ({">=": "at least ", "<=": "at most ", ">": "above ", "<": "below "}[check.operator] || check.operator + " ") +
-  fmt(check.limit) + " " + check.unit;
+const limitWords = check => ({">=": "at least ", "<=": "at most ", ">": "above ", "<": "below "}[check.operator] || check.operator + " ") + fmt(check.limit);
+const checkLimit = check => limitWords(check) + " " + check.unit;
 const CHECKS = {PASS: ["Meets limit", "good"], FAIL: ["Misses limit", "bad"]};
 const checkBadge = check => badge(...(CHECKS[check.status] || ["Not evaluated", "warn"]));
-function solverNotes({noLimit, exploratory}) {
-  return (exploratory ? '<p class="muted">Exploratory results from the nominal model. They do not sign off a requirement.</p>' : "") +
-    (noLimit.length ? '<p class="muted">Also solved, with no limit set: ' + escapeHtml(noLimit.join(", ")) + ".</p>" : "");
-}
+const EXPLORATORY = "<strong>Exploratory.</strong> Solved on the nominal model with material and fixture assumptions. These numbers do not sign off a requirement.";
+const SCREENING_STRESS = "<strong>Screening only.</strong> This case has no approved limit to compare with. Do not read its stress as a strength result.";
 function solverPanel(data) {
-  if (preview || pending || hasDraft() || data.mesh?.concept_id !== state.concept) return "";
+  const heading = '<h3 class="wb-panel-title">CalculiX results</h3>';
+  if (preview || pending || hasDraft()) return heading + '<p class="muted">Hidden while the dimensions are changed, because saved results belong to the saved shape.</p>';
+  if (!data.mesh?.concept_id) return "";
+  if (data.mesh.concept_id !== state.concept) return heading + '<p class="muted">This run set up the simulation for ' + escapeHtml(shortId(data.mesh.concept_id)) + ", not for this concept.</p>";
   const results = solverResults(data);
-  if (!results.cases.length) return '<h3 class="wb-panel-title">CalculiX results</h3><p class="muted">Not solved in this run.</p>';
-  return '<h3 class="wb-panel-title">CalculiX results</h3>' + results.checks.map(check =>
-    '<div class="wb-hud-row"' + (check.reason ? ' title="' + escapeHtml(check.reason) + '"' : "") + "><span>" + escapeHtml(checkName(check)) +
-    "<small>" + escapeHtml(checkLimit(check)) + "</small></span><strong>" +
-    (check.status === "NOT_EVALUATED" ? "" : escapeHtml(fmt(check.value) + " " + check.unit) + "<br>") + checkBadge(check) +
-    "</strong></div>").join("") + solverNotes(results);
+  if (!results.cases.length) return heading + '<p class="muted">Not solved in this run.</p>';
+  return heading + (results.exploratory ? callout("warn", "<strong>Exploratory.</strong> These numbers do not sign off a requirement.") : "") + results.checks.map(check =>
+    hudRow(checkName(check), check.status === "NOT_EVALUATED" ? "" : fmt(check.value) + " " + check.unit,
+      "Limit: " + checkLimit(check), checkBadge(check))).join("") +
+    (results.noLimit.length ? hudRow("Screening cases", "", results.noLimit.map(item => item.load_case_id).join(", "), badge("No limit set", "warn")) : "");
 }
 function solverCard(data) {
   const results = solverResults(data);
-  return results.cases.length ? card("CalculiX results", table(["Load case", "Result", "Value", "Limit", "Outcome"], results.checks.map(check => row([
-    escapeHtml(check.item.name), escapeHtml(checkName(check)), check.status === "NOT_EVALUATED" ? "—" : escapeHtml(fmt(check.value) + " " + check.unit),
-    escapeHtml(checkLimit(check)), checkBadge(check) + (check.reason ? "<p>" + escapeHtml(check.reason) + "</p>" : "")]))) + solverNotes(results)) : "";
+  if (!results.cases.length) return card("CalculiX results", '<p class="muted">No load case is solved in this run. The solver files are ready below.</p>');
+  return card("CalculiX results", (results.exploratory ? callout("warn", EXPLORATORY) : "") +
+    table(["Load case", "Result", "Value", "Limit", "Outcome"], results.checks.map(check => row([
+      escapeHtml(check.item.name), escapeHtml(checkName(check)), check.status === "NOT_EVALUATED" ? "None" : escapeHtml(fmt(check.value) + " " + check.unit),
+      escapeHtml(checkLimit(check).replace(/^./, char => char.toUpperCase())), checkBadge(check) + (check.reason ? "<p>" + escapeHtml(check.reason) + "</p>" : "")]))) +
+    (results.noLimit.length ? "<h3>Also solved, for screening only</h3>" + callout("warn", SCREENING_STRESS) + list(results.noLimit.map(item => item.name.startsWith(item.load_case_id) ? item.name : item.load_case_id + " · " + item.name)) : ""));
 }
 
 function locatingFeaturesModeled(item) {
   const tags = new Set(item.artifact.tagged_regions?.map(region => region.tag));
   return view().locating.tags.every(tag => tags.has(tag));
 }
+const SAVED = "Saved in this run";
 function renderMetrics() {
   const shown = preview || currentConcept();
   if (!shown) {
     metricsKey = "";
-    $("concept-metrics").textContent = "Awaiting CAD.";
+    $("concept-metrics").innerHTML = '<p class="muted">Results appear here once M4 has built the concepts.</p>';
     $("inspector").textContent = "";
+    $("open-items").hidden = true;
     return;
   }
   const {artifact: art, dfm} = shown;
-  const status = pending ? "Rebuilding…" : previewError ? "Draft invalid" : preview ? "Draft CAD" : "Saved CAD";
-  const solved = solverPanel(state.data);
-  const key = JSON.stringify([state.run, state.concept, status, art, dfm, solved]);
+  const status = pending ? "Rebuilding…" : previewError ? "Not a valid shape" : preview ? "Changed, not saved" : SAVED;
+  const solved = solverPanel(state.data), open = openItems(state.data);
+  const key = JSON.stringify([state.run, state.concept, status, art, dfm, solved, open]);
   if (key === metricsKey) return;
   metricsKey = key;
+  const toCheck = [...dfm.warnings, ...(dfm.unevaluated_checks || []).map(text => "Not evaluated: " + text)];
   $("concept-metrics").innerHTML = [
-    hudRow("Geometry", status),
-    hudRow(view().mass_label, fmt(art.mass_g) + " / " + fmt(view().mass_limit_g) + " g"),
-    hudRow("Envelope X × Y × Z", art.bbox_mm.map(v => fmt(v)).join(" × ") + " mm"),
-    hudRow("Manufacturability", dfm.passed ? "Pass" : "Flagged"),
-    view().locating ? hudRow(view().locating.label, locatingFeaturesModeled(shown) ? "Modeled · inspection pending" : "Open · missing in CAD") : "",
+    status === SAVED ? "" : hudRow("Shape", status),
+    hudRow(view().mass_label.split(" / ")[0], fmt(art.mass_g) + " g", "Limit: at most " + fmt(view().mass_limit_g) + " g"),
+    hudRow("Size, X × Y × Z", art.bbox_mm.map(v => fmt(v)).join(" × ") + " mm"),
+    hudRow("Forming rules", "", toCheck.length ? plural(toCheck.length, "point") + " still to check by hand" : "",
+      dfm.passed ? badge("No rule broken", "good") : badge(plural(dfm.violations.length, "rule") + " broken", "bad")),
+    view().locating ? hudRow(view().locating.label, "", "", locatingFeaturesModeled(shown) ? badge("Modelled, not inspected", "warn") : badge("Open: missing in CAD", "warn")) : "",
   ].join("") + solved;
-  const findings = [
-    ...dfm.violations.map(text => finding(text, "bad")),
-    ...dfm.warnings.map(text => finding(text, "warn")),
-    ...(dfm.unevaluated_checks || []).map(text => finding("Not evaluated: " + text, "warn")),
-  ];
+  $("open-items").hidden = !open.length;
+  $("open-items").innerHTML = open.length ? '<h2 id="open-title">Still open in this run</h2><ul class="open-list">' + open.map(([stage, text]) =>
+    '<li><button data-stage="' + stage + '"><span>' + escapeHtml(text) + '</span><small>' + stage + "</small></button></li>").join("") + "</ul>" : "";
+  const findings = [...dfm.violations.map(text => finding(text, "bad")), ...toCheck.map(text => finding(text, "warn"))];
   $("inspector").innerHTML = (findings.length ?
-    '<details class="inspector-part"><summary>DFM findings (' + findings.length + ')</summary>' + findings.join("") + '</details>' : "") +
-    '<details class="inspector-part"><summary>Tagged interfaces</summary><div class="export-grid">' +
+    '<details class="inspector-part"' + (dfm.passed ? "" : " open") + '><summary>Forming rule notes (' + findings.length + ')</summary><ul class="finding-list">' + findings.join("") + '</ul></details>' : "") +
+    '<details class="inspector-part"><summary>Named holes and faces</summary><div class="export-grid">' +
     art.tagged_regions.map(region => '<button data-feature="' + escapeHtml(region.tag) +
-      '" aria-pressed="' + (region.tag === feature) + '">' + escapeHtml(region.tag.replaceAll("_", " ")) + '</button>').join("") +
-    '</div></details><div class="inspector-part export-grid">' +
-    link("m4_concepts/" + state.concept + ".step", "Download saved STEP") + "</div>";
+      '" aria-pressed="' + (region.tag === feature) + '">' + escapeHtml(sentence(region.tag)) + '</button>').join("") +
+    '</div></details>';
+}
+
+// Work that the saved records show as unfinished. Every count comes from the run, and nothing here judges a result.
+function openItems(data) {
+  const items = [], results = solverResults(data), cases = data.dvp.cae_load_cases || [];
+  const waiting = results.checks.filter(check => check.status === "NOT_EVALUATED").length, missed = results.checks.filter(check => check.status === "FAIL").length;
+  if (missed) items.push(["M8", plural(missed, "solver check misses its limit", "solver checks miss their limits")]);
+  if (waiting) items.push(["M8", plural(waiting, "solver check has no answer", "solver checks have no answer")]);
+  if (data.mesh.concept_id && cases.length > results.cases.length) items.push(["M8", plural(cases.length - results.cases.length, "load case") + " not solved"]);
+  const inputs = data.working_load_assembly ? 0 : Object.values(data.working_load_readiness?.missing || {}).flat().length;
+  if (inputs) items.push(["M8", plural(inputs, "engineering input") + " missing for the working-load check"]);
+  if (data.dfmea.length > ratedRisks(data)) items.push(["M6", plural(data.dfmea.length - ratedRisks(data), "risk needs", "risks need") + " engineer ratings"]);
+  const register = requirementCounts(data);
+  if (register.total > register.PASSED) items.push(["M7", register.total - register.PASSED + " of " + plural(register.total, "requirement") + " not signed off"]);
+  return items;
+}
+const ratedRisks = data => data.dfmea.filter(item => {
+  const review = data.dfmea_reviews?.[item.item_id]?.at(-1);
+  return review?.review_status === "ENGINEER_REVIEWED" && review.action_priority;
+}).length;
+function requirementCounts(data) {
+  const ids = Object.keys(data.dvp.requirements || {}), counts = {total: ids.length, PASSED: 0};
+  for (const id of ids) {
+    const status = data.evidence?.requirements[id]?.status || "PLANNED";
+    counts[status] = (counts[status] || 0) + 1;
+  }
+  return counts;
 }
 
 // What the numbers of a module can and cannot claim, from the engineering basis of the run.
 const basisCheck = (data, module, title) => data.basis_checks?.[module] ? card(title,
   list(data.basis_checks[module].findings) + '<p><a href="/basis?run=' + encodeURIComponent(state.run) + '">Where each input comes from</a></p>') : "";
 
+function renderM4(data) {
+  if (!data.concepts.length) return "";
+  const used = data.screening.selected_concept_id, locating = view().locating;
+  return card(plural(data.concepts.length, "concept"), table(["Concept", "Mass (g)", "Forming rules", ...(locating ? [locating.label] : []), ""], data.concepts.map(item => {
+    const cid = conceptId(item), {dfm, artifact} = item, provisional = "m4_concepts/" + cid + "_locator_draft.step";
+    const cells = row([
+      conceptName(cid) + (cid === used ? badge("Used in M6 to M8", "info") : ""),
+      '<span class="num">' + fmt(artifact.mass_g) + "</span>",
+      (dfm.passed ? badge("No rule broken", "good") : badge("Breaks a rule", "bad") + list(dfm.violations)),
+      ...(locating ? [locatingFeaturesModeled(item) ? badge("Modelled, not inspected", "warn") : badge("Open: missing in CAD", "warn") +
+        (view().templates[artifact.parameters.template_name].draft_locators && data.status === "complete" ?
+          "<p>" + escapeHtml(locating.draft_note) + "</p>" + (data.files.includes(provisional) ? link(provisional, "Download provisional STEP") :
+            '<button type="button" data-locator-draft="' + escapeHtml(cid) + '">Generate provisional STEP</button>') : "")] : []),
+      '<button data-concept="' + escapeHtml(cid) + '" aria-label="Show ' + escapeHtml(cid) + ' in 3D">Show in 3D</button>',
+    ]);
+    return cid === used ? cells.replace("<tr>", '<tr class="recommended">') : cells;
+  })));
+}
+
 function renderM5(data) {
   const scr = data.screening;
   if (data.screening_notice) return card("Screening needs refresh", "<p>" + escapeHtml(data.screening_notice) + "</p>");
   if (!scr.scores) return "";
   const measured = value => value == null ? "Not evaluated" : fmt(value);
-  const tones = {ELIGIBLE:"good", FLAGGED:"bad", NOT_EVALUATED:"warn"};
+  const outcomes = {ELIGIBLE:["Clears every gate", "good"], FLAGGED:["Misses a gate", "bad"], NOT_EVALUATED:["Not evaluated", "warn"]};
+  const missing = '<span class="muted">Not evaluated</span>';
   const current = scr.scores.some(score => score.gate_status);
   const gateDetails = [];
+  const columns = (scr.scores.find(score => score.gate_checks?.length)?.gate_checks || []).filter(check => check.operator);
   const comparisonReports = (data.m5_mesh_comparisons || []).map(report => {
     const comparison = report.comparison;
     const changed = new Set(comparison?.changed_checks || []);
@@ -329,31 +412,40 @@ function renderM5(data) {
           (comparison.get(check.name).value == null ? "Not evaluated" :
             fmt(comparison.get(check.name).value, 5) + " " + check.unit + " · " + comparison.get(check.name).status) : "—")] : []),
       ]))) + comparisonNote + (score.gate_notes?.length ? list(score.gate_notes) : "") + "</details>");
+    const gates = score.gate_checks || [], failed = gates.filter(check => check.status === "FAIL");
+    // The notes name the broken rule and say why later checks were skipped.
+    const reasons = [...failed.filter(check => check.operator).map(check => check.name + " " + fmt(check.value) + " " + check.unit + ", must be " + checkLimit(check)),
+      ...(score.gate_notes || [])];
+    const [outcome, tone] = current ? outcomes[score.gate_status] : score.dfm_pass ? ["No rule broken", "good"] : ["Breaks a rule", "bad"];
     const cells = row([
-      '<button data-concept="' + escapeHtml(score.concept_id) + '">' + escapeHtml(score.concept_id) + "</button>",
-      (current ? badge(score.gate_status.replaceAll("_", " "), tones[score.gate_status]) :
-        badge(score.dfm_pass ? "Pass" : "Flagged", score.dfm_pass ? "good" : "bad")) +
-        (sensitivity && sensitivity.status !== "UNCHANGED" ? badge(sensitivityLabel[sensitivity.status], "warn") : ""),
-      measured(score.weighted_score), fmt(score.mass_g),
-      measured(score.coarse_max_von_mises_MPa), measured(score.coarse_vertical_stiffness_kN_mm), measured(score.coarse_first_mode_Hz),
+      conceptName(score.concept_id),
+      badge(outcome, tone) + (sensitivity && sensitivity.status !== "UNCHANGED" ? badge(sensitivityLabel[sensitivity.status], "warn") : "") +
+        (reasons.length ? '<small class="reason">' + reasons.map(escapeHtml).join("<br>") + "</small>" : ""),
+      score.weighted_score == null ? missing : '<strong class="num">' + fmt(score.weighted_score) + "</strong>",
+      ...(current ? columns.map(({name}) => {
+        const check = gates.find(item => item.name === name);
+        return check?.value == null ? missing : '<span class="num' + (check.status === "FAIL" ? ' missed">✕ ' : '">') + fmt(check.value) + "</span>";
+      }) : [fmt(score.mass_g), measured(score.coarse_max_von_mises_MPa), measured(score.coarse_vertical_stiffness_kN_mm), measured(score.coarse_first_mode_Hz)]),
     ]);
     return score.concept_id === scr.selected_concept_id ? cells.replace("<tr>", '<tr class="recommended">') : cells;
   });
-  return card("Weighted decision matrix", comparisonReports.join("") +
-    (current ? "" : '<p class="muted">Archived screening matrix. Run M5 again for gate status and margins.</p>') +
-    table(["Concept", current ? "Screening gates" : "DFM", "Score", "CAD mass (g)", "Working stress (MPa)", "Kz (kN/mm)", "Mode (Hz)"], rows)) +
-    card(scr.recommended_concept_id ? "Recommended concept · " + scr.recommended_concept_id : "No eligible concept",
+  const chosen = scr.selected_concept_id;
+  return '<div class="card-pair">' + card(scr.recommended_concept_id ? "Recommended: " + shortId(scr.recommended_concept_id) : "No concept clears every gate",
       "<p>" + escapeHtml(scr.selection_rationale) + "</p>" +
-      (scr.selected_concept_id && scr.selected_concept_id !== scr.recommended_concept_id ? "<p>Used downstream: <strong>" +
-        escapeHtml(scr.selected_concept_id) + "</strong>.</p>" : "")) +
-    basisCheck(data, "M5", "Is the ranking firm?") +
-    (gateDetails.length ? disclosure("screening-gates", "Gate checks and margins", gateDetails.join("")) : "");
+      (chosen && chosen !== scr.recommended_concept_id ? "<p>Used in M6 to M8: <strong>" + escapeHtml(chosen) + "</strong>.</p>" : "")) +
+    basisCheck(data, "M5", "Is the ranking firm?") + "</div>" +
+    card("Comparison", comparisonReports.join("") +
+      '<p class="muted">' + (current ? "Quick estimates, used only to compare concepts. The shaded row is the concept M6 to M8 use." :
+        "Archived screening matrix. Run M5 again for gate status and margins.") + "</p>" +
+      table(["Concept", "Outcome", "Score", ...(current ? columns.map(check => check.name + " (" + check.unit + ")\n" + limitWords(check)) :
+        ["CAD mass (g)", "Working stress (MPa)", "Vertical stiffness (kN/mm)", "First mode (Hz)"])], rows)) +
+    (gateDetails.length ? disclosure("screening-gates", "Margins and finer-mesh checks", gateDetails.join("")) : "");
 }
 
 let selectedDfmeaMode = "";
 const dfmeaDrafts = new Map();
 const dfmeaDraftKey = itemId => state.run + "/" + itemId;
-const dfmeaPriority = {H:"High", M:"Medium", L:"Low", PENDING_REVIEW:"Pending"};
+const dfmeaPriority = {H:"High", M:"Medium", L:"Low", PENDING_REVIEW:"Not set"};
 
 function rememberDfmeaDraft(form) {
   dfmeaDrafts.set(dfmeaDraftKey(form.dataset.item), {revision: form.dataset.revision, fields: new FormData(form)});
@@ -386,12 +478,12 @@ function dfmeaReviewForm(data, item) {
       '</label> ' + link(record.file, "Record") + '</div>';
   }).join("");
   const requirements = (item.function_and_req_ids || []).filter(id => data.dvp?.requirements?.[id]);
-  return '<article class="card" id="dfmea-review-detail" aria-labelledby="dfmea-review-title">' +
-    '<h2 id="dfmea-review-title" tabindex="-1">' + escapeHtml(item.item_id) + ' · Review</h2><p>' +
-    escapeHtml(item.failure_mode) + '</p>' +
-    (suggestion ? '<details class="inspector-part" data-section="dfmea-rating-basis"><summary>Provisional S/O/D ' +
-      [suggestion.severity, suggestion.occurrence, suggestion.detection].join(" / ") + ' · ' +
-      escapeHtml(dfmeaPriority[suggestion.action_priority]) + ' priority</summary>' +
+  return '<section id="dfmea-review-detail" aria-labelledby="dfmea-review-title">' +
+    '<h3 id="dfmea-review-title" tabindex="-1">Review ' + escapeHtml(item.item_id) + '</h3>' +
+    (!current && suggestion ? callout("warn", "The ratings below are filled in with starting estimates. They become your ratings only when you save. Check each one first.") : "") +
+    (suggestion ? '<details class="inspector-part" data-section="dfmea-rating-basis"><summary>Why the starting estimate is ' +
+      [suggestion.severity, suggestion.occurrence, suggestion.detection].join(" / ") + ', ' +
+      escapeHtml(dfmeaPriority[suggestion.action_priority]).toLowerCase() + ' priority</summary>' +
       list([
         "Severity " + suggestion.severity + " · " + suggestion.severity_reason,
         "Occurrence " + suggestion.occurrence + " · " + suggestion.occurrence_reason,
@@ -401,21 +493,21 @@ function dfmeaReviewForm(data, item) {
     '" data-revision="' + (current?.revision || 0) + '">' +
     '<div class="dfmea-ratings">' + rating("severity", "Severity (S)") + rating("occurrence", "Occurrence (O)") +
     rating("detection", "Detection (D)") + '</div>' +
-    (suggestion ? '<div><button type="button" data-use-dfmea-suggestion>Use suggested ratings for a draft</button></div>' : '') +
+    (suggestion && current ? '<div><button type="button" data-use-dfmea-suggestion>Go back to the starting estimates</button></div>' : '') +
     (current && current.suggested_action_priority !== "PENDING_REVIEW" ?
       '<p class="muted">Priority the published table gives for the saved ratings: ' +
       escapeHtml(dfmeaPriority[current.suggested_action_priority]) + '.</p>' : '') +
-    '<div class="dfmea-fields"><label>Engineer Action Priority<select name="action_priority">' +
-    '<option value="">Pending</option>' +
+    '<div class="dfmea-fields"><label>Action priority, set by the engineer<select name="action_priority">' +
+    '<option value="">Not set</option>' +
     ["H", "M", "L"].map(priority => '<option value="' + priority + '"' +
       (current?.action_priority === priority ? " selected" : "") + '>' + dfmeaPriority[priority] + '</option>').join("") +
-    '</select></label><label>Approved lookup reference<input name="priority_reference" maxlength="120" value="' +
+    '</select></label><label>Priority table used (approved reference)<input name="priority_reference" maxlength="120" value="' +
     escapeHtml(current?.priority_reference || "") + '"></label></div>' +
     '<label>Action<textarea name="action" maxlength="1000" rows="2">' + escapeHtml(current?.action || "") + '</textarea></label>' +
     '<div class="dfmea-fields"><label>Action owner<input name="owner" maxlength="120" value="' +
     escapeHtml(current?.owner || "") + '"></label><label>Due date<input name="due_date" type="date" value="' +
     escapeHtml(current?.due_date || "") + '"></label></div>' +
-    '<fieldset class="dfmea-evidence"><legend>M7 verification and evidence</legend><p>Planned detection activity · ' +
+    '<fieldset class="dfmea-evidence"><legend>Evidence to link</legend><p>Planned detection activity: ' +
     escapeHtml(item.linked_dvp_id || "None") + '</p>' +
     (requirements.length ? '<div class="export-grid">' + requirements.map(id => '<button type="button" data-dfmea-req="' +
       escapeHtml(id) + '">Open ' + escapeHtml(id) + ' in M7</button>').join("") + '</div>' : '') +
@@ -426,51 +518,47 @@ function dfmeaReviewForm(data, item) {
     '<option value="DRAFT">Draft</option><option value="ENGINEER_REVIEWED"' +
     (current?.review_status === "ENGINEER_REVIEWED" ? " selected" : "") + '>Engineer reviewed</option></select></label></div>' +
     '<label>Review notes<textarea name="notes" maxlength="1600" rows="2">' + escapeHtml(current?.notes || "") + '</textarea></label>' +
-    '<button type="submit">Save failure-mode review</button></form>' +
+    '<div class="dialog-actions"><button type="button" data-dfmea-close>Close</button><button class="wb-solve" type="submit">Save review</button></div></form>' +
     (history.length ? '<details><summary>Review history (' + history.length + ')</summary>' +
       list(history.slice().reverse().map(revision => [day(revision.recorded_at), revision.reviewer,
         revision.review_status === "DRAFT" ? "Draft" : "Engineer reviewed",
         [revision.severity, revision.occurrence, revision.detection].map(rating => rating ?? "—").join("/"),
-        revision.notes].filter(Boolean).join(" · "))) + '</details>' : '') + '</article>';
+        revision.notes].filter(Boolean).join(" · "))) + '</details>' : '') + '</section>';
 }
 
 function renderM6(data) {
   if (!data.dfmea.length) return "";
   const selected = data.dfmea.find(item => item.item_id === selectedDfmeaMode);
   const editable = ["complete", "stopped"].includes(data.status) || ["M6", "M7", "M8"].includes(data.gate);
-  const reviewedCount = data.dfmea.filter(item => {
-    const review = data.dfmea_reviews?.[item.item_id]?.at(-1);
-    return review?.review_status === "ENGINEER_REVIEWED" && review.action_priority;
-  }).length;
-  return card("DFMEA workshop", '<p>' + reviewedCount + " of " + data.dfmea.length +
-    ' modes have engineer ratings and Action Priority.</p><p>Review the suggested ratings and linked controls, then record the approved lookup reference and assign actions for open risks.</p>') +
-    (selected && editable ? dfmeaReviewForm(data, selected) : "") +
-    basisCheck(data, "M6", "What priority do the starting ratings give?") +
-    card("Failure modes", table(["ID", "Failure mode", "S / O / D", "Action priority", "Special characteristic"], data.dfmea.map(item => {
+  const rated = ratedRisks(data);
+  const ratings = values => values.every(value => value == null) ? "" : values.map(value => value ?? "–").join(" / ");
+  const rows = data.dfmea.map(item => {
     const current = data.dfmea_reviews?.[item.item_id]?.at(-1);
-    const suggestion = data.dfmea_suggestions?.[item.item_id];
-    const ratings = current || item;
-    const priority = current?.action_priority || "PENDING_REVIEW";
+    const start = data.dfmea_suggestions?.[item.item_id] || item;
     const drafted = data.manifest?.project?.approved_lines?.rows?.includes(item.item_id);
-    const unrated = drafted && [ratings.severity, ratings.occurrence, ratings.detection].every(value => value == null);
-    const ratingsNote = suggestion && [ratings.severity, ratings.occurrence, ratings.detection].some(value => value == null) ?
-      '<small class="muted">Suggested ' + [suggestion.severity, suggestion.occurrence, suggestion.detection].join(" / ") + '</small>' : '';
+    const priority = current?.action_priority;
+    const estimate = ratings([start.severity, start.occurrence, start.detection]);
+    const open = selected === item;
     return row([
-    escapeHtml(item.item_id) + (drafted ? '<small class="muted">AI draft, approved</small>' : ""), "<strong>" + escapeHtml(item.failure_mode) + "</strong>" +
-      '<details><summary>Effect, cause and controls</summary>' +
-      list([item.failure_effect, item.failure_cause, item.prevention_control, item.detection_control]) +
-      '<p class="small">' + escapeHtml([...item.function_and_req_ids, item.linked_dvp_id].filter(Boolean).join(" · ")) + "</p></details>" +
-      (editable ? '<button type="button" data-dfmea-mode="' + escapeHtml(item.item_id) + '" aria-label="Review ' +
-        escapeHtml(item.item_id) + '">' + (current ? "Edit review" : "Review") + '</button>' : "") +
-      (current ? '<p class="muted">' + escapeHtml([current.review_status === "DRAFT" ? "Draft review" : "Engineer reviewed",
-        current.owner, current.due_date].filter(Boolean).join(" · ")) + '</p>' : ""),
-    (unrated ? "Not rated" : [ratings.severity, ratings.occurrence, ratings.detection].map(escapeHtml).join(" / ")) + ratingsNote,
-    badge(dfmeaPriority[priority], priority === "H" ? "bad" : "warn") +
-      (priority === "PENDING_REVIEW" && suggestion ? '<small class="muted">Suggested ' +
-        escapeHtml(dfmeaPriority[suggestion.action_priority]) + '</small>' : ''),
-    escapeHtml(item.special_characteristic),
-    ]);
-  })));
+      '<span class="code">' + escapeHtml(item.item_id) + "</span>" + (drafted ? '<small class="muted">AI draft, approved</small>' : ""),
+      "<strong>" + escapeHtml(item.failure_mode) + "</strong>" +
+        '<details><summary>Effect, cause and controls</summary><dl class="facts">' +
+        [["Effect", item.failure_effect], ["Cause", item.failure_cause], ["Prevention", item.prevention_control], ["Detection", item.detection_control],
+          ["Linked to", [...item.function_and_req_ids, item.linked_dvp_id].filter(Boolean).join(", ")], ["Characteristic", item.special_characteristic]]
+          .map(([name, text]) => "<div><dt>" + name + "</dt><dd>" + escapeHtml(text || "None recorded") + "</dd></div>").join("") + "</dl></details>",
+      '<span class="muted">' + escapeHtml(estimate || "None") + (start.action_priority && start !== item ? "<br>" + escapeHtml(dfmeaPriority[start.action_priority]) + " priority" : "") + "</span>",
+      current ? "<strong>" + escapeHtml(ratings([current.severity, current.occurrence, current.detection]) || "Not rated") + "</strong>" +
+        '<small class="muted">' + escapeHtml([current.review_status === "DRAFT" ? "Draft review" : "Engineer reviewed", current.owner, current.due_date].filter(Boolean).join(" · ")) + "</small>" :
+        badge("Not rated", "warn"),
+      priority ? badge(dfmeaPriority[priority], priority === "H" ? "bad" : "warn") : '<span class="muted">Not set</span>',
+      editable ? '<button type="button" data-dfmea-mode="' + escapeHtml(item.item_id) + '" aria-expanded="' + open + '" aria-label="' +
+        (current ? "Edit review of " : "Review ") + escapeHtml(item.item_id) + '">' + (current ? "Edit" : "Review") + "</button>" : "",
+    ]) + (open && editable ? '<tr class="review-row"><td colspan="6">' + dfmeaReviewForm(data, item) + "</td></tr>" : "");
+  });
+  return card(rated + " of " + plural(data.dfmea.length, "risk") + " rated by an engineer",
+      "<p>S is severity, O is occurrence and D is detection, each from 1 (best) to 10 (worst). The starting estimates are there to discuss. They are not ratings.</p>" +
+      table(["ID", "How it could fail", "Starting estimate\nS / O / D", "Engineer rating\nS / O / D", "Action priority", ""], rows)) +
+    basisCheck(data, "M6", "What priority do the starting ratings give?");
 }
 
 function evidenceRecord(record, modal, expanded = false) {
@@ -480,7 +568,8 @@ function evidenceRecord(record, modal, expanded = false) {
     check.operator + " " + check.limit + " · " +
     (check.status === "NOT_EVALUATED" ? "Not evaluated — " + check.reason : check.status));
   const measurements = solver ? [
-    solver.max_von_mises_MPa == null ? null : "Max von Mises: " + solver.max_von_mises_MPa + " MPa",
+    solver.max_von_mises_MPa == null ? null : "Max von Mises: " + solver.max_von_mises_MPa + " MPa" +
+      (solver.acceptance_results?.some(check => check.metric.includes("von_mises")) ? "" : " (no limit set for this value)"),
     solver.max_displacement_mm == null ? null : view().displacement_label + " displacement: " + solver.max_displacement_mm + " mm",
     solver.residual_displacement_mm == null ? null : "Residual displacement after unloading: " + solver.residual_displacement_mm + " mm",
     modal && solver.eigenvalues_hz?.length ? "Frequencies: " + solver.eigenvalues_hz.join(", ") + " Hz" : null,
@@ -500,7 +589,9 @@ function evidenceRecord(record, modal, expanded = false) {
     '<p>' + escapeHtml([record.recorded_by, record.report_reference].filter(Boolean).join(" · ")) + '</p>' +
     (solver?.completed ? '' : '<p>' + observation + '</p>') +
     '<p>Criterion: ' + escapeHtml(record.criterion) + '</p>' +
-    (solver ? '<p>' + escapeHtml([solver.engineering_validity, solver.acceptance_status].join(" · ")) + '</p>' : '') +
+    (solver?.completed && solver.acceptance_status === "NOT_CONFIGURED" ? callout("warn", SCREENING_STRESS) :
+      String(solver?.engineering_validity).startsWith("EXPLORATORY") ? callout("warn", EXPLORATORY) : "") +
+    (solver ? '<p class="muted">Record status: ' + escapeHtml(sentence(solver.engineering_validity) + ". " + sentence(solver.acceptance_status)) + '.</p>' : '') +
     (record.working_load_assembly ? '<p>' + escapeHtml("Assembly review: " +
       record.working_load_assembly.reviewed_by + " · " + record.working_load_assembly.review_reference) + '</p>' : '') +
     (measurements.length ? list(measurements) : '') + (checks.length ? list(checks) : '') +
@@ -516,15 +607,15 @@ function requirementEvidence(data, reqId) {
   const entry = register?.requirements[reqId];
   const records = (entry?.record_ids || []).map(id => register.records[id]).filter(Boolean);
   const criteria = (entry?.criteria || []).map(item => row([
-    escapeHtml(item.activity_id) + (item.required === false ? '<br><small class="muted">Screening only</small>' : ""),
-    escapeHtml(item.text.replaceAll("_", " ")),
+    escapeHtml(item.activity_id) + (item.required === false ? "<br>" + badge("Screening only", "warn") : ""),
+    escapeHtml(item.operator ? checkName({metric: item.text, unit: item.unit}) : item.text.replaceAll("_", " ")),
     escapeHtml(item.operator ? item.operator + " " + item.limit + " " + item.unit : "—"),
     escapeHtml(item.result?.value != null ? fmt(item.result.value, 6) + " " + item.result.unit :
       (register.records[item.record_id]?.source === "REPORT" ? register.records[item.record_id].observed_result : "—")),
     escapeHtml(item.status === "RERUN_NEEDED" ? "Rerun needed" :
       item.status === "NOT_EVALUATED" ? "Not evaluated — " + item.result.reason :
-      item.status.replaceAll("_", " ") + (item.result ?
-        (item.required === false ? " · screening check " : " · numeric check ") + item.result.status : "")),
+      sentence(item.status) + (item.result ?
+        (item.required === false ? ", screening number " : ", number ") + ({PASS: "meets its limit", FAIL: "misses its limit"}[item.result.status] || sentence(item.result.status)) : "")),
     item.record_id ? link(register.records[item.record_id].file, "Evidence record") : "—",
   ]));
   const modalActivities = new Set(data.dvp.cae_load_cases.filter(item => item.analysis_type === "modal").map(item => item.dvp_id));
@@ -534,13 +625,13 @@ function requirementEvidence(data, reqId) {
   if (wording?.assumed_value) assumed.push('<li>The document marks a value in this requirement as assumed.</li>');
   const latest = records.find(record => !record.stale && record.outcome !== "CANCELLED");
   const history = records.filter(record => record !== latest);
-  return '<h3 id="rtm-evidence-title" tabindex="-1">' + escapeHtml(reqId) + ' · Acceptance criteria</h3>' +
+  return '<h3 id="rtm-evidence-title" tabindex="-1">' + escapeHtml(reqId) + '</h3>' +
     (wording ? '<p>' + escapeHtml(wording.text) + '</p>' + (assumed.length ? '<p><strong>Rests on assumptions</strong></p><ul>' +
       assumed.join("") + '</ul>' : "") : "") +
-    (source ? '<p class="muted">Source section ' + escapeHtml(source.section) + ' · Priority ' + escapeHtml(source.priority) +
+    (source ? '<p class="muted">Requirements document, section ' + escapeHtml(source.section) + ' · Priority ' + escapeHtml(source.priority) +
       (wording ? ' · Source ' + escapeHtml(wording.source) : "") + '</p>' : "") +
     (criteria.length ? table(["Activity", "Criterion", "Limit", "Result", "Status", "Evidence"], criteria) : "") +
-    (latest ? '<h3>Latest activity evidence</h3>' + evidenceRecord(latest, modalActivities.has(latest.activity_id), true) : "") +
+    (latest ? '<h3>Latest evidence</h3>' + evidenceRecord(latest, modalActivities.has(latest.activity_id), true) : "") +
     (history.length ? '<details><summary>Earlier attempts (' + history.length + ')</summary>' +
       history.map(record => evidenceRecord(record, modalActivities.has(record.activity_id))).join("") + '</details>' : "");
 }
@@ -566,7 +657,7 @@ function verificationForm(data) {
   const options = verificationActivities(data.dvp).map(activity => '<option value="' + escapeHtml(activity.dvp_id) + '">' +
     escapeHtml(activity.dvp_id + " · " + activity.name) + '</option>').join("");
   if (!options) return "";
-  return disclosure("report", "Record a verification report", '<form class="inspector-form" id="evidence-form">' +
+  return disclosure("report", "Record a test or analysis report", '<form class="inspector-form" id="evidence-form">' +
     '<label>Activity<select name="activity_id" required><option value="">Choose an activity</option>' + options + '</select></label>' +
     '<label>Requirement<select name="requirement_id" required><option value="">Choose an activity first</option></select></label>' +
     '<label>Acceptance criterion<select name="criterion_id"><option value="">Whole activity report</option></select></label>' +
@@ -602,7 +693,9 @@ function renderM7(data) {
   const planned = dvp.planned_verification || [];
   const requirements = Object.entries(dvp.requirements || {});
   const register = data.evidence || {requirements: {}, records: {}};
-  const statusTone = {PASSED:"good", FAILED:"bad", BLOCKED:"warn", EVALUATED:"warn", RERUN_NEEDED:"warn"};
+  const statusTone = {PASSED:"good", FAILED:"bad", BLOCKED:"warn", EVALUATED:"info", RERUN_NEEDED:"warn"};
+  const statusName = status => status === "PASSED" ? "Signed off" : sentence(status);
+  const counts = requirementCounts(data);
   const hasEvidence = id => Boolean(register.requirements[id]?.record_ids.length);
   const orderedRequirements = requirements.slice().sort(([left], [right]) => Number(hasEvidence(right)) - Number(hasEvidence(left)));
   const initialRequirement = hasEvidence(selectedEvidenceRequirement) ? selectedEvidenceRequirement :
@@ -611,12 +704,11 @@ function renderM7(data) {
   const rtmRows = orderedRequirements.map(([id]) => {
     const evidence = register.requirements[id] || {status: "PLANNED", record_ids: []};
     const worded = view().requirement_wording?.[id];
-    return row([escapeHtml(id) + (worded ? '<small class="muted rtm-wording">' + escapeHtml(worded.text) + '</small>' : ""),
-      escapeHtml((dvp.rtm_links[id] || []).join(", ")),
-      badge(evidence.status.toLowerCase().replaceAll("_", " ").replace(/^./, letter => letter.toUpperCase()), statusTone[evidence.status] || ""),
-      '<button type="button" data-rtm-evidence="' + escapeHtml(id) +
-        '" aria-controls="rtm-evidence" aria-pressed="' + (id === initialRequirement) +
-        '" aria-label="View criteria for ' + escapeHtml(id) + '">View criteria (' + (evidence.criteria?.length || 0) + ')</button>',
+    return row(['<button type="button" class="req-button" data-rtm-evidence="' + escapeHtml(id) +
+        '" aria-controls="rtm-evidence" aria-pressed="' + (id === initialRequirement) + '"><strong>' + escapeHtml(id) + "</strong>" +
+        (worded ? '<span class="rtm-wording">' + escapeHtml(worded.text) + "</span>" : "") +
+        '<span class="rtm-activities">' + escapeHtml((dvp.rtm_links[id] || []).join(", ")) + "</span></button>",
+      badge(statusName(evidence.status), statusTone[evidence.status] || ""),
     ]).replace("<tr>", '<tr data-req="' + escapeHtml(id) + '" data-status="' + escapeHtml(evidence.status) + '">');
   });
   const legacyNote = requirements.length ? "" :
@@ -624,37 +716,32 @@ function renderM7(data) {
   const testSheet = dvp.physical_tests?.some(item => item.dvp_id === view().rig_test) && requirements.length ?
     card("Working-load rig test", '<a class="button" href="' + base() +
       '/working-load-test-sheet">Download draft test sheet</a>') : "";
-  return legacyNote + testSheet + (requirements.length ? verificationForm(data) + card("Requirements traceability",
-      '<div class="rtm-filters"><label>Search requirements or activities<input id="rtm-search" type="search" value="' +
-      escapeHtml(rtmQuery) + '"></label><label>Status<select id="rtm-status"><option value="">All statuses</option>' +
+  return legacyNote + (requirements.length ? card(counts.PASSED + " of " + plural(counts.total, "requirement") + " signed off",
+      "<p>Evaluated means a result is on record. It is not a pass, and an engineer still has to sign the requirement off.</p>" +
+      '<div class="rtm-filters"><label>Search requirements or tests<input id="rtm-search" type="search" value="' +
+      escapeHtml(rtmQuery) + '"></label><label>Status<select id="rtm-status"><option value="">All (' + counts.total + ")</option>" +
       ["PLANNED", "EVALUATED", "PASSED", "FAILED", "BLOCKED", "RERUN_NEEDED"].map(status =>
-        '<option value="' + status + '"' + (rtmStatus === status ? ' selected' : '') + '>' +
-        status.charAt(0) + status.slice(1).toLowerCase().replaceAll("_", " ") + '</option>').join("") +
+        '<option value="' + status + '"' + (rtmStatus === status ? ' selected' : '') + '>' + statusName(status) + " (" + (counts[status] || 0) + ")</option>").join("") +
       '</select></label><output id="rtm-count" aria-live="polite"></output></div>' +
-      table(["Requirement", "Planned activities", "Status", "Evidence"], rtmRows) +
-      '<div class="rtm-actions"><button id="rtm-more" type="button">Show all matching requirements</button></div>' +
+      '<div class="rtm-split"><div class="rtm-list">' + table(["Requirement", "Status"], rtmRows) + "</div>" +
       '<section class="rtm-evidence" id="rtm-evidence" aria-labelledby="rtm-evidence-title"' + (initialRequirement ? "" : " hidden") + '>' +
-      (initialRequirement ? requirementEvidence(data, initialRequirement) : "") + "</section>") : "") +
+      (initialRequirement ? requirementEvidence(data, initialRequirement) : "") + "</section></div>") + verificationForm(data) : "") +
     basisCheck(data, "M7", "What can the samples show?") + loadCases(view().cases_title, dvp.cae_load_cases) + loadCases("Physical test plans", dvp.physical_tests) +
     (planned.length ? disclosure("planned", "Additional verification (" + planned.length + ")", table(["Activity", "Scope", "Acceptance criterion", "Requirements"],
       planned.map(item => row([escapeHtml(item.dvp_id + " · " + item.name), escapeHtml(item.scope.replaceAll("_", " ")),
-        escapeHtml(item.acceptance_criterion), escapeHtml(item.req_ids.join(", "))])))) : "");
+        escapeHtml(item.acceptance_criterion), escapeHtml(item.req_ids.join(", "))])))) : "") + testSheet;
 }
 
 function filterRtm() {
   const rows = [...$("stage-content").querySelectorAll("[data-req]")];
   if (!rows.length) return;
   const query = rtmQuery.trim().toLowerCase();
-  let matches = 0, visible = 0;
+  let matches = 0;
   for (const row of rows) {
-    const matched = (!rtmStatus || row.dataset.status === rtmStatus) && row.textContent.toLowerCase().includes(query);
-    if (matched) matches += 1;
-    row.hidden = !matched || (!rtmShowAll && matches > 10);
-    if (!row.hidden) visible += 1;
+    row.hidden = !((!rtmStatus || row.dataset.status === rtmStatus) && row.textContent.toLowerCase().includes(query));
+    if (!row.hidden) matches += 1;
   }
-  $("rtm-count").textContent = matches ? visible + " of " + matches + " matching" : "No matching requirements";
-  $("rtm-more").hidden = matches <= 10;
-  $("rtm-more").textContent = rtmShowAll ? "Show first 10 results" : "Show all " + matches + " results";
+  $("rtm-count").textContent = matches ? matches + " of " + rows.length + " shown" : "No match. Clear the search or choose another status.";
 }
 
 function solveActive(data) {
@@ -683,7 +770,8 @@ function renderSolveBatch(data) {
     const metrics = [];
     if (record?.stale) metrics.push(record.stale_reason || "Earlier model");
     if (result?.completed) {
-      if (result.max_von_mises_MPa != null) metrics.push("Peak stress " + fmt(result.max_von_mises_MPa) + " MPa");
+      if (result.max_von_mises_MPa != null) metrics.push("Peak stress " + fmt(result.max_von_mises_MPa) + " MPa" +
+        (result.acceptance_results?.some(check => check.metric.includes("von_mises")) ? "" : " (no limit set, not a strength result)"));
       if (result.displacement_vector_mm) {
         const axes = (activity?.force_vector_N || []).flatMap((force, axis) => force ? [axis] : []);
         for (const axis of axes.length ? axes : [2]) {
@@ -766,7 +854,7 @@ function renderM8(data) {
     '<label><input type="checkbox" name="confirmed" required> ' + escapeHtml(view().assembly_confirmation) + '</label>' +
     '<button type="submit">Register reviewed assembly</button></form>' : "";
   const inputGroups = view().input_groups;
-  const readinessCard = readiness ? disclosure("readiness", "Working-load verification",
+  const readinessCard = readiness ? disclosure("readiness", "What the working-load check still needs",
     '<p>' + (readiness.selected_nominal_mm == null ? "" : "Nominal sheet " + fmt(readiness.selected_nominal_mm) + " mm") +
     (readiness.minimum_mm == null ? "" : " · Minimum sheet " + fmt(readiness.minimum_mm) + " mm") + '</p>' +
     Object.entries(readiness.missing).map(([group, issues]) =>
@@ -775,7 +863,7 @@ function renderM8(data) {
       '</p>' + link("m8_cae/working_load_assembly/review.json", "Assembly review") :
       '<p>' + escapeHtml(readiness.assembly_required) + '</p>' + assemblyRegistration),
     badge(assembly ? "Reviewed assembly ready" :
-      readiness.status === "INPUTS_MISSING" ? "Engineering inputs missing" : "Assembly review pending", assembly ? "good" : "warn")) : "";
+      readiness.status === "INPUTS_MISSING" ? plural(Object.values(readiness.missing).flat().length, "input") + " missing" : "Assembly review pending", assembly ? "good" : "warn")) : "";
   const decks = data.files.filter(f => /^m8_cae\/[^/]+\.inp$/.test(f) && !/_(mesh|sets)\.inp$/.test(f));
   const preflight = data.preflight || {};
   const checks = preflight.decks || [];
@@ -783,12 +871,12 @@ function renderM8(data) {
   const preflightCounts = [preflight.passed + " passed", preflight.failed + " failed"];
   if (preflight.stale) preflightCounts.push(preflight.stale + " need recheck");
   if (preflight.unchecked) preflightCounts.push(preflight.unchecked + " not checked");
-  const preflightCard = card("CalculiX constraint preflight", '<div class="rtm-actions">' +
+  const preflightCard = card("Check of the solver files", '<div class="rtm-actions">' +
     (checks.length ? badge(preflightCounts.join(" · "), preflight.failed ? "bad" :
       preflight.stale || preflight.unchecked ? "warn" : "good") :
-      '<span class="muted">No saved preflight report</span>') +
-    (["running", "awaiting_review"].includes(data.status) ? "" : '<button type="button" data-m8-preflight>Run preflight</button>') +
-    '</div>' + (checks.length ? '<details data-section="preflight"><summary>Deck checks</summary><p class="muted">Checked ' +
+      '<span class="muted">Not checked yet</span>') +
+    (["running", "awaiting_review"].includes(data.status) ? "" : '<button type="button" data-m8-preflight>Check again</button>') +
+    '</div>' + (checks.length ? '<details data-section="preflight"><summary>Result for each file</summary><p class="muted">Checked ' +
       escapeHtml(day(preflight.checked_at)) + '</p>' + table(["Activity", "Deck", "Status", "Findings"], checks.map(item => row([
         escapeHtml(item.activity_id), escapeHtml(item.deck),
         badge(preflightLabels[item.status], item.status === "PASS" ? "good" : item.status === "FAIL" ? "bad" : "warn"),
@@ -802,29 +890,32 @@ function renderM8(data) {
       '<label>Load case<select name="activity_id">' + solvable.map(item =>
         '<option value="' + escapeHtml(item.dvp_id) + '">' + escapeHtml(item.name) + '</option>').join("") +
       '<option value="">All saved cases</option></select></label>' +
+      '<p class="muted">Solving uses this computer. One linear case takes minutes, and all cases together can take hours.</p>' +
       '<label><input name="allow_exploratory" type="checkbox"> Use the nominal deck for an exploratory solve</label>' +
-      '<button type="submit">Start queue</button></form>') : "";
+      '<button class="wb-solve" type="submit">Start solving</button></form>') : "";
   return '<div id="solve-queue-display">' + renderSolveBatch(data) + '</div>' +
-    solverCard(data) + preflightCard + solveForm + readinessCard +
+    solverCard(data) + readinessCard + solveForm + preflightCard +
     disclosure("mesh-quality", "Mesh quality · " + mesh.concept_id, '<div class="metrics">' + [
       metric("Nodes", fmt(mesh.node_count)), metric(mesh.element_type + " elements", fmt(mesh.element_count)),
-      metric("Minimum SICN", fmt(mesh.min_jacobian, 4)), metric("Maximum aspect proxy", fmt(mesh.max_aspect_ratio)),
+      metric("Lowest element quality (SICN)", fmt(mesh.min_jacobian, 4)), metric("Highest aspect ratio (estimate)", fmt(mesh.max_aspect_ratio)),
     ].join("") + "</div>" + (mesh.sop_deviations.length ? list(mesh.sop_deviations) : ""),
-    badge(mesh.sop_compliant ? "SOP checks passed" : "SOP deviations", mesh.sop_compliant ? "good" : "bad")) +
-    disclosure("deck-exports", "CalculiX downloads (" + decks.length + " decks)",
-      '<p class="muted">Keep the mesh and node-set includes beside each deck.</p><div class="export-grid">' +
-      decks.map(file => link(file, file.split("/").pop().replace(mesh.concept_id + "_", ""))).join("") + "</div>" +
-      fileLinks(file => /^m8_cae\/[^/]+(?:_mesh\.inp|_sets\.inp|mesh_report\.json)$/.test(file)));
+    badge(mesh.sop_compliant ? "Mesh checks met" : "Mesh checks missed", mesh.sop_compliant ? "good" : "bad")) +
+    disclosure("deck-exports", "Solver files to download (" + decks.length + " load cases)",
+      '<p class="muted">Keep the mesh and node-set files in the same folder as each load case file.</p>' +
+      fileList([...decks, ...data.files.filter(file => /^m8_cae\/[^/]+(?:_mesh\.inp|_sets\.inp|mesh_report\.json)$/.test(file))]));
 }
 
 function renderAudit(data) {
-  const audit = data.audit.length ? table(["Stage", "Operation", "Output"], data.audit.map(entry => row([
-    escapeHtml(entry.module_id), escapeHtml(entry.step_name.replaceAll("_", " ")),
-    escapeHtml(entry.output_path),
-  ]))) : '<p class="muted">Stages appear here as they finish.</p>';
-  const log = data.log ? disclosure("console", "Pipeline console", "<pre tabindex=\"0\">" + escapeHtml(data.log) + "</pre>") : "";
-  return card("Stage history", audit + '<p><a class="button" href="' + base() + '/requirements" target="_blank" rel="noopener">Requirements data</a></p>') +
-    log + disclosure("exports", "Run downloads (" + data.files.length + ")", fileLinks(() => true));
+  const groups = Map.groupBy(data.files, file => file.includes("/") ? file.split("/")[0] : "run");
+  const names = {run: "Run records", m4_concepts: "M4 concepts", m5_screening: "M5 screening", m6_dfmea: "M6 risks", m7_dvp: "M7 verification plan",
+    m8_cae: "M8 simulation", verification_evidence: "Evidence and solver output"};
+  return card("What each stage did", data.audit.length ? table(["Stage", "Operation", "Saved in"], data.audit.map(entry => row([
+    escapeHtml(entry.module_id), escapeHtml(sentence(entry.step_name).replace(/\b(dfm|dvp|rtm|dfmea|aiag|vda)\b/gi, word => word.toUpperCase())),
+    '<span class="code">' + escapeHtml(entry.output_path) + "</span>",
+  ]))) : '<p class="muted">Stages appear here as they finish.</p>') +
+    (data.log ? disclosure("console", "Pipeline console", "<pre tabindex=\"0\">" + escapeHtml(data.log) + "</pre>") : "") +
+    [...groups].map(([folder, files]) => disclosure("files-" + folder, (names[folder] || folder) + " (" + files.length + ")", fileList(files))).join("") +
+    '<p><a class="button" href="' + base() + '/requirements" target="_blank" rel="noopener">Open the requirements data</a></p>';
 }
 
 function reviewPanel(stage) {
@@ -844,28 +935,67 @@ function reviewPanel(stage) {
     '<label>Engineer name<input required maxlength="100" name="engineer"></label>' +
     '<label>Decision<select name="decision"><option value="reviewed">' + (atGate ? "Proceed" : "Reviewed") +
     '</option><option value="needs_changes">Needs changes</option></select></label>' + conceptSelect +
-    '<label>Notes<textarea name="notes" maxlength="1000"></textarea></label><button type="submit">' +
-    (atGate ? "Submit gate decision" : "Record review") + '</button>' +
-    (atGate ? '<button type="button" data-stop-run>End run at this gate</button>' : "") + '</form>';
-  return atGate ? card("Engineer decision required", form) : disclosure("review", "Engineer review", form);
+    '<label>Notes<textarea name="notes" maxlength="1000"></textarea></label><div class="rtm-actions"><button class="wb-solve" type="submit">' +
+    (atGate ? "Save decision" : "Save review") + '</button>' +
+    (atGate ? '<button type="button" class="danger" data-stop-run>End this run</button>' : "") + '</div></form>';
+  return atGate ? card("Engineer decision required", form) : disclosure("review", "Record an engineer review of " + stage, form);
 }
 
 
+// Where a stage stands, in words. A finished stage only means its files exist, so no stage is ever shown in green.
+function stageStatus(id) {
+  const data = state.data;
+  if (!data) return ["", ""];
+  if (data.gate === id) return ["Waiting for your review", "warn"];
+  if (id === "audit") return [plural(data.files.length, "file"), ""];
+  if (lastReview(id)?.decision === "needs_changes") return ["Changes requested", "bad"];
+  if (stageAudit(id)?.deterministic_checks_passed === false) return ["Checks flagged", "bad"];
+  if (id === "M8" && solveActive(data)) return ["Solving", "warn"];
+  if (id === "M4" && data.concepts.length) {
+    const broken = data.concepts.filter(item => !item.dfm.passed).length;
+    return [plural(data.concepts.length, "concept") + (broken ? ", " + broken + " break a rule" : ""), ""];
+  }
+  if (id === "M5" && data.screening.scores?.length) {
+    const eligible = data.screening.scores.filter(score => score.gate_status ? score.gate_status === "ELIGIBLE" : score.dfm_pass).length;
+    return [eligible + " of " + data.screening.scores.length + " clear the gates", ""];
+  }
+  if (id === "M6" && data.dfmea.length) return [ratedRisks(data) + " of " + data.dfmea.length + " rated", ""];
+  if (id === "M7" && data.dvp.requirements) {
+    const counts = requirementCounts(data);
+    return [counts.PASSED + " of " + counts.total + " signed off", ""];
+  }
+  if (id === "M8" && data.mesh.concept_id) {
+    const {cases, checks, exploratory} = solverResults(data), met = checks.filter(check => check.status === "PASS").length;
+    if (!cases.length) return ["Not solved", ""];
+    return [met + " of " + checks.length + " meet limits" + (exploratory ? ", exploratory" : ""), checks.some(check => check.status === "FAIL") ? "bad" : ""];
+  }
+  return stageAudit(id) ? ["Finished", ""] : [unfinished(data) ? "Not ready yet" : "No output", ""];
+}
+const unfinished = data => ["running", "awaiting_review"].includes(data?.status);
 function renderNav() {
-  $("stage-nav").innerHTML = Object.entries(STAGES).map(([id,[title,label]])=>{
-    const review = lastReview(id), audit = stageAudit(id), gate = state.data?.gate===id;
-    const flag = review?.decision==="needs_changes"||audit?.deterministic_checks_passed===false?"bad":gate?"warn":audit?"good":"";
-    const prefix = id === "audit" ? "" : id + " ";
-    const status = {bad:"Checks flagged", warn:"Awaiting review", good:"Output available"}[flag];
-    return '<button class="stage-link" data-stage="'+id+'" aria-current="'+(state.stage===id?"page":"false")+
-      '" aria-label="' + escapeHtml(prefix + title + (status ? " · " + status : "")) + '">' +
-      escapeHtml(prefix + label) + (flag ? '<i aria-hidden="true" class="dot ' + flag + '"></i>' : '') + '</button>';
-  }).join("");
+  const tab = (id, title, status, tone, current) => '<button data-stage="' + id + '"' + (current ? ' aria-current="page"' : "") + "><strong>" +
+    escapeHtml(title) + '</strong><small class="' + tone + '">' + escapeHtml(status) + "</small></button>";
+  const html = tab("overview", "Overview", state.data?.concepts.length ? "Shape and results" : "", "", !state.drawer) +
+    Object.entries(STAGES).map(([id, [, label]]) => tab(id, (id === "audit" ? "" : id + " ") + label, ...stageStatus(id), state.drawer && state.stage === id)).join("");
+  const nav = $("stage-nav");
+  if (nav.dataset.html === html) return;
+  const focused = nav.contains(document.activeElement) ? document.activeElement.dataset.stage : "";
+  nav.innerHTML = nav.dataset.html = html;
+  if (focused) nav.querySelector('[data-stage="' + focused + '"]').focus();
+}
+// The address names the run and the stage, so a page can be reloaded, shared or reached with Back.
+const newEntry = () => history.pushState(null, "", location.href);
+function saveAddress() {
+  const query = new URLSearchParams({run: state.run, ...(state.drawer ? {stage: state.stage} : {})});
+  const address = "/?" + query;
+  if (state.run && address !== location.pathname + location.search) history.replaceState(null, "", address);
+  $("basis-link").href = "/basis" + (state.run ? "?run=" + enc(state.run) : "");
+  document.title = (state.drawer ? STAGES[state.stage][0] + " · " : "") + "VAIPER Workbench";
 }
 function renderDrawer(background = false) {
   const {stage,data} = state;
   const key = state.run + "/" + stage;
-  if (background && drawerKey === key && document.activeElement.closest?.(".wb-drawer-body")) {
+  if (background && drawerKey === key && document.activeElement.closest?.("#stage-body")) {
     const queueDisplay = $("solve-queue-display");
     if (stage === "M8" && data?.solve_queue?.id && queueDisplay) {
       const focusedAction = document.activeElement.dataset.solveAction;
@@ -882,42 +1012,27 @@ function renderDrawer(background = false) {
     return;
   }
   drawerPending = false;
+  renderNav();
   $("design-pane").hidden = !state.drawer;
-  $("design-toggle").setAttribute("aria-expanded", state.drawer&&stage!=="M8");
-  $("physics-toggle").setAttribute("aria-expanded", state.drawer&&stage==="M8");
-  $("workspace").inert = state.drawer || !$("chat").hidden;
+  $("workspace").hidden = state.drawer;
   if (!state.drawer) return;
-  const navFocus = document.activeElement.closest?.("#stage-nav") ? document.activeElement.dataset.stage : null;
-  const body = $("design-pane").querySelector(".wb-drawer-body");
+  const body = $("stage-body");
   const opened = drawerKey === key ? [...body.querySelectorAll("details[data-section][open]")] : [];
   const openIds = new Set(opened.map(item => item.dataset.section));
   $("stage-title").textContent = (stage === "audit" ? "" : stage + " · ") + STAGES[stage][0];
-  renderNav();
-  const showStage = {M5:renderM5,M6:renderM6,M7:renderM7,M8:renderM8,audit:renderAudit}[stage];
+  $("stage-intro").textContent = STAGES[stage][2];
+  const ids = Object.keys(STAGES), next = ids[ids.indexOf(stage) + 1];
+  $("stage-next").innerHTML = next ? '<button data-stage="' + next + '">Next: ' + escapeHtml((next === "audit" ? "" : next + " ") + STAGES[next][1]) + "</button>" : "";
+  const showStage = {M4:renderM4,M5:renderM5,M6:renderM6,M7:renderM7,M8:renderM8,audit:renderAudit}[stage];
   const content = $("stage-content");
-  if (stage==="M4") {
-    content.innerHTML = card("Concepts",data?.concepts.length?
-      table(["Concept","Template","Mass (g)","DFM",...(view().locating ? [view().locating.label] : [])],data.concepts.map(item=>row([
-        '<button data-concept="'+escapeHtml(conceptId(item))+'">'+escapeHtml(conceptId(item))+"</button>",
-        escapeHtml(conceptLabel(item)),fmt(item.artifact.mass_g),badge(item.dfm.passed?"Pass":"Flagged",item.dfm.passed?"good":"bad"),
-        ...(view().locating ? [locatingFeaturesModeled(item) ? badge("Modeled · inspection pending", "warn") :
-          badge("Open · missing in saved CAD", "warn") + (
-            view().templates[item.artifact.parameters.template_name].draft_locators && data.status === "complete" ?
-              '<p>' + escapeHtml(view().locating.draft_note) + '</p>' +
-              (data.files.includes("m4_concepts/" + conceptId(item) + "_locator_draft.step") ?
-                link("m4_concepts/" + conceptId(item) + "_locator_draft.step", "Download provisional STEP") :
-                '<button type="button" data-locator-draft="' + escapeHtml(conceptId(item)) + '">Generate provisional STEP</button>') : "")] : []),
-      ]))):'<p class="muted">Run M4–M8 to generate concepts.</p>');
-  } else {
-    content.innerHTML = (data&&showStage(data)) ||
-      card("Awaiting output",'<p class="muted">Complete this stage to inspect its output.</p>');
-  }
+  content.innerHTML = (data && showStage(data)) || card(unfinished(data) ? "Not ready yet" : "No output for this stage",
+    '<p class="muted">' + (unfinished(data) ? "This page fills in when the stage finishes." : "This run has nothing saved here. Choose Run M4–M8 to make a new run.") + "</p>");
   const review = $("stage-review");
   review.innerHTML = reviewPanel(stage);
   if (data?.gate === stage) body.prepend(review);
   else body.append(review);
   body.querySelectorAll("details[data-section]").forEach(item => { item.open = openIds.has(item.dataset.section); });
-  if (drawerKey !== key) body.scrollTop = 0;
+  if (drawerKey !== key) $("main").scrollTop = 0;
   drawerKey = key;
   if (stage === "M7") filterRtm();
   if (stage === "M8") updateSolveElapsed();
@@ -931,21 +1046,21 @@ function renderDrawer(background = false) {
       }
     }
   }
-  if (background && navFocus) $("stage-nav").querySelector('[data-stage="' + navFocus + '"]')?.focus();
 }
 function render(background = false) {
   controls();
   const status=state.data?.status||"ready", node=$("run-status");
-  const label = {complete:"Run complete",running:"Running",failed:"Run failed",interrupted:"Run interrupted",
+  const label = {complete:"Run finished",running:"Running",failed:"Run failed",interrupted:"Run interrupted",
     stopped:"Stopped",awaiting_review:"Awaiting review"}[status]||"Ready";
   const statusText = state.data?.gate ? state.data.gate + " · " + label : label;
   if (node.textContent !== statusText) node.textContent = statusText;
-  node.className=status==="complete"?"good":["running","awaiting_review"].includes(status)?"warn":
+  node.className=["running","awaiting_review"].includes(status)?"warn":
     ["failed","interrupted"].includes(status)?"bad":"";
   renderCanvas();
   renderCore();
   renderMetrics();
   renderDrawer(background);
+  saveAddress();
 }
 async function selectRun(id, explicit=true) {
   if (!id) { render(); return; }
@@ -954,8 +1069,7 @@ async function selectRun(id, explicit=true) {
     selectedEvidenceRequirement = "";
     selectedDfmeaMode = "";
     rtmQuery = rtmStatus = "";
-    rtmShowAll = false;
-    state.run=id;
+      state.run=id;
     state.data=null;
     state.concept="";
     message();
@@ -964,7 +1078,7 @@ async function selectRun(id, explicit=true) {
   if (state.run!==id) return;
   if (JSON.stringify(state.data)===JSON.stringify(data)) {
     if (solveActive(data)) updateSolveElapsed();
-    if (drawerPending && !document.activeElement.closest?.(".wb-drawer-body")) renderDrawer(true);
+    if (drawerPending && !document.activeElement.closest?.("#stage-body")) renderDrawer(true);
     return;
   }
   const previous=state.data;
@@ -975,10 +1089,9 @@ async function selectRun(id, explicit=true) {
   if (data.gate&&data.gate!==previous?.gate) {
     state.stage=data.gate;
     state.drawer=true;
-    setChat(false, false);
   }
-  if (data.status==="failed"&&previous?.status!=="failed") message("Run failed. Open Design → Run log & exports for details.");
-  if (data.status === "stopped" && noticeSource === "stop") message("Run stopped at the review gate.");
+  if (data.status==="failed"&&previous?.status!=="failed") message("This run failed. The Files page has the log.");
+  if (data.status === "stopped" && noticeSource === "stop") done("Run ended at the review.");
   render(!explicit && data.gate === previous?.gate);
   if (solveActive(data)) updateSolveElapsed();
   if (data.gate && data.gate !== previous?.gate) $("stage-title").focus();
@@ -990,59 +1103,76 @@ async function sync() {
     state.runs=await api("/api/runs");
     const choice=state.runs.find(r=>["running","awaiting_review"].includes(r.status))||
       state.runs.find(r=>r.status==="complete")||state.runs[0];
-    if (!state.run&&choice) await selectRun(choice.id);
+    const asked = new URLSearchParams(location.search), wanted = state.runs.find(run => run.id === asked.get("run"));
+    if (!state.run && (wanted || choice)) {
+      if (STAGES[asked.get("stage")]) Object.assign(state, {stage: asked.get("stage"), drawer: true});
+      if (asked.get("run") && !wanted) message("The run in this address was not found, so another run is shown.");
+      await selectRun((wanted || choice).id);
+    }
     else if (state.run) await selectRun(state.run,false);
     else render();
     controls();
     if (noticeSource === "connection") message();
     nextPoll = Date.now() + (locked() || solveActive(state.data) ? 1500 : 5000);
   } catch (error) {
-    if (noticeSource !== "connection") message("Can’t reach the Workbench. Retrying…", "connection");
+    if (noticeSource !== "connection") message("Can’t reach the workbench. Check that its PowerShell window is still open. Trying again…", "connection");
     nextPoll = Date.now() + 2500;
   } finally { syncing=false; }
+}
+function openRunDialog() {
+  const changed = hasDraft();
+  $("run-changes").hidden = !changed;
+  $("run-changes").innerHTML = changed ? "<strong>Starts from " + escapeHtml(state.run) + " with these changes to " + escapeHtml(shortId(state.concept)) + "</strong>" + list(draftChanges()) : "";
+  $("project-field").hidden = changed;
+  $("run-error").hidden = true;
+  $("run-dialog").showModal();
 }
 async function solve() {
   if (busy||pending||previewError||locked()) return;
   busy=true;
   controls();
   try {
-    const body={gated:$("run-mode").value==="gated"};
+    const body={gated:$("run-form").elements.mode.value==="gated"};
     if (!hasDraft() && $("project-select").value) body.project=$("project-select").value;
     if (hasDraft()) Object.assign(body,{parent:state.run,concept:state.concept,parameters:state.draft});
     const job=await api("/api/runs",body);
+    $("run-dialog").close();
     state.runs.unshift(job);
     state.drawer=false;
     state.stage="M4";
     state.display="cad";
     await selectRun(job.id);
-  } catch (error) { message(error.message); }
+  } catch (error) {
+    if ($("run-dialog").open) { $("run-error").textContent = error.message; $("run-error").hidden = false; }
+    else message(error.message);
+  }
   finally { busy=false; controls(); }
 }
-function setChat(open, restore = true) {
-  if (open && state.drawer) closeDrawer(false);
+function setChat(open) {
   $("chat").hidden=!open;
   $("chat-toggle").setAttribute("aria-expanded",open);
-  $("workspace").inert = open || state.drawer;
-  if (open) $("chat-input").focus();
-  else if (restore) $("chat-toggle").focus();
+  $(open ? "chat-input" : "chat-toggle").focus();
 }
-function setDrawer(stage, trigger) {
-  if (!$("chat").hidden) setChat(false, false);
-  if (trigger) drawerTrigger = trigger;
+function setDrawer(stage) {
+  if (!state.drawer || state.stage !== stage) newEntry();
   state.stage=stage;
   state.drawer=true;
   renderDrawer();
+  saveAddress();
   $("stage-title").focus();
 }
-function closeDrawer(restore = true) {
+function closeDrawer() {
+  newEntry();
   state.drawer=false;
-  renderDrawer();
-  if (restore) $(drawerTrigger || (state.stage === "M8" ? "physics-toggle" : "design-toggle")).focus();
+  render();
+  $("main").focus();
 }
+// Changed dimensions exist only on this page, so ask before leaving them.
+const keepDraft = () => hasDraft() && !confirm("Leave this shape and lose the changed dimensions?\n\n" + draftChanges().join("\n"));
 function showFeature(tag, focus=false) {
   feature=tag;
   $("feature-caption").textContent=tag.replaceAll("_"," ");
-  $("feature-caption").hidden = false;
+  $("feature-caption").hidden = !tag;
   if (focus && state.display !== "cad") { state.display = "cad"; renderCanvas(); }
   if (focus) viewer?.selectRegion(tag,true);
   pressed("feature",tag);
@@ -1056,7 +1186,7 @@ function addChat(role,content) {
   return line;
 }
 let chatting=false;
-const history=[];
+const chatHistory=[];
 async function sendChat() {
   const input=$("chat-input"), prompt=input.value.trim();
   if (!prompt||chatting) return;
@@ -1065,18 +1195,19 @@ async function sendChat() {
   submit.disabled=true;
   const source={run:state.run,concept:state.concept,parameters:{...state.draft}};
   const before=version;
+  $("chat-start").hidden = true;
   addChat("user",prompt);
-  history.push({role:"user",content:prompt});
+  chatHistory.push({role:"user",content:prompt});
   input.value="";
   const line=addChat("assistant","Thinking…");
   $("chat-trace").hidden = false;
   $("chat-trace").textContent=source.concept?"Reading "+source.concept+" and run evidence":"Reading project requirements";
   try {
-    const result=await api("/api/chat",{...source,messages:history.slice(-7)});
+    const result=await api("/api/chat",{...source,messages:chatHistory.slice(-7)});
     line.textContent=result.reply;
-    $("chat-provider").textContent=result.mode==="llm"?result.model:"Rules fallback";
-    history.push({role:"assistant",content:result.reply.slice(0,2000)});
-    let trace=result.mode==="llm"?"Model answered · "+result.provider:"Model unavailable · local rule response";
+    $("chat-provider").textContent=result.mode==="llm"?result.model:"No AI model running";
+    chatHistory.push({role:"assistant",content:result.reply.slice(0,2000)});
+    let trace=result.mode==="llm"?"Model answered · "+result.provider:"No AI model is running, so this answer comes from fixed rules.";
     const updates=Object.entries(result.updates);
     if (updates.length) {
       if (state.run===source.run&&state.concept===source.concept&&version===before) {
@@ -1092,7 +1223,12 @@ async function sendChat() {
 }
 function chooseConcept(cid) {
   const wasOpen = state.drawer;
-  if (cid!==state.concept) { clearDraft(); state.concept=cid; }
+  if (cid!==state.concept) {
+    if (keepDraft()) { $("concept-select").value = state.concept; return; }
+    clearDraft();
+    state.concept=cid;
+  }
+  if (wasOpen) newEntry();
   state.drawer=false;
   state.display="cad";
   render();
@@ -1115,26 +1251,28 @@ document.addEventListener("click",event=>{
     form.elements.action_priority.value = "";
     form.elements.priority_reference.value = "";
     rememberDfmeaDraft(form);
-    message("Suggested ratings copied to the draft. Review the values before saving.");
+    done("Starting estimates copied back. Check each value before you save.");
     form.elements.severity.focus();
     return;
   }
-  if (button.dataset.dfmeaMode) {
-    selectedDfmeaMode = button.dataset.dfmeaMode;
+  if (button.dataset.dfmeaMode || button.hasAttribute("data-dfmea-close")) {
+    const shown = selectedDfmeaMode;
+    selectedDfmeaMode = button.dataset.dfmeaMode === shown ? "" : button.dataset.dfmeaMode || "";
     renderDrawer();
-    $("dfmea-review-title")?.focus();
+    if (selectedDfmeaMode) $("dfmea-review-title")?.focus();
+    else $("stage-content").querySelector('[data-dfmea-mode="' + shown + '"]')?.focus();
     return;
   }
+  if (button.dataset.prompt) { $("chat-input").value = button.dataset.prompt; sendChat(); return; }
+  if (button.hasAttribute("data-close-dialog")) { button.closest("dialog").close(); return; }
   const linkedRequirement = button.dataset.dfmeaReq || button.dataset.batchReq;
   if (linkedRequirement) {
     selectedEvidenceRequirement = rtmQuery = linkedRequirement;
     rtmStatus = "";
-    rtmShowAll = false;
-    setDrawer("M7");
+      setDrawer("M7");
     $("rtm-evidence-title")?.focus();
     return;
   }
-  if (button.id === "rtm-more") { rtmShowAll = !rtmShowAll; filterRtm(); return; }
   if (button.dataset.solveAction) {
     changeSolveQueue({action: button.dataset.solveAction}, button);
     return;
@@ -1148,7 +1286,7 @@ document.addEventListener("click",event=>{
         state.data.preflight = report;
         renderDrawer();
         if (state.drawer && state.stage === "M8") $("stage-content").querySelector("[data-m8-preflight]")?.focus();
-        message("Preflight complete · " + report.passed + " passed · " + report.failed + " failed");
+        done("Solver files checked. " + report.passed + " passed, " + report.failed + " failed");
       }
     }).catch(error => message(error.message)).finally(() => {button.disabled = false;});
     return;
@@ -1164,7 +1302,8 @@ document.addEventListener("click",event=>{
     return;
   }
   const {stage,concept,display,view,run,feature:tag}=button.dataset;
-  if (stage) setDrawer(stage);
+  if (stage === "overview") { if (state.drawer) closeDrawer(); }
+  else if (stage) setDrawer(stage);
   if (concept) chooseConcept(concept);
   if (display) { state.display=display; renderCanvas(); }
   if (view) {
@@ -1179,10 +1318,11 @@ document.addEventListener("click",event=>{
   if (tag) showFeature(tag,true);
   if (run) selectRun(run).catch(error=>message(error.message));
   if (button.hasAttribute("data-stop-run")) {
+    if (!confirm("End this run here? The later stages will not run, and it cannot be resumed.")) return;
     button.disabled=true;
     api(base()+"/stop",{}).then(() => {
-      if (state.data?.status === "stopped") message("Run stopped at the review gate.");
-      else message("Stopping this run at the current review gate.", "stop");
+      if (state.data?.status === "stopped") done("Run ended at the review.");
+      else message("Ending this run at the current review.", "stop", "info");
     })
       .catch(error=>{button.disabled=false;message(error.message);});
   }
@@ -1204,7 +1344,7 @@ $("core-panel").addEventListener("change",event=>{
     }
   }
 });
-$("core-panel").addEventListener("click",event=>{
+$("draft-bar").addEventListener("click",event=>{
   if (event.target.id==="reset-draft"&&hasDraft()) {
     const saved=currentConcept()?.artifact.parameters;
     setDraft(Object.fromEntries(Object.keys(state.draft).map(key=>[key,saved[key]])));
@@ -1222,33 +1362,44 @@ $("fit").addEventListener("click",()=>{
   renderCanvas();
   viewer?.setView(state.camera);
   pressed("view",state.camera);
-  $("camera-menu").open=false;
-  $("camera-menu").querySelector("summary").focus();
 });
 $("register").addEventListener("click",()=>{
-  if (viewer?.register()) { blueprint=String(Date.now());message("Outline registered for this concept."); }
+  if (blueprint) { viewer.clearBlueprint(); blueprint = ""; }
+  else if (viewer?.register()) {
+    blueprint=String(Date.now());
+    done("Outline kept. Change a dimension to see what moves.");
+  }
+  controls();
 });
 $("chat-toggle").addEventListener("click",()=>setChat($("chat").hidden));
 $("chat-close").addEventListener("click",()=>setChat(false));
-$("design-toggle").addEventListener("click",()=>{
-  if (state.drawer&&state.stage!=="M8") closeDrawer();
-  else setDrawer("M4", "design-toggle");
+$("run-select").addEventListener("change",event=>{
+  if (keepDraft()) { event.currentTarget.value = state.run; return; }
+  newEntry();
+  selectRun(event.currentTarget.value).catch(error=>message(error.message));
 });
-$("physics-toggle").addEventListener("click",()=>{
-  if (state.drawer&&state.stage==="M8") closeDrawer();
-  else setDrawer("M8", "physics-toggle");
+$("run-new").addEventListener("click",openRunDialog);
+$("run-form").addEventListener("submit",event=>{event.preventDefault();solve();});
+$("notice-close").addEventListener("click",()=>message());
+$("help-open").addEventListener("click",()=>$("help-dialog").showModal());
+$("help-stages").innerHTML = Object.entries(STAGES).filter(([id]) => id !== "audit").map(([id, [title,, text]]) =>
+  "<div><dt>" + id + " " + escapeHtml(title) + "</dt><dd>" + escapeHtml(text) + "</dd></div>").join("");
+window.addEventListener("popstate",()=>{
+  const asked = new URLSearchParams(location.search), stage = asked.get("stage"), run = asked.get("run");
+  if (run && run !== state.run && keepDraft()) { newEntry(); saveAddress(); return; }
+  state.drawer = Boolean(STAGES[stage]);
+  if (state.drawer) state.stage = stage;
+  if (run && run !== state.run) selectRun(run).catch(error=>message(error.message));
+  else render();
 });
-$("design-close").addEventListener("click",()=>closeDrawer());
-$("run-select").addEventListener("change",event=>selectRun(event.currentTarget.value).catch(error=>message(error.message)));
-$("run-new").addEventListener("click",solve);
+window.addEventListener("beforeunload",event=>{ if (hasDraft() || dfmeaDrafts.size) event.preventDefault(); });
 $("chat-form").addEventListener("submit",event=>{event.preventDefault();sendChat();});
 $("chat-input").addEventListener("keydown",event=>{
   if (event.key==="Enter"&&!event.shiftKey&&!event.isComposing) {event.preventDefault();sendChat();}
 });
 document.addEventListener("keydown",event=>{
-  if (event.key!=="Escape") return;
+  if (event.key!=="Escape" || document.querySelector("dialog[open]")) return;
   if (!$("chat").hidden) setChat(false);
-  else if (state.drawer) closeDrawer();
   else if ($("camera-menu").open) {
     $("camera-menu").open=false;
     $("camera-menu").querySelector("summary").focus();
@@ -1262,7 +1413,6 @@ document.addEventListener("input", event => {
   }
   if (event.target.id !== "rtm-search") return;
   rtmQuery = event.target.value;
-  rtmShowAll = false;
   filterRtm();
 });
 async function changeSolveQueue(body, button) {
@@ -1280,7 +1430,7 @@ async function changeSolveQueue(body, button) {
         if (!display?.contains(document.activeElement)) $("stage-title")?.focus();
       }
       nextPoll = 0;
-      message(body.action === "cancel" ? "Cancellation requested." :
+      done(body.action === "cancel" ? "Cancellation requested." :
         body.action === "resume" ? "Resumed the unfinished cases." : "CalculiX queue started.");
     }
   } catch (error) {
@@ -1301,7 +1451,7 @@ async function saveWorkingLoadArtifact(route, body, button, notice) {
       await selectRun(run, false);
       renderDrawer();
       $("stage-title")?.focus();
-      message(notice);
+      done(notice);
     }
   } catch (error) {
     message(error.message);
@@ -1342,7 +1492,7 @@ document.addEventListener("submit", async event => {
       await selectRun(run, false);
       renderDrawer();
       if (state.stage === "M6") $("dfmea-review-title")?.focus();
-      message("Saved " + body.item_id + " review.");
+      done("Saved " + body.item_id + " review.");
     }
   } catch (error) { message(error.message); }
   finally { busy = button.disabled = false; controls(); }
@@ -1350,8 +1500,7 @@ document.addEventListener("submit", async event => {
 document.addEventListener("change", event => {
   if (event.target.id === "rtm-status") {
     rtmStatus = event.target.value;
-    rtmShowAll = false;
-    filterRtm();
+      filterRtm();
     return;
   }
   const form = event.target.closest("#evidence-form");
@@ -1412,7 +1561,7 @@ document.addEventListener("submit", async event => {
       await selectRun(run, false);
       renderDrawer();
       if (state.stage === "M7") $("rtm-evidence-title")?.focus();
-      message(record.closes_requirement ? "Requirement sign-off saved." :
+      done(record.closes_requirement ? "Requirement sign-off saved." :
         "Evidence saved · " + record.outcome.toLowerCase().replaceAll("_", " "));
     }
   } catch (error) {
@@ -1430,11 +1579,11 @@ document.addEventListener("submit",async event=>{
   const url=base();
   try {
     const reviews=await api(url+"/review",{...data,stage:state.stage});
-    if (url===base()) {state.data.reviews=reviews;renderDrawer();message("Engineer review recorded.");}
+    if (url===base()) {state.data.reviews=reviews;renderDrawer();done("Engineer review recorded.");}
   } catch (error) {message(error.message);}
 });
 api("/api/project").then(project=>{
-  $("chat-provider").textContent=project.assistant.model;
+  $("chat-provider").textContent="Set to use " + project.assistant.model;
   $("project-select").replaceChildren(...project.projects.map(item=>new Option(item.name,item.id,false,item.id===project.default)));
   for (const [folder,reason] of Object.entries(project.project_problems)) {
     const option=new Option(folder+" (cannot load)",""); option.disabled=true; option.title=reason;
