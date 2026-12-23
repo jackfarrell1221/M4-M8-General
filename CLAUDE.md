@@ -23,7 +23,7 @@ uv run --no-sync python -m unittest discover -s tests                  # full su
 uv run --no-sync python -m scripts.run_c5_example --out runs/<name>    # M4 to M8 for C5, no solves
 uv run --no-sync python -m scripts.compare_c5_baseline runs/<name>     # must report MATCH
 uv run --no-sync python -m scripts.compare_general_baseline runs/<name> # C1 to C5 and the C5 run files
-uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>  # any project
+uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>  # any project. This one is invented, for software tests only
 uv run --no-sync python -m scripts.run_project seat_riser --all-concepts --solve all --fast --out runs/<name>  # ask first: solves, about 15 minutes
 uv run --no-sync python -m scripts.mesh_check runs/<name> --size 1.35     # ask first: solves, repeats the linear and modal cases
 uv run --no-sync python -m workbench.server                            # http://127.0.0.1:8876

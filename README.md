@@ -2,7 +2,7 @@
 
 VAIPER takes a stamped or sheet-metal bracket from its requirements to 3D concepts, a screened choice, a risk list (DFMEA), a test plan and ready-to-run CalculiX models. These are modules M4 to M8. Tools compute every number, checks decide, and an engineer approves.
 
-The worked example is the rear-inboard foot of a driver-seat riser, from the requirements document `SRB-REQ-001` Rev B. A second project, a plain L-bracket with made-up values, shows that the same code runs another part.
+The part is the rear-inboard foot of a driver-seat riser. Its requirements come only from the received RFQ, `SRB-REQ-001` Rev B. Where the RFQ gives no value, **Sources** marks ours "Not from the RFQ".
 
 ![C7b, the main concept, beside C7](docs/general/c7-before-after.png)
 
@@ -16,7 +16,7 @@ uv run --no-sync python -m scripts.example_runs
 uv run --no-sync python -m workbench.server
 ```
 
-Then open http://127.0.0.1:8876. The first command downloads the CAD and meshing libraries, so it can take a few minutes. The second unpacks three saved runs, so there is something to look at straight away. Leave the third running while you use the page.
+Then open http://127.0.0.1:8876. The first command downloads the CAD and meshing libraries, so it can take a few minutes. The second unpacks four saved runs, so there is something to look at straight away. Leave the third running while you use the page.
 
 No AI model is needed. CalculiX is needed only to solve new cases, not to view the saved results: `uv run --no-sync python -m scripts.setup_calculix` installs it on Windows.
 
@@ -27,10 +27,11 @@ Choose a run in the list at the top of the page. **Guide**, at the top right, ex
 | Run | What it shows |
 |---|---|
 | `c7b-full` | C7b, the main concept, with all 8 load cases solved |
+| `c7b-thin` | C7b in 2.85 mm sheet, solved. The RFQ asks for minimum thickness. The 2.85 mm is our assumption |
 | `c8-nominal` | C8, the same foot as a bent strip with two welded side plates, solved |
 | `all-concepts` | All 9 concepts compared in **M5 Screening**, not solved |
 
-The bar under the header opens each stage from M4 to M8, and **Sources** lists where each input comes from. The raw CalculiX output is left out of these runs, because it is over 500 MB for each solved run. See [the example notes](examples/seat_riser/README.md).
+The bar under the header opens each stage from M4 to M8, and **Sources** lists where each input comes from. The raw CalculiX output is left out of these runs, because it is over 200 MB for each solved run. See [the example notes](examples/seat_riser/README.md).
 
 ## Where the project stands
 
@@ -76,13 +77,13 @@ uv run --no-sync streamlit run app.py
 uv run --no-sync python -m unittest discover -s tests -v
 ```
 
-### Run another project
+### Run from the command line
 
 ```powershell
-uv run --no-sync python -m scripts.run_project equipment_bracket --out runs/<name>
+uv run --no-sync python -m scripts.run_project seat_riser --out runs/<name>
 ```
 
-This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the part in the window that **Run M4–M8…** opens. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A shape that no template covers is described as flat panels, bends and holes in the family pack, without code: see [Add a bracket](docs/general/ADD_A_BRACKET.md).
+This runs M4 to M8 without solving. Add `--solve <case ID>` to run one CalculiX case. In the workbench, choose the part in the window that **Run M4–M8…** opens. To add a bracket of the same family, copy a folder in `projects/` and edit its files. A project marked `test_only` is invented data for the software tests, and the workbench does not offer it. A shape that no template covers is described as flat panels, bends and holes in the family pack, without code: see [Add a bracket](docs/general/ADD_A_BRACKET.md).
 
 ### AI drafts
 

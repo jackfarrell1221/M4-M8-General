@@ -4,9 +4,21 @@
 
 **In short:** the main bracket is now C7b, not C5. One versioned format changed, the test plan, and the older M9 reads it. Code that loads concept parameters with the older Python model will fail.
 
+## What it is based on
+
+Only the received RFQ, `SRB-REQ-001` Rev B. Where the RFQ gives no value, the pipeline uses one of ours, and **Sources** in the workbench marks it "Not from the RFQ". The ones that matter most to you:
+
+| Our value | What the RFQ says |
+|---|---|
+| 10 mm clamp radius at each bolt | Names the M10 bolt, not its head or washer |
+| 2.85 mm as the thinnest 3.2 mm sheet | Asks for minimum thickness, without a number. Ours is from IS 1852 |
+| 45 degree direction of the 13 kN belt load in LC4 | Forward and upward along the belt line, without an angle |
+
+Not covered yet: the RFQ's price and tooling requirements, SRB-CST-002 and SRB-CST-003.
+
 ## Get it
 
-Clone `main`, follow the set-up in the [README](../README.md), then run `uv run --no-sync python -m scripts.example_runs`. This unpacks three runs into `runs/`: `c7b-full` (main concept, solved), `c8-nominal` (alternative, solved) and `all-concepts` (not solved).
+Clone `main`, follow the set-up in the [README](../README.md), then run `uv run --no-sync python -m scripts.example_runs`. This unpacks four runs into `runs/`: `c7b-full` (main concept in 3.2 mm sheet, solved), `c7b-thin` (the same in 2.85 mm sheet, solved), `c8-nominal` (alternative, solved) and `all-concepts` (not solved).
 
 ## Every output file in a run
 
@@ -43,7 +55,7 @@ Two inputs also changed, so do not compare C7b with old C5 results as if only th
 ## Solver files
 
 - **In the repository:** CAD, mesh, node sets, all 8 decks and the values read from the solver. That is enough to run M9's report or to solve again.
-- **Not in the repository:** raw `.dat` files, 326 MB for C7b and 237 MB for C8. Jack can copy them. You need them only to read raw output yourself.
+- **Not in the repository:** raw `.dat` files, 326 MB for `c7b-full` and 237 MB for `c8-nominal`. Jack can copy them. You need them only to read raw output yourself.
 - **Not kept at all:** `.frd` files, the full stress and displacement fields. For those, solve again: `uv run --no-sync python -m scripts.run_project seat_riser --solve all --fast --out runs/<name>`. CalculiX set-up is in the README.
 
 ## Limits to respect
@@ -51,7 +63,7 @@ Two inputs also changed, so do not compare C7b with old C5 results as if only th
 - **LC1, LC2, LC4 and LC7 are screening only.** `m9_report.json` does contain stresses for them, from a model that cannot yield. Never report them as strength results.
 - **A missing result is not a pass.** Permanent set reads 0.0 mm but is `NOT_EVALUATED`, so the working-load case is `INCOMPLETE`.
 - **The first mode is also screening.** It is for a single foot, and the 20 Hz limit applies to the whole seat.
-- **The saved runs use 3.2 mm sheet.** At 2.85 mm, the assumed thinnest, C7b's first mode is 20.6 Hz against 20 Hz. Add `--assume-thickness 2.85` to the command above to build that case.
+- **Use `c7b-thin` for checks at minimum thickness (SRB-MAT-008).** Its first mode is 20.6 Hz against 20 Hz. `c7b-full` and `c8-nominal` use 3.2 mm sheet. The concept in `c7b-thin` is named `C7b_sloped_L_3p2_at_2p85`.
 - **C7b may change to C8** if welded side plates are allowed. C7b is not shown to be stampable from one sheet.
 - **No stage has engineer approval yet** in the saved runs, and the DFMEA ratings are incomplete.
 

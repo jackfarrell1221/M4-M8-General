@@ -54,6 +54,8 @@ class Record(Strict):
 class BasisFile(Strict):
     sources: dict[str, Source] = Field(default_factory=dict)
     items: dict[str, Record] = Field(default_factory=dict)
+    # Items whose value the part's requirements document does not give, and why the pipeline has one. Project file only.
+    not_from_document: dict[str, str] = Field(default_factory=dict)
 
 
 class Item(Strict):
@@ -74,7 +76,8 @@ def read_basis(project: Project) -> BasisFile:
         file = parse(BasisFile, read_yaml(path), path)
         if repeated := sorted(merged.sources.keys() & file.sources.keys()):
             raise ConfigError(f"{path}: source '{repeated[0]}' is already in the family pack.")
-        merged = BasisFile(sources={**merged.sources, **file.sources}, items={**merged.items, **file.items})
+        merged = BasisFile(sources={**merged.sources, **file.sources}, items={**merged.items, **file.items},
+                           not_from_document={**merged.not_from_document, **file.not_from_document})
         for item_id, record in file.items.items():
             if unknown := [name for name in record.sources if name not in merged.sources]:
                 raise ConfigError(f"{path}: items.{item_id}: unknown source '{unknown[0]}'.")
@@ -186,6 +189,7 @@ def basis_report(project: Project) -> dict:
             **item.model_dump(), "level": level_of(record, basis.sources),
             "says": record.says if record else "",
             "gap": record.gap if record else "Nobody has recorded where this comes from.",
+            "not_from_document": basis.not_from_document.get(item.id, ""),
             "differs": record.differs if record else "", "fit": record.fit if record else None,
             "assumed": [{"id": key, "basis": project.wording.assumptions[key].basis} for key in record.assumptions]
             if record and project.wording else [],

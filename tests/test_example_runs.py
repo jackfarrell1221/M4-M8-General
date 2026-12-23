@@ -10,7 +10,7 @@ from scripts.example_runs import EXAMPLES, unpack
 class ExampleRunTests(unittest.TestCase):
     def test_solved_examples_open_with_current_results(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name in ("c7b-full", "c8-nominal"):
+            for name in ("c7b-full", "c7b-thin", "c8-nominal"):
                 run = unpack(EXAMPLES / f"{name}.zip", Path(folder))
                 records = evidence_view(run, *read_plan(run))["records"]
                 records = list(records.values()) if isinstance(records, dict) else records

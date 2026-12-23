@@ -198,6 +198,7 @@ class ProjectFile(Strict):
     requirement_wording: str | None = None   # the source document's own text, shown and never used as an input
     cae_sop: str
     concept_group: str
+    test_only: bool = False                  # an invented part that only tests the software; the workbench does not offer it
     data_policy: Literal["local_only", "cloud_allowed"] = "local_only"   # where part data may be sent
     material: Material
     parameters: dict[str, ProjectParameter] = Field(default_factory=dict)
@@ -527,6 +528,12 @@ def available_projects(root: Path = PROJECTS) -> tuple[list[Project], dict[str, 
         except (ValueError, OSError) as exc:
             problems[path.parent.name] = str(exc)
     return projects, problems
+
+
+def offered_projects() -> tuple[list[Project], dict[str, str]]:
+    """The projects the workbench offers: all that load, without the ones that only test the software."""
+    projects, problems = available_projects()
+    return [project for project in projects if not project.spec.test_only], problems
 
 
 def source_files() -> list[Path]:

@@ -19,7 +19,7 @@ from pathlib import Path
 from threading import Lock, RLock
 from urllib.parse import unquote, urlsplit
 
-from core.project import APPROVED_LINES, PROJECTS, available_projects, load_project, run_project
+from core.project import APPROVED_LINES, PROJECTS, load_project, offered_projects, run_project
 from modules.basis_report import run_checks
 from modules.m6_dfmea.review import DfmeaReviewSubmission, linked_evidence, make_review, propose_review_ratings
 from modules.m7_dvp.evidence import EvidenceSubmission, evidence_view, is_working_load, read_plan, record_report, solve_and_record
@@ -473,7 +473,7 @@ class WorkbenchServer(ThreadingHTTPServer):
             request.update(project=project.id, parent=parent.name, concept=concept, instruction=instruction, parameters=parameters)
         else:
             chosen = body.get("project", load_project().id)
-            if chosen not in {project.id for project in available_projects()[0]}:
+            if chosen not in {project.id for project in offered_projects()[0]}:
                 raise ValueError("Choose one of the installed projects.")
             request["project"] = chosen
         run_id = "run-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
@@ -768,7 +768,7 @@ class Handler(BaseHTTPRequestHandler):
             elif parts == ["api", "project"]:
                 from modules.m8_cae_prep.ccx_runner import find_ccx_binary
 
-                projects, problems = available_projects()
+                projects, problems = offered_projects()
                 self.send_json({
                     "projects": [{"id": project.id, "name": project.spec.name} for project in projects],
                     "project_problems": problems,

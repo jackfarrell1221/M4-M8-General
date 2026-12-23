@@ -22,10 +22,10 @@ function sourceText(source) {
   return "<li>" + title + ' <span class="draft-note">(' + escapeHtml(source.kind.replaceAll("_", " ") + ", " + READ[source.read]) + ")</span></li>";
 }
 function itemRow(item) {
-  const missing = [item.differs, item.gap, item.assumed.length &&
+  const missing = [item.not_from_document, item.differs, item.gap, item.assumed.length &&
     "The requirements document calls this assumed (" + item.assumed.map(entry => entry.id).join(", ") + ")."].filter(Boolean);
   return '<tr><th scope="row">' + escapeHtml(item.name) + (item.value ? '<br><span class="draft-note">' + escapeHtml(item.value) + "</span>" : "") +
-    "</th><td>" + badge(item.level) + "</td><td>" + escapeHtml(item.says) +
+    (item.not_from_document ? '<br><span class="pill warn">Not from the RFQ</span>' : "") + "</th><td>" + badge(item.level) + "</td><td>" + escapeHtml(item.says) +
     (item.sources.length ? "<ul>" + item.sources.map(sourceText).join("") + "</ul>" : "") + "</td><td>" + missing.map(escapeHtml).join("<br>") + "</td></tr>";
 }
 function render() {
@@ -35,6 +35,7 @@ function render() {
   $("basis").innerHTML = '<article class="card"><h2>Where the inputs for ' + escapeHtml(report.project_name) + " come from</h2>" +
     "<p>Every limit, load, rule and starting value, and how well a source supports it. This page is not an approval, and it changes no result.</p>" +
     "<p><strong>" + escapeHtml(report.levels.BACKED) + "</strong> means that a standard, a regulation, steel-maker data, a measured study, a field record or a handbook was opened, covers this very item, and the value is not an assumption.</p>" +
+    (report.items.some(item => item.not_from_document) ? "<p><strong>Not from the RFQ</strong> marks a value that the received requirements document does not give.</p>" : "") +
     '<div class="basis-filters" role="group" aria-label="Show items">' + choice("", "All", report.items.length) + levels.map(level =>
       [level, report.items.filter(item => item.level === level).length]).filter(([, count]) => count).map(([level, count]) => choice(level, report.levels[level], count)).join("") + "</div>" +
     '<nav class="basis-jump" aria-label="Stages">' + modules.map(([module, name]) => '<a href="#' + module + '">' + escapeHtml(module + " " + name) + "</a>").join("") + "</nav></article>" +

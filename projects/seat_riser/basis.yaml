@@ -26,6 +26,33 @@ sources:
   din6921: {title: "DIN 6921, M10 flange bolt sizes", kind: standard, read: extract, link: "https://fasten.it/norms/norm/din_6921"}
   seat_example_fmea: {title: Seat-frame bracket FMEA example with an under-formed bend, kind: guide, read: full, link: "https://www.orbitaljump.com/fmea-analysis/blog/calculating-rpn-in-fmea"}
 
+# Values that SRB-REQ-001 Rev B, the received RFQ, does not give. Shown as "Not from the RFQ".
+not_from_document:
+  rule.weld_nut_to_edge: "The RFQ gives no distance from the weld nut to an edge, and no nut size. 3 mm and 17 mm across flats are ours."
+  rule.weld_length: "The RFQ allows welding only for the nuts (SRB-MFG-001). This rule applies only to C8."
+  screen.weights: "The RFQ sets no weights. They change the ranking, not a pass or fail."
+  screen.structural_weights: "The RFQ sets no weights. They change the ranking, not a pass or fail."
+  screen.mass_headroom: "The RFQ sets no scoring. It changes the ranking, not a pass or fail."
+  screen.stress_points: "The RFQ sets no scoring. It changes the ranking, not a pass or fail."
+  screen.mesh_sensitivity: "The RFQ sets no mesh."
+  screen.coarse_model: "The RFQ sets no screening method."
+  screen.ranking_check: "The RFQ sets no ranking. The 4% band is ours."
+  dfmea.failure_mode_search: "The RFQ lists no failure modes. Ours were written against its requirements."
+  dfmea.rating_scales: "The RFQ names the AIAG and VDA handbook (SRB-QUA-006) but gives no ratings. Every severity number and starting rating is ours."
+  load.LC4: "The RFQ gives 13 kN along the belt line plus the seat's share, without an angle. The 45 degree direction is ours."
+  load.PER_STIFF: "The RFQ gives the stiffness limits but no test force. The 1 kN force is ours."
+  test.DVP-M18-CORRELATION: "This test is not in the RFQ's list of 19 activities."
+  test.weld_inspection: "The RFQ has no structural welds, so no test for them. It applies only to C8."
+  cae.element: "The RFQ sets no element type."
+  cae.mesh_size: "The RFQ sets no mesh."
+  cae.hole_elements: "The RFQ sets no mesh."
+  cae.bend_elements: "The RFQ sets no mesh."
+  cae.thickness_elements: "The RFQ sets no mesh."
+  cae.quality: "The RFQ sets no mesh limits."
+  cae.bolt_clamp: "The RFQ names the M10 bolt but no head or washer. The 10 mm radius is ours."
+  cae.material: "The RFQ gives the yield strength, E and Poisson's ratio. The density, 7,850 kg/m3, is ours."
+  cae.thickness: "The RFQ asks for minimum thickness (SRB-MAT-008) but gives no number. 2.85 mm for 3.2 mm sheet comes from IS 1852."
+
 items:
   # M4 and M5: limits
   limit.thickness: {fit: similar, sources: [song_2021], says: "Real seat frame brackets were 2.3 to 3.0 mm thick. Our range is 2.0 to 3.2 mm.", assumptions: [A19]}

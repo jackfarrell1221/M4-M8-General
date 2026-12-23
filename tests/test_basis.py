@@ -17,13 +17,14 @@ import yaml
 from core.basis import NAME, Record, Source, basis_report, level_of, project_items, read_basis
 from core.family import ConfigError
 from core.project import PROJECTS, available_projects, load_project
-from modules.basis_report import format_basis, run_checks, write_run_basis
+from modules.basis_report import JSON_NAME, format_basis, run_checks, write_run_basis
 from modules.m5_screening.scoring import check_ranking, criterion_weights, smallest_flip
 from modules.m6_dfmea.dfmea_generator import calculate_action_priority
 from modules.m6_dfmea.priority_table import published_priority, starting_priorities
 from modules.m7_dvp.samples import sample_check, samples_needed, shown_reliability
 from schemas.pipeline import ConceptScore, ScreeningResult
 from scripts.export_priority_table import PAGE, priority_page
+from workbench.basis_view import run_basis
 
 
 def source(kind="standard", read="full"):
@@ -106,6 +107,27 @@ class ProjectBasisTests(unittest.TestCase):
         rows = {row["id"]: row for row in basis_report(project)["items"]}
         self.assertEqual(rows["cae.bolt_clamp"]["level"], "PARTLY")
         self.assertIn("M10 washer", rows["cae.bolt_clamp"]["says"])
+
+    def test_values_the_document_does_not_give_are_marked(self):
+        project = load_project("seat_riser")
+        marked = read_basis(project).not_from_document
+        self.assertEqual(set(marked) - {item.id for item in project_items(project)}, set())
+        rows = {row["id"]: row for row in basis_report(project)["items"]}
+        self.assertIn("washer", rows["cae.bolt_clamp"]["not_from_document"])
+        self.assertEqual(rows["limit.first_mode"]["not_from_document"], "")
+        self.assertIn("**Not from the RFQ.**", format_basis(basis_report(project)))
+
+    def test_an_older_run_is_marked_only_where_its_value_is_unchanged(self):
+        report = basis_report(load_project("seat_riser"))
+        for row in report["items"]:
+            del row["not_from_document"]
+            if row["id"] == "cae.bolt_clamp":
+                row["value"] = "12 mm radius"
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / JSON_NAME).write_text(json.dumps(report), encoding="utf-8")
+            rows = {row["id"]: row for row in run_basis(Path(folder))["items"]}
+        self.assertEqual(rows["cae.bolt_clamp"]["not_from_document"], "")
+        self.assertTrue(rows["load.LC4"]["not_from_document"])
 
     def test_the_documents_own_assumption_is_shown(self):
         rows = {row["id"]: row for row in basis_report(load_project("seat_riser"))["items"]}

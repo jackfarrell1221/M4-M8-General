@@ -489,3 +489,14 @@ Jack asked for a review of the workbench screens and approved the new version. O
 - **Checked:** all 297 tests, and one gated run of the equipment bracket through every approval in the browser. **Not checked:** the buttons that start a CalculiX solve.
 - **Fixed the same day:** the M5 ranking note could read "31% to -0%". A failed report for a whole activity now shows Failed on each criterion row that has no report of its own. A pass for a whole activity still does not pass a criterion.
 - **Fixed the same day:** `run_c5_example` and `run_project --saved-inputs` crashed while writing the sources page, the last file of a run, because the saved inputs leave out DFMEA-11 to 14. The page now lists only the modes those inputs kept. The full tests had missed it, because none wrote that page with saved inputs. One does now.
+
+## 21. Seat-only version, 23 December 2026
+
+Jack asked for the work to rest only on the RFQ they received, and confirmed that it is `SRB-REQ-001` Rev B. Jack checked this version and approved it for `main` the same day. No input value, limit or saved result changed, and nothing was solved.
+
+- **Checked:** `inputs/srb_req_001.json` is the same file as at the starting point, and the wording file matches the document. The replacement RFQ drafted on 22 December 2026 was never used.
+- **Test bracket:** `projects/equipment_bracket` has `test_only: true`. The workbench does not offer it. The software tests and the command line still use it.
+- **Sources:** `not_from_document` in the seat's `basis.yaml` lists each item whose value the RFQ does not give. Sources, `engineering_basis.md` and `ENGINEERING_BASIS_SEAT_RISER.md` show it as "Not from the RFQ".
+- **Example:** `c7b-thin`, the run at 2.85 mm, is now in `examples/seat_riser/`.
+- **Open:** SRB-CST-002 and SRB-CST-003 are not in the pipeline. The document says it was written from a 2-page customer RFQ, and tags 13 of its 96 requirements to it. Those 2 pages are not on file.
+- **Run:** all 303 tests pass. The C5 rebuild reports MATCH in both comparisons, without solving.

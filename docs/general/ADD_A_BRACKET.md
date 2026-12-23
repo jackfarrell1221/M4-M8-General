@@ -52,7 +52,7 @@ Raise `version` in `family.yaml` when the pack changes, and `family_version` in 
 
 ## 2. Make the project
 
-Copy `projects/equipment_bracket/` and edit its files. Point each interface at a hole or face tag of the new shape, choose the forming rules, and list the concepts. Every value needs a source. Mark the ones that have none as assumptions.
+Copy `projects/equipment_bracket/` and edit its files. That project is invented and only tests the software, so replace every value and delete `test_only: true`, or the workbench will not offer the part. Point each interface at a hole or face tag of the new shape, choose the forming rules, and list the concepts. Every value needs a source. Mark the ones that have none as assumptions.
 
 - List `relief_width`, `relief_depth` and `weld_length` in `dfm.rules` for a shape that has them. A feature that no rule covers does not pass M4.
 - For a shape with welds, list the three weld failure modes and `weld_inspection` from the pack. `needs: weld` keeps them out of a concept without welds. M6 stops if a concept has welds and the project lists no weld mode.

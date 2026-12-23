@@ -7,10 +7,11 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from core.family import FAMILIES, ConfigError
-from core.project import PROJECTS, available_projects, load_project, run_project, source_files
+from core.project import PROJECTS, available_projects, load_project, offered_projects, run_project, source_files
 from modules.m4_concepts.nl_editor import parse_parameter_instruction
 from orchestrator import hash_files
 from schemas.pipeline import ConceptParameters
+from workbench.basis_view import basis_choices
 from workbench.project_view import project_view
 
 SEAT = PROJECTS / "seat_riser" / "project.yaml"
@@ -48,6 +49,11 @@ class TestProjectLoader(unittest.TestCase):
         self.assertEqual([project.id for project in projects], ["seat_riser"])
         self.assertEqual(sorted(problems), ["copied", "typo"])
         self.assertIn("id", problems["copied"])
+
+    def test_a_test_only_project_loads_but_is_not_offered(self):
+        self.assertIn("equipment_bracket", [project.id for project in available_projects()[0]])
+        self.assertEqual([project.id for project in offered_projects()[0]], ["seat_riser"])
+        self.assertEqual([item["label"] for item in basis_choices(Path("no-such-folder"))], ["Driver-seat riser foot"])
 
     def test_default_project_keeps_the_five_reference_concepts(self):
         reference = [item["artifact"]["parameters"] for item in json.loads(REFERENCE.read_text(encoding="utf-8"))["m4"]]

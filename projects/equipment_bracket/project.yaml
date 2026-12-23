@@ -3,6 +3,7 @@
 # The concept ID and document ID carry the word ASSUMPTION, so every output file shows it.
 id: equipment_bracket
 name: Control-unit bracket (ASSUMPTION)
+test_only: true      # the workbench does not offer it. It does not come from the received RFQ.
 family: formed_bolted_bracket
 family_version: 0.2.0
 requirements: projects/equipment_bracket/requirements.json
