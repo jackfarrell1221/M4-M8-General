@@ -40,7 +40,7 @@ class ProductionCheckTests(unittest.TestCase):
 
     def test_the_feet_in_the_project(self):
         expected = {"C3_flanged_L_2p5": ["NOT_EVALUATED", "NOT_EVALUATED"], "C7b_sloped_L_3p2": ["FAIL", "FAIL"],
-                    "C8_side_plates_3p2": ["FAIL", "PASS"]}
+                    "C8_side_plates_3p2": ["FAIL", "PASS"], "C9_side_plates_roomy_3p2": ["FAIL", "PASS"]}
         for concept in self.project.concepts():
             if concept.concept_id in expected:
                 self.assertEqual(self.checks(concept)[1], expected[concept.concept_id], concept.concept_id)

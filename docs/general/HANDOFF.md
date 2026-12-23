@@ -475,7 +475,7 @@ Jack approved removing old results to free space. The C6 and C7 solver runs (`c6
 
 - The workbench side panels were blank for C7b and C8, because some of their dimensions had no slider range. Both are fixed, and a test checks every shape.
 - `DFMEA_PRIORITY_TABLE.md` shows the priority table for review (`python -m scripts.export_priority_table`). A third copy, on fmearatings.com, differs in 14 of 100 cells and would make DFMEA-05 to 10 High instead of Medium. **Open:** check the table against the licensed handbook.
-- `ENGINEERING_BASIS_SEAT_RISER.md` is a copy of the 91 inputs and their sources, from the run `all-concepts` (no solves).
+- `ENGINEERING_BASIS_SEAT_RISER.md` is a copy of the 91 inputs and their sources, from the run `all-concepts` (no solves). It shows the M5 scoring from before section 21.
 - The workbench now names each saved run, shows the CalculiX results beside their limits on the first screen and in **Physics**, and explains the empty Drafts page.
 - `examples/seat_riser/` holds three saved runs without the raw solver output. `python -m scripts.example_runs` unpacks them. The README is the set-up guide.
 
@@ -535,13 +535,27 @@ Jack asked to fix what the M9 to M13 report showed. The branch is not merged. No
 | Lightest found | 259.5 / 287.1 g | 0 | 20.07 Hz | **19.83 Hz, fails** |
 | Stiffest found | 271.0 / 299.8 g | 0 | 20.24 Hz | **19.80 Hz, fails** |
 
-Room for the press takes away the room on the first mode, so no new concept was added. The one-foot 20 Hz check is the limit that decides. `SRB-PER-006` sets 20 Hz for the seat on its brackets, so whether it applies to one foot is a question for the customer.
+Room for the press takes away the room on the first mode, so none of them is clearly better than C8. The one-foot 20 Hz check is the limit that decides. `SRB-PER-006` sets 20 Hz for the seat on its brackets, so whether it applies to one foot is a question for the customer.
+
+**C9 (`C9_side_plates_roomy_3p2`) is the lightest of these.** Jack asked for it on 23 December 2026 as a second option beside C8. It replaces nothing, and C7b stays the main concept.
+
+| Coarse M5 result for one foot | C8, 3.2 mm | C9, 3.2 mm | C8, 2.85 mm | C9, 2.85 mm | Limit |
+|---|---|---|---|---|---|
+| Mass | 258.3 g | 259.5 g | 230.8 g | 231.9 g | at most 300 |
+| First mode | 23.9 Hz | 23.3 Hz | 20.5 Hz | 20.1 Hz | at least 20 |
+| Vertical stiffness | 10.1 kN/mm | 9.0 kN/mm | 7.3 kN/mm | 6.7 kN/mm | at least 5 |
+| Fore-aft stiffness | 6.6 kN/mm | 6.4 kN/mm | 4.8 kN/mm | 4.8 kN/mm | at least 2 |
+| Score | 50.6 | 47.7 | 40.2 | 33.5 | |
+
+- C8 and C9 were both prepared through M8 at both thicknesses. All 8 decks of each run pass the preflight check, and the runs are exploratory, because both feet fail the one-sheet check.
+- The C8 decks are the same as the ones already solved in section 17, apart from comment lines, so those CalculiX results still hold.
+- **No C9 case has been solved.** Its weld sizes and strength are not checked either.
 
 **M5 scoring changed for the seat project.** The old weights were typed in with no recorded reason, and 56% of the score was the same for every passing concept.
 
 - Points now run from 0 on a limit to 100 at 50% inside it, the same way for mass, stress, stiffness and first mode. 50% is the scale the mass points already had. Passing the forming rules earns nothing, because every ranked concept passes them.
 - The weights come from an order of importance in `project.yaml` (`screening.scoring`), by comparing every pair. Jack set the order on 23 December 2026: first mode 44%, mass 31%, stiffness 19%, stress 6%. A project without a named engineer is marked provisional.
-- C7b scores 51.3 at 3.2 mm and 41.6 at 2.85 mm. The old method gave 77.7 and 83.0, so it preferred the riskier thin sheet. C8 scores 50.6 and 40.4.
+- C7b scores 51.3 at 3.2 mm and 41.1 at 2.85 mm. The old method gave 77.7 and 83.0, so it preferred the riskier thin sheet. C8 scores 50.6 and 40.2.
 - C7b leads C8 and C7 in all 24 strict orders of the four factors, but C8 is within 4%. These scores leave out the failed M4 checks.
 - The equipment bracket and the saved C5 inputs keep the old method.
 

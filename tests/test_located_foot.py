@@ -125,6 +125,16 @@ class LocatedFootTests(unittest.TestCase):
         for tag in ("floor_mount_hole", "track_mount_hole"):
             self.assertAlmostEqual(features[tag]["measures"]["tool_mm"], 16.1)
 
+    def test_the_roomier_welded_foot_has_room_on_every_forming_rule(self):
+        foot = next(item for item in self.project.concepts() if item.concept_id == "C9_side_plates_roomy_3p2")
+        with tempfile.TemporaryDirectory() as directory:
+            nominal, dfm = generate_concept(foot, Path(directory), project=self.project)
+            thin = generate_concept(at_thickness(self.project, foot, 2.85), Path(directory), project=self.project)
+            score = screen_concepts([thin], Path(directory) / "m5", project=self.project).scores[0]
+        self.assertFalse([item for item in dfm.warnings if "to spare" in item])
+        self.assertEqual((dfm.violations, thin[1].violations, failed(score)), ([], [], [ONE_SHEET]))
+        self.assertLess(2 * nominal.mass_g - thin[0].mass_g, 300.0)
+
 
 if __name__ == "__main__":
     unittest.main()
