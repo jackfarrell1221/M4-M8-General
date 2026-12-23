@@ -76,6 +76,18 @@ class ProjectBasisTests(unittest.TestCase):
                 self.assertEqual(len({row["id"] for row in report["items"]}), len(report["items"]))
                 self.assertEqual(sum(sum(count.values()) for count in report["counts"].values()), len(report["items"]))
 
+    def test_saved_inputs_list_only_the_failure_modes_they_kept(self):
+        project = load_project("seat_riser")
+        saved = project.with_saved_inputs()
+        left_out = {mode.item_id for mode in project.failure_modes.modes} - {mode.item_id for mode in saved.failure_modes.modes}
+        self.assertTrue(left_out)
+        names = [row["name"].split()[0] for row in basis_report(saved)["items"] if row["id"].startswith("mode.")]
+        self.assertEqual(names, [mode.item_id for mode in saved.failure_modes.modes])
+        # Only saved inputs may leave a mode out. In a normal run a missing one is still an error.
+        saved.saved_inputs = False
+        with self.assertRaises(KeyError):
+            basis_report(saved)
+
     def test_a_project_has_no_record_of_something_it_does_not_have(self):
         for project in available_projects()[0]:
             own = yaml.safe_load((project.folder / NAME).read_text(encoding="utf-8"))["items"]

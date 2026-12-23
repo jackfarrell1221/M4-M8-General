@@ -488,3 +488,4 @@ Jack asked for a review of the workbench screens and approved the new version. O
 - Exploratory and screening-only warnings sit beside the results. **Still open in this run** lists unfinished work.
 - **Checked:** all 297 tests, and one gated run of the equipment bracket through every approval in the browser. **Not checked:** the buttons that start a CalculiX solve.
 - **Fixed the same day:** the M5 ranking note could read "31% to -0%". A failed report for a whole activity now shows Failed on each criterion row that has no report of its own. A pass for a whole activity still does not pass a criterion.
+- **Fixed the same day:** `run_c5_example` and `run_project --saved-inputs` crashed while writing the sources page, the last file of a run, because the saved inputs leave out DFMEA-11 to 14. The page now lists only the modes those inputs kept. The full tests had missed it, because none wrote that page with saved inputs. One does now.

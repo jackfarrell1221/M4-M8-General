@@ -124,8 +124,11 @@ def project_items(project: Project) -> list[Item]:
     for check in spec.screening.checks:
         add("M5", f"limit.{check.metric}", check.name, f"{check.operator} {_number(project.lookup(check.limit))} {check.unit}")
 
+    modes = {mode.item_id: mode for mode in project.failure_modes.modes}
     for entry in _entries(project, "failure_modes.yaml", "modes"):
-        listed = next(mode for mode in project.failure_modes.modes if mode.item_id == entry["item_id"])
+        if project.saved_inputs and entry["item_id"] not in modes:
+            continue  # the saved references were made before this mode was added
+        listed = modes[entry["item_id"]]
         add("M6", f"mode.{entry.get('from', listed.item_id)}", f"{listed.item_id} {listed.failure_mode}")
     add("M6", "dfmea.failure_mode_search", "How failure modes are found")
     add("M6", "dfmea.rating_scales", "Meaning of the ratings")
