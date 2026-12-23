@@ -252,6 +252,36 @@ class TestVerificationEvidence(unittest.TestCase):
         plan_path.write_text(json.dumps(plan), encoding="utf-8")
         self.assertEqual(self.status("SRB-PER-002"), "EVALUATED")
 
+    def test_failed_whole_activity_report_shows_on_its_criterion_rows(self):
+        def rows(req_id):
+            plan, digest = read_plan(self.run)
+            entry = evidence_view(self.run, plan, digest)["requirements"][req_id]
+            return entry, {(item["activity_id"], item["id"]): item for item in entry["criteria"]}
+
+        fields = dict(activity_id="DVP-12-FATIGUE", requirement_id="SRB-PER-002", outcome="PASSED",
+                      recorded_by="Test engineer", report_reference="RPT-04", observed_result="Synthetic result.")
+        key = ("DVP-12-FATIGUE", "fatigue_crack_inspection")
+        # A pass for the whole activity still says nothing about one criterion.
+        record_report(self.run, EvidenceSubmission(**fields))
+        self.assertEqual(rows("SRB-PER-002")[1][key]["status"], "PLANNED")
+        failed = record_report(self.run, EvidenceSubmission(**{**fields, "outcome": "FAILED"}))
+        entry, criteria = rows("SRB-PER-002")
+        self.assertEqual((criteria[key]["status"], criteria[key]["record_id"]), ("FAILED", failed["id"]))
+        self.assertEqual(criteria[("DVP-07-FATIGUE-ANALYSIS", "procedure")]["status"], "PLANNED")
+        self.assertEqual(entry["status"], "FAILED")
+        # A report on the criterion itself is more specific, but the requirement stays failed.
+        record_report(self.run, EvidenceSubmission(**fields, criterion_id="fatigue_crack_inspection"))
+        entry, criteria = rows("SRB-PER-002")
+        self.assertEqual(criteria[key]["status"], "PASSED")
+        self.assertEqual(entry["status"], "FAILED")
+        self.assertFalse(entry["can_sign_off"])
+        # A CAE case can also be reported as failed. A screening case still cannot fail its requirement.
+        record_report(self.run, EvidenceSubmission(**{**fields, "activity_id": "DVP-06-MODAL",
+                      "requirement_id": "SRB-PER-006", "outcome": "FAILED"}))
+        entry, criteria = rows("SRB-PER-006")
+        self.assertEqual(criteria[("DVP-06-MODAL", "first_frequency_Hz")]["status"], "FAILED")
+        self.assertNotEqual(entry["status"], "FAILED")
+
     def test_changed_criterion_disposition_requires_new_sign_off(self):
         fields = dict(activity_id="DVP-12-FATIGUE", requirement_id="SRB-PER-002", outcome="PASSED",
                       recorded_by="Test engineer", report_reference="RPT-03", observed_result="No cracks.")

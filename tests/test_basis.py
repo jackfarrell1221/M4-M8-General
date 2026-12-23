@@ -168,6 +168,12 @@ class RankingTests(unittest.TestCase):
         self.assertAlmostEqual(sum(changed.values()), 1.0)
         self.assertAlmostEqual(sum(changed[name] * lead[name] for name in lead), 0.0)
 
+    def test_a_tie_without_one_weight_is_not_a_negative_zero(self):
+        weights = criterion_weights(self.project.screening_model)
+        flip = smallest_flip(weights, {"dfm": 0.0, "mass": 0.7, "stress": 0.0, "stiffness": 0.0, "modal": 0.0})
+        self.assertEqual(flip["criterion"], "mass")
+        self.assertEqual(f"{flip['to']:.0%}", "0%")
+
     def test_a_concept_that_leads_everywhere_cannot_be_overtaken(self):
         weights = criterion_weights(self.project.screening_model)
         self.assertIsNone(smallest_flip(weights, {"dfm": 1.0, "mass": 40.0, "stress": 3.0, "stiffness": 2.0, "modal": 2.0}))

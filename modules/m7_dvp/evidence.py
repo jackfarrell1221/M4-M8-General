@@ -470,6 +470,11 @@ def evidence_view(run: Path, plan: dict, digest: str) -> dict:
                     result = None
                     source_record = report
                     outcome = report["outcome"]
+                elif solver_record.get("source") == "REPORT" and solver_record["outcome"] == "FAILED":
+                    # A failed report on the whole activity covers each criterion without its own report. A pass does not.
+                    result = None
+                    source_record = solver_record
+                    outcome = "FAILED"
                 elif criterion["source"] == "CALCULIX":
                     result = solver_checks.get(cid)
                     source_record = solver_record

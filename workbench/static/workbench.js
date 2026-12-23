@@ -614,7 +614,7 @@ function requirementEvidence(data, reqId) {
       (register.records[item.record_id]?.source === "REPORT" ? register.records[item.record_id].observed_result : "—")),
     escapeHtml(item.status === "RERUN_NEEDED" ? "Rerun needed" :
       item.status === "NOT_EVALUATED" ? "Not evaluated — " + item.result.reason :
-      sentence(item.status) + (item.result ?
+      sentence(item.status) + (item.status === "FAILED" && !register.records[item.record_id]?.criterion_id ? ", reported for the whole activity" : "") + (item.result ?
         (item.required === false ? ", screening number " : ", number ") + ({PASS: "meets its limit", FAIL: "misses its limit"}[item.result.status] || sentence(item.result.status)) : "")),
     item.record_id ? link(register.records[item.record_id].file, "Evidence record") : "—",
   ]));

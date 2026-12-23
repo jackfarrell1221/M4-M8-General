@@ -52,7 +52,7 @@ def smallest_flip(weights: dict[str, float], lead: dict[str, float]) -> dict | N
         others = sum(share * lead[key] for key, share in weights.items() if key != name) / (1.0 - weight)
         if others == lead[name]:
             continue
-        level = others / (others - lead[name])
+        level = others / (others - lead[name]) + 0.0  # turns -0.0, which prints as "-0%", into 0.0
         if 0.0 <= level <= 1.0 and (best is None or abs(level - weight) < abs(best["to"] - best["from"])):
             best = {"criterion": name, "from": weight, "to": level}
     return best

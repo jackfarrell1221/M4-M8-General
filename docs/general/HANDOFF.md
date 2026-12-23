@@ -487,4 +487,4 @@ Jack asked for a review of the workbench screens and approved the new version. O
 - The green dots on the stages are gone, because they meant only that output existed.
 - Exploratory and screening-only warnings sit beside the results. **Still open in this run** lists unfinished work.
 - **Checked:** all 297 tests, and one gated run of the equipment bracket through every approval in the browser. **Not checked:** the buttons that start a CalculiX solve.
-- **Open:** the M5 ranking note can read "31% to -0%", a rounding fault in the Python code. A failed report for a whole activity marks the requirement Failed, but its criterion row still reads Planned.
+- **Fixed the same day:** the M5 ranking note could read "31% to -0%". A failed report for a whole activity now shows Failed on each criterion row that has no report of its own. A pass for a whole activity still does not pass a criterion.
