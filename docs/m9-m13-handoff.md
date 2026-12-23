@@ -1,5 +1,7 @@
 # M9–M13 contributor handoff
 
+Start with the one-page [handover note](m9-m13-handover-note.md): what changed since the C5-only version. The main concept is now C7b.
+
 Use the [C5 reproduction guide](../examples/c5/README.md) to create a run locally. The C5 example targets the rear-inboard foot and uses the supplied Rev B demonstrator requirements. C5's nominal 2.8 mm CAD provides a common test input. M4–M8 generate preparation and screening outputs. Installed-seat verification and engineering releases are open.
 
 ## Read from one run directory
