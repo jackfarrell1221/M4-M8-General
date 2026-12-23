@@ -466,3 +466,7 @@ On 23 December 2026 Jack approved redrawing C7b as bent sheet with welded side w
 - Weld strength, weld size, heat distortion and access for the weld gun are not checked. The web welds sit inside a 32 mm channel.
 - DFMEA-12 to 14 (weld crack, bad fusion, distortion) and test DVP-20-WELD appear only for a concept with structural welds. They have no ratings, and the test limits are assumptions.
 - The thin-sheet margin on the first mode is about 0.5 Hz, on a 20 Hz limit that applies to the whole seat (A15).
+
+## 18. Run folders removed on 23 December 2026
+
+Jack approved removing old results to free space. The C6 and C7 solver runs (`c6-full`, `c6-thin`, `c7-full`, `c7-thin`), the old test runs and the 4B AI model are gone. Their numbers stay in this document and in `baseline/`, but their stress fields need a new solve. `c7b-thin`, `c7b-full`, `c8-thin` and `c8-nominal` are kept, with Windows file compression on. The 9B model is kept.
