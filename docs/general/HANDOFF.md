@@ -662,7 +662,7 @@ Jack chose C10, the one-sheet folded foot, on 29 December 2026. It replaces C7b 
 
 - The first two modes are close together, 21.12 and 21.61 Hz at 2.85 mm, and 24.28 and 24.82 Hz at 3.2 mm. Each mixes sideways and fore-aft movement.
 - M5 gives the 99.5th percentile of the stress and CalculiX the single highest value, so they are not the same measure. The highest value is on top of the tab, 10 mm from the floor bolt axis. Outside 12 mm of both bolts it is 59 MPa at 2.85 mm and 48 MPa at 3.2 mm. It is about twice the peak of C7b (50.8 and 37.4 MPa).
-- No mesh check was run on C10. On C7b a finer mesh moved the first mode by 0.02 Hz and raised the peak stress by 7%.
+- (Since run: section 29.) No mesh check was run on C10. On C7b a finer mesh moved the first mode by 0.02 Hz and raised the peak stress by 7%.
 
 The pack is now version 0.5.0. No shared schema changed.
 
@@ -670,7 +670,7 @@ The pack is now version 0.5.0. No shared schema changed.
 - The toolmaker's agreement to pierce the bolt holes last, and whether the die can do it.
 - The Sources page lists the one-sheet check, but not the wrong-side or hole-position checks.
 
-**Not run:** LC1, LC2, LC4 and LC7 on C10, and a finer mesh.
+**Not run:** LC1, LC2, LC4 and LC7 on C10. The finer mesh was run later, see section 29.
 
 ## 25. Contact simulation of C10's floor bolt, and its 20 mm seat, 29 December 2026 (branch `assumed-values`)
 
@@ -752,7 +752,7 @@ Jack asked for one version that holds our newest M4 to M8 and the M9 to M13 modu
 
 ## 29. M9 does its own checks, and C10 goes through M10 to M13, 30 December 2026 (branch `combined-m4-m13`)
 
-Jack asked for M9 to do more than pass on our results, and approved a five-step plan on 29 December 2026. No CalculiX solve was run, nothing was pushed, and C10's shape did not change. Every value below that is not in the RFQ is on the Sources page as "Not from the RFQ".
+Jack asked for M9 to do more than pass on our results, and approved a five-step plan on 29 December 2026. He approved the finer-mesh solves on C10 separately the same day. No other CalculiX solve was run, nothing was pushed, and C10's shape did not change. Every value below that is not in the RFQ is on the Sources page as "Not from the RFQ".
 
 **M9, `modules/m9_results`**
 
@@ -760,7 +760,7 @@ Jack asked for M9 to do more than pass on our results, and approved a five-step 
 - The four large-movement cases (LC1, LC2, LC4, LC7) are `NOT_CHECKED` and keep their outcome. So is any case without its `.dat` file.
 - **Highest stress**, anywhere and away from the bolts. Information only, defined as in section 24.
 - **Worst thickness (`thickness.py`).** `python -m modules.m9_results.thickness runs/<run> runs/<other thickness>` takes the worse value of two runs of one concept. It keeps the hash of every file used and says when it is out of date. The M9 page does it alone when there is only one other run.
-- **Mesh check.** It shows the change of each value when `mesh_check/*.json` exists, or "Finer mesh not run". It never changes a pass or a fail.
+- **Mesh check.** It shows the change of each value when `mesh_check/*.json` exists, or "Finer mesh not run". Each value is shown against its limit, and the finer mesh is held to the same force balance. It never changes a pass or a fail.
 - **Approval.** An M9 approval covers all of this. A changed file in either run, or a new mesh check, voids it.
 
 C10 at the worse of 3.2 mm (`c10-main`) and 2.85 mm (`c10-main-thin`):
@@ -774,7 +774,23 @@ C10 at the worse of 3.2 mm (`c10-main`) and 2.85 mm (`c10-main-thin`):
 | First mode | 21.12 Hz | 2.85 mm | 20 Hz or more | Pass, screening only |
 | Mass from CAD | 260.8 g | 3.2 mm | 300 g or less | Pass |
 
-All six static cases of C10 balance, with a difference of 0.0000%. A finer mesh was not run for C10. The saved runs of C5, C7b and C8 were read again without writing. All of them still had their `.dat` files, their static linear cases balance too, and no value or outcome changed.
+All six static cases of C10 balance, with a difference of 0.0000%. The saved runs of C5, C7b and C8 were read again before the finer-mesh change without writing. All of them still had their `.dat` files, their static linear cases balance too, and no value or outcome changed.
+
+**Finer mesh on C10.** 1.2 mm elements instead of 1.43 mm (2.85 mm sheet) and 1.6 mm (3.2 mm sheet), 8 solves (`scripts.mesh_check`). All eight finished, and the six static ones balance.
+
+| Value | 2.85 mm, normal | 2.85 mm, finer | 3.2 mm, normal | 3.2 mm, finer | Limit |
+|---|---|---|---|---|---|
+| Nodes | 178,344 | 261,336 | 150,339 | 285,485 | |
+| Working stress, highest | 101.9 MPa | 119.0 MPa | 95.2 MPa | 105.2 MPa | below 355 MPa |
+| Working stress, away from the bolts | 58.9 MPa | 62.8 MPa | 48.0 MPa | 61.9 MPa | None, information |
+| Vertical stiffness | 6.890 kN/mm | 6.898 kN/mm | 9.058 kN/mm | 9.015 kN/mm | 5.0 or more |
+| Fore-aft stiffness | 4.043 kN/mm | 4.042 kN/mm | 5.423 kN/mm | 5.398 kN/mm | 2.0 or more |
+| First mode | 21.12 Hz | 21.12 Hz | 24.28 Hz | 24.21 Hz | 20 Hz or more |
+
+- Stiffness and first mode change by less than 0.5%, so they do not depend on the mesh.
+- The stress still rises, by 17% and 10% at the highest point, and by up to 29% away from the bolts. It is not a settled value. The highest one stays about three times under the limit.
+- The normal mesh stays the result. M9 shows the finer value beside it.
+- The solves took 4 min 41 s and 5 min 19 s with meshing. The first-mode case left only 0.3 GB of memory free, so close other programs first.
 
 **M10 on C10.** The hole-to-bend deviation has a new field, `optimisation_variants`, off by default and on for C10. It lets M10 shapes use the deviation when the template and both bolt positions are unchanged and no hole comes closer than 7.3 mm. Every shape keeps the OPEN DEVIATION warning, and SRB-MFG-003 stays `OPEN`. The top flange length now stops at 49 mm, because the slot comes too close to the edge above that.
 
@@ -798,14 +814,16 @@ This is information only. CalculiX gave C10 about 0.3 Hz less than M5 does. With
 
 The floor bolt hole gives the same two figures for piercing after bending. No source was found for the locating error of ±0.10 mm. The toolmaker has to confirm both errors. Until then SRB-INT-010 stays failed.
 
+**M11 on C10.** 31 checks pass and 3 fail, as in section 28. All 3 are the open hole-to-bend deviation. The K-factor range and the springback formula are now on the Sources page as assumptions. The formula is said to hold for an inside radius above 2 times the thickness, and C10 bends at 1 times, so the tool angles are a first guess only.
+
 **Assistant.** Without a model, it called a concept passed when only the forming rules had passed. It now uses the words of the M4 page and the M5 must-have checks. It also crashed on older runs that lack a newer dimension, which is fixed.
 
 **Open**
 
 - The toolmaker has not agreed to piercing after bending (SRB-MFG-003), so C10 is not a plain pass anywhere.
 - The real nutrunner at C10's floor bolt.
-- A finer mesh for C10: `python -m scripts.mesh_check runs/c10-main --size 1.2`, and the same for `c10-main-thin`. It solves, so ask first.
+- The working stress of C10 has not settled with the mesh. It is far under the limit, but do not quote it as an exact value.
 - An M9 page cannot be approved until all planned cases are solved. C10 has 4 of 8. LC1, LC2, LC4 and LC7 were not run.
 - The force balance does not cover large-movement cases, and the `.dat` files are not tied to their records by hash. M9 only checks that both hold the same peak stress.
-- M11's K-factor range and springback assumptions are named in its report, but not on the Sources page.
+- The springback formula was read only in a search summary. The two MIT documents that carry it could not be read.
 - Two supplier values were not read again by us: the socket page and NASA CR-4675 could not be opened on 30 December 2026.

@@ -20,7 +20,7 @@ NAME = "basis.yaml"
 MODULES = {"M4": "Concepts and forming rules", "M5": "Screening and selection", "M6": "DFMEA",
            "M7": "Load cases and tests", "M8": "Simulation set-up"}
 # Listed only for a project whose file names values that the work after M8 uses.
-LATER_MODULES = {"M9": "Reading the results", "M10": "Shape study", "M12": "Assembly", "M13": "Tolerances"}
+LATER_MODULES = {"M9": "Reading the results", "M10": "Shape study", "M11": "Sheet-metal checks", "M12": "Assembly", "M13": "Tolerances"}
 Kind = Literal["regulation", "standard", "producer_data", "measured_study", "field_record", "handbook",
                "oem_document", "design_study", "guide"]
 STRONG = {"regulation", "standard", "producer_data", "measured_study", "field_record", "handbook"}

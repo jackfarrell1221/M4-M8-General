@@ -2,7 +2,7 @@
 
 This lists where each input comes from. It is not an approval, and it changes no result.
 
-**Not from the RFQ** marks a value that the received requirements document does not give (30 items).
+**Not from the RFQ** marks a value that the received requirements document does not give (32 items).
 
 | Module | Differs from source | No record | No source | Partly backed | Backed |
 |---|---|---|---|---|---|
@@ -13,6 +13,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 | M8 Simulation set-up | 1 | 0 | 2 | 7 | 1 |
 | M9 Reading the results | 0 | 0 | 1 | 1 | 0 |
 | M10 Shape study | 0 | 0 | 0 | 1 | 0 |
+| M11 Sheet-metal checks | 0 | 0 | 0 | 2 | 0 |
 | M12 Assembly | 0 | 0 | 0 | 2 | 0 |
 | M13 Tolerances | 0 | 0 | 1 | 1 | 0 |
 
@@ -143,7 +144,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 | Thickness used in the decks |  | Differs from source | IS 1852 allows 3.2 mm sheet to vary by 0.25 mm in coils up to 1250 mm wide, 0.30 mm up to 1550 mm and 0.35 mm above that. EN 10051 allows 0.25 to 0.31 mm. A seat frame study found 10% to 26% failure probability when thickness scatter was ignored. | **Not from the RFQ.** The RFQ asks for minimum thickness (SRB-MAT-008) but gives no number. 2.85 mm for 3.2 mm sheet comes from IS 1852. Decks use the nominal thickness unless a run says otherwise. Not from the RFQ. ASSUMPTION, approved by Jack Farrell on 29 December 2026: 2.85 mm as the thinnest 3.2 mm sheet. The ordered thickness tolerance is not known. | [IS 1852:1985, thickness tolerances of hot-rolled strip and sheet, clause 8.2.2](https://law.resource.org/pub/in/bis/S03/is.1852.1985.pdf), EN 10051:2024, thickness tolerances of hot-rolled strip (posted copy), [Song 2021, reliability of a vehicle seat frame, Applied Sciences 11(3) 1023](https://www.mdpi.com/2076-3417/11/3/1023) |
 | Element quality limits | Jacobian 0.2, aspect ratio 10 | No source |  | **Not from the RFQ.** The RFQ sets no mesh limits. The 0.2 Jacobian and aspect ratio of 10 are common defaults. No source is recorded. |  |
 | Joint stronger than the bracket by | 1.3 | No source |  | No source was found for joints 1.3 times stronger than the bracket. |  |
-| Mesh size | 2 mm | Partly backed | No fixed size is right for every part. The size must be proven with a finer mesh. On C7, 2.1, 1.6 and 1.35 mm meshes agree within about 1% on stiffness and first mode. C7b is recorded in HANDOFF section 16. | **Not from the RFQ.** The RFQ sets no mesh. Peak stress still rises with a finer mesh. | [COMSOL, meshing for linear static problems](https://www.comsol.com/blogs/meshing-considerations-linear-static-problems) |
+| Mesh size | 2 mm | Partly backed | No fixed size is right for every part. The size must be proven with a finer mesh. On C7, 2.1, 1.6 and 1.35 mm meshes agree within about 1% on stiffness and first mode. C7b is recorded in HANDOFF section 16. On C10, a 1.2 mm mesh changed stiffness and first mode by less than 0.5% (section 29). | **Not from the RFQ.** The RFQ sets no mesh. Peak stress still rises with a finer mesh. | [COMSOL, meshing for linear static problems](https://www.comsol.com/blogs/meshing-considerations-linear-static-problems) |
 | Elements around a hole | 16 | Partly backed | Two second-order elements per quarter circle keep the shape error under 0.1%, which is 8 around a hole. Ours is 16. | **Not from the RFQ.** The RFQ sets no mesh. | [COMSOL, meshing for linear static problems](https://www.comsol.com/blogs/meshing-considerations-linear-static-problems) |
 | Elements across a bend | 3 | Partly backed | Three across the bend is enough for its shape. | **Not from the RFQ.** The RFQ sets no mesh. It is coarse for the peak stress. Repeat a finer bend before quoting a peak. | [COMSOL, meshing for linear static problems](https://www.comsol.com/blogs/meshing-considerations-linear-static-problems), [Engineering.com, shell or solid elements for thin parts](https://www.engineering.com/shell-or-solid-elements-for-thin-walled-parts/) |
 | Elements through the thickness | 2 | Partly backed | One second-order element through the thickness was enough in plate bending. Ours is two. | **Not from the RFQ.** The RFQ sets no mesh. | [Engineering.com, shell or solid elements for thin parts](https://www.engineering.com/shell-or-solid-elements-for-thin-walled-parts/) |
@@ -164,6 +165,13 @@ This lists where each input comes from. It is not an approval, and it changes no
 | Item | Value | Level | What the sources say | What is assumed or missing | Sources |
 |---|---|---|---|---|---|
 | Hole-to-bend deviation of C10 also used by its M10 shapes | same bolt positions, 7.3 mm or more | Partly backed | Both suppliers say that a hole close to a bend distorts. One allows it when the hole is pierced after forming, in a later station. | **Not from the RFQ.** The RFQ accepts only a documented deviation agreed with the toolmaker (SRB-MFG-003). It has not been agreed. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the reason holds for any width of C10, so its M10 shapes may use the same open deviation. These are supplier guides, not standards. The toolmaker still has to agree. | [SSG Manufacturing, metal stamping design guide](https://ssgmfg.com/design-guides/metal-stamping), [Metal Stamp Factory, stamping design guidelines, section 4.2](https://metalstampfactory.com/blog/metal-stamping-design-guidelines/) |
+
+## M11 Sheet-metal checks
+
+| Item | Value | Level | What the sources say | What is assumed or missing | Sources |
+|---|---|---|---|---|---|
+| K-factor for the flat pattern | 0.273 to 0.500, both ends unfolded | Partly backed | The guide gives (4 - pi) / pi, 0.273, as the least value for air bending and 0.50 as the most. | **Not from the RFQ.** The RFQ states no K-factor. The flat size is a range until a test bend gives one. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the guide is about press brakes and mild steel, not a stamping die. It says that only a test bend gives the real value. | [The Fabricator, calculating K-factors for the press brake](https://www.thefabricator.com/thefabricator/article/bending/calculating-k-factors-for-the-press-brake) |
+| Springback of each bend | formula at the least yield strength, 355 MPa | Partly backed | The paper gives the same formula, from the search summary only. | **Not from the RFQ.** The RFQ asks for springback to be compensated in the tool (SRB-MFG-005) and gives no method. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the formula puts the neutral line in the middle of the sheet. The paper says that this holds for an inside radius above 2t, and C10 bends at 1t. More yield strength springs back more. The tool angle has to come from first articles. | [ICCES 2008 paper that uses the springback formula](https://eng-web77-v02.ocio.monash.edu/intranet/proceedings/icces08/paper/400.pdf) |
 
 ## M12 Assembly
 

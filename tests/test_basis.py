@@ -17,6 +17,7 @@ import yaml
 from core.basis import MODULES, NAME, Record, Source, basis_report, level_of, project_items, read_basis
 from core.family import ConfigError
 from core.project import PROJECTS, ROOT, available_projects, load_project
+from core.sheet import K_RANGE
 from modules.basis_report import JSON_NAME, format_basis, run_checks, write_run_basis
 from modules.m9_results.checks import CLAMP_EDGE_MM, FORCE_BALANCE_PERCENT
 from modules.m5_screening.scoring import check_ranking, criterion_weights, smallest_flip
@@ -313,6 +314,9 @@ class ReportTests(unittest.TestCase):
                          [f"{size['diameter_mm']} mm" for size in sizes])
         least = next(item.least_mm for item in load_project("seat_riser").spec.dfm.deviations if item.optimisation_variants)
         self.assertEqual(rows["m10.deviation_variants"]["value"], f"same bolt positions, {least} mm or more")
+        self.assertEqual(rows["m11.k_factor"]["value"], f"{K_RANGE[0]:.3f} to {K_RANGE[1]:.3f}, both ends unfolded")
+        self.assertIsNone(yaml.safe_load((ROOT / "studies/seat_riser_dfm.yaml").read_text(encoding="utf-8"))["k_factor"])
+        self.assertIn(f"{load_project('seat_riser').material['min_yield_MPa']:g} MPa", rows["m11.springback"]["value"])
         study = yaml.safe_load((ROOT / "studies/seat_riser_tolerancing.yaml").read_text(encoding="utf-8"))
         cap = study["capability"]["sigmas_per_half_tolerance"]
         locating, piercing = ({f"{hole[name] * cap:.2f}" for hole in study["post_forming_holes"]}

@@ -39,12 +39,16 @@ sources:
   ssg_stamping: {title: "SSG Manufacturing, metal stamping design guide", kind: guide, read: full, link: "https://ssgmfg.com/design-guides/metal-stamping"}
   msf_stamping: {title: "Metal Stamp Factory, stamping design guidelines, section 4.2", kind: guide, read: full, link: "https://metalstampfactory.com/blog/metal-stamping-design-guidelines/"}
   shaoyi_dfm: {title: "Shao-Yi, stamping design rules, tolerance of pierced features", kind: guide, read: full, link: "https://www.shao-yi.com/auto-stamping-parts-dfm-tolerances-dies-and-press-math-that-pays"}
+  fabricator_k: {title: "The Fabricator, calculating K-factors for the press brake", kind: guide, read: full, link: "https://www.thefabricator.com/thefabricator/article/bending/calculating-k-factors-for-the-press-brake"}
+  icces_springback: {title: "ICCES 2008 paper that uses the springback formula", kind: design_study, read: extract, link: "https://eng-web77-v02.ocio.monash.edu/intranet/proceedings/icces08/paper/400.pdf"}
 
 # Values that the work after M8 uses. They are set in modules/m9_results/checks.py and in studies/, and a test compares them.
 later:
   - {id: m9.force_balance, module: M9, name: "Largest difference in the force balance", value: "1% of the applied force"}
   - {id: m9.clamp_edge, module: M9, name: "Zone left out around a bolt for the second stress value", value: "2 mm beyond the clamp"}
   - {id: m10.deviation_variants, module: M10, name: "Hole-to-bend deviation of C10 also used by its M10 shapes", value: "same bolt positions, 7.3 mm or more"}
+  - {id: m11.k_factor, module: M11, name: "K-factor for the flat pattern", value: "0.273 to 0.500, both ends unfolded"}
+  - {id: m11.springback, module: M11, name: "Springback of each bend", value: "formula at the least yield strength, 355 MPa"}
   - {id: m12.flange_width, module: M12, name: "Widest M10 flange bolt head, for information", value: "21.8 mm"}
   - {id: m12.socket_width, module: M12, name: "One 15 mm deep impact socket, for information", value: "21.4 mm"}
   - {id: m13.locating, module: M13, name: "Locating error when C10's holes are pierced after bending", value: "0.10 mm each way"}
@@ -55,6 +59,8 @@ not_from_document:
   m9.force_balance: "The RFQ sets no check of the solver output."
   m9.clamp_edge: "The RFQ asks for one stress value and names no zone. The second value is information only."
   m10.deviation_variants: "The RFQ accepts only a documented deviation agreed with the toolmaker (SRB-MFG-003). It has not been agreed."
+  m11.k_factor: "The RFQ states no K-factor. The flat size is a range until a test bend gives one."
+  m11.springback: "The RFQ asks for springback to be compensated in the tool (SRB-MFG-005) and gives no method."
   m12.flange_width: "The RFQ gives a 32 mm tool envelope and no socket. This value changes no result."
   m12.socket_width: "The RFQ gives a 32 mm tool envelope and no socket. This value changes no result."
   m13.locating: "The RFQ gives the hole position tolerance, not how well a die station locates the part."
@@ -87,6 +93,8 @@ items:
   m9.force_balance: {fit: similar, sources: [ecss_fem, nasa_cr4675], says: "ECSS clause 5.5 asks to show that the load resultant equals the constraint load resultant. The NASA report covers the same check, from the search summary only.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 1% is ours. Clause 5.5 gives no percentage. A case that misses it is not evaluated."}
   m9.clamp_edge: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 2 mm is ours, and no source was found. It leaves out the peak where the rigid clamp ends. No limit judges the value."}
   m10.deviation_variants: {fit: similar, sources: [ssg_stamping, msf_stamping], says: "Both suppliers say that a hole close to a bend distorts. One allows it when the hole is pierced after forming, in a later station.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the reason holds for any width of C10, so its M10 shapes may use the same open deviation. These are supplier guides, not standards. The toolmaker still has to agree."}
+  m11.k_factor: {fit: similar, sources: [fabricator_k], says: "The guide gives (4 - pi) / pi, 0.273, as the least value for air bending and 0.50 as the most.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the guide is about press brakes and mild steel, not a stamping die. It says that only a test bend gives the real value."}
+  m11.springback: {fit: similar, sources: [icces_springback], says: "The paper gives the same formula, from the search summary only.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the formula puts the neutral line in the middle of the sheet. The paper says that this holds for an inside radius above 2t, and C10 bends at 1t. More yield strength springs back more. The tool angle has to come from first articles."}
   m12.flange_width: {fit: direct, sources: [aspen_din6921], says: "The table gives 21.8 mm for M10.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the bolt has a DIN 6921 flange. The columns of the saved table are out of line, so check it against the standard."}
   m12.socket_width: {fit: similar, sources: [lawson_socket], says: "The product page gave 21.4 mm.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: one catalogue socket. It says nothing about the body of the nutrunner. The real tool has to be checked."}
   m13.locating: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: no source was found for this figure. It is read as 4 standard deviations (SRB-QUA-004, Cpk 1.33). The result is a proposal, never a pass."}
@@ -162,7 +170,7 @@ items:
   plan.DVP-19-SUPPLY: {gap: "Common supplier paperwork. No source was looked up."}
   plan.DVP-19-PROCESS: {gap: "The capability limits come from our own requirements. No source was looked up."}
   # M8
-  cae.mesh_size: {fit: direct, sources: [comsol_mesh], says: "No fixed size is right for every part. The size must be proven with a finer mesh. On C7, 2.1, 1.6 and 1.35 mm meshes agree within about 1% on stiffness and first mode. C7b is recorded in HANDOFF section 16.", gap: "Peak stress still rises with a finer mesh."}
+  cae.mesh_size: {fit: direct, sources: [comsol_mesh], says: "No fixed size is right for every part. The size must be proven with a finer mesh. On C7, 2.1, 1.6 and 1.35 mm meshes agree within about 1% on stiffness and first mode. C7b is recorded in HANDOFF section 16. On C10, a 1.2 mm mesh changed stiffness and first mode by less than 0.5% (section 29).", gap: "Peak stress still rises with a finer mesh."}
   cae.bolt_clamp: {fit: similar, sources: [engine_bolts, jtam_bolts, rit_bolts, enterfea_bolts, din6921], says: "The clamp has the size of an M10 washer, 10 mm radius. Simple bolt models matched a tested full model below 2000 Hz. They are wrong near the hole.", gap: "The requirements do not name the bolt head or washer. A flange bolt seats on up to 10.9 mm and gives a higher first mode. Preload and slip are not modelled.", approved: {value: "A clamp radius of 10 mm at each bolt. For C10, the floor-bolt seat is 20 mm wide nominal, an M10 washer to ISO 7089 or an M10 flange bolt to DIN 6921. The contact simulation used a 20 mm washer, and in 2.85 mm sheet the first mode needs a grip radius of about 8.4 mm.", by: Jack Farrell, date: 29 December 2026}}
   cae.material: {fit: similar, sources: [ssab_355mc, s355mc_study, curve_formula], says: "Measured 3.5 mm sheet gave 380 MPa yield and 470 MPa tensile. The steel maker guarantees 355 and 430 MPa.", approved: {value: "Curve as plastic strain and true stress in MPa: 0 / 355.6, 0.0254 / 364.8, 0.0438 / 420.7, 0.0973 / 475.0. Plastic strain above 0.0973 is not shown to survive.", by: Jack Farrell, date: 29 December 2026}, gap: "It is not approved plasticity data, and no deck uses it. SRB-MAT-003 asks for coupon tests and stays open. Crash cases stay screening only."}
   cae.thickness: {fit: direct, differs: "Decks use the nominal thickness unless a run says otherwise.", sources: [is1852, en10051, song_2021], says: "IS 1852 allows 3.2 mm sheet to vary by 0.25 mm in coils up to 1250 mm wide, 0.30 mm up to 1550 mm and 0.35 mm above that. EN 10051 allows 0.25 to 0.31 mm. A seat frame study found 10% to 26% failure probability when thickness scatter was ignored.", approved: {value: "2.85 mm as the thinnest 3.2 mm sheet.", by: Jack Farrell, date: 29 December 2026}, gap: "The ordered thickness tolerance is not known."}
