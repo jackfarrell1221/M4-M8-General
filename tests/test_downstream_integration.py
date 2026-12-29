@@ -228,6 +228,13 @@ class WorkbenchJobCoordinationTests(unittest.TestCase):
                 WorkbenchServer.launch_pipeline(self.server,{})
 
 
+class PageStyleTests(unittest.TestCase):
+    def test_every_page_that_draws_stage_visuals_loads_their_styles(self):
+        static=common.ROOT/'workbench'/'static'
+        for page in ('index.html','verify.html'):
+            self.assertIn('/static/stage-visuals.css',(static/page).read_text(encoding='utf-8'),page)
+
+
 class NestedArtifactTests(unittest.TestCase):
     def test_nested_artifacts_are_downloadable_but_external_paths_are_not(self):
         with tempfile.TemporaryDirectory() as directory:
