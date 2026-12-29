@@ -672,3 +672,31 @@ The pack is now version 0.5.0. No shared schema changed.
 - The Sources page lists the one-sheet check, but not the wrong-side or hole-position checks.
 
 **Not run:** LC1, LC2, LC4 and LC7 on C10, and a finer mesh.
+
+## 25. Contact simulation of C10's floor bolt, and its 20 mm seat, 29 December 2026 (branch `assumed-values`)
+
+**Information only.** This is not an approved joint model or a strength result, and it closes no requirement. No pipeline code, clamp radius, load or deck changed. The files are in `runs/c10-contact`, which Git ignores. `NOTES.md` there has the full set-up.
+
+**The question.** C10's folded tab lies on the pad under the floor bolt. Does the bolt grip a wide enough area? In 2.85 mm sheet the quick model needs a grip radius of about 8.4 mm to keep the first mode at 20 Hz.
+
+**Set-up, all assumed.** Elastic steel, layers in contact with friction 0.15, a preload of 24.5 kN, an M10 bolt with a washer 20 mm wide, and a perfectly rigid floor. The 0.1 mm gap in the model counts as closed.
+
+**Results at 2.85 mm**
+
+| Check | Contact simulation | Rigid clamp (section 24) | Limit |
+|---|---|---|---|
+| First mode, CalculiX frequency step | 20.7 Hz, unconfirmed | 21.12 Hz | 20 or more |
+| First mode, from 1 g pushes at the seat mass | 22.4 and 23.8 Hz | 21.12 Hz | 20 or more |
+| Vertical stiffness | 9.3 kN/mm | 6.89 kN/mm | 5 or more |
+| Fore-aft stiffness | 7.5 kN/mm | 4.04 kN/mm | 2 or more |
+
+- **20.7 Hz is the cautious figure.** The output of the frequency step shows no pressure between the pad and the floor. This is unexplained.
+- With the pad held as widely as the contact run shows, the grip on the tab acts like a clamp of about 10 mm radius.
+- The higher stiffness comes mostly from the pad bearing on the rigid floor. A real floor would give less.
+- The contact pressure at the hole edge peaks at about 590 MPa, above the 355 MPa yield strength. The steel was elastic, so local yielding is not shown.
+
+**Did not solve:** the misuse load. The first try lost the bolt preload and is not valid. The second did not settle and was stopped, so there is no contact result for it.
+
+**Added for C10 only.** The floor-bolt seat (washer or flange) is 20 mm wide nominal: an M10 washer to ISO 7089 or an M10 flange bolt to DIN 6921. ASSUMPTION, agreed by Jack Farrell 29 December 2026. Not from the RFQ. It is not a hard minimum, because standard parts can be slightly under 20 mm. It is in the note beside C10 in `project.yaml`, on the Sources page and in the prevention wording of DFMEA-15. No software check enforces it.
+
+**Open:** the unexplained frequency step, real friction and preload, flatness, paint creep, floor stiffness, loosening over many cycles and a finer mesh. Jack's ratings for DFMEA-15 are still missing.

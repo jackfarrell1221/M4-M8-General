@@ -340,6 +340,9 @@ concepts:
   # The main concept. One sheet folded into a box, with no structural weld. Two layers of the sheet lie under the floor bolt.
   # Its bolt holes are too close to the side bends to be pierced before forming, so they are an open deviation (dfm.deviations).
   # At the width that the rule asks for, it misses the limits.
+  # Drawing and joint note: the seat of the floor bolt (washer or flange) is 20 mm wide nominal, an M10 washer to ISO 7089 or an
+  # M10 flange bolt to DIN 6921. ASSUMPTION, agreed by Jack Farrell 29 December 2026. Not from the RFQ. Standard parts can be slightly
+  # under 20 mm, so this is not a hard minimum. The reason is in basis.yaml under cae.bolt_clamp and in HANDOFF section 25.
   - concept_id: C10_folded_box_3p2
     template_name: folded_box
     thickness_mm: 3.2
