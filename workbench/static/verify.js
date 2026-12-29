@@ -79,8 +79,10 @@ function m10() {
     if (r.open_deviations?.text.length) body += '<div class="draft-error"><strong>Open deviation.</strong> ' + esc(r.open_deviations.shapes) + " of " + esc(r.open_deviations.built) +
       " built shapes rest on it, and none is a plain pass.<ul>" + r.open_deviations.text.map(text => "<li>" + esc(text) + "</li>").join("") + "</ul></div>";
     if (r.base_as_drawn) body += table("The present shape through the same checks", ["Check", "Present shape", "Suggested shape"],
-      [["Mass, normal sheet", r.base_as_drawn.mass_g, opt?.mass_g, "g"], ...r.base_as_drawn.checks.map(c => [c.gate + ", " + c.basis, c.value, opt?.checks.find(o => o.gate === c.gate)?.value, c.unit])]
-        .map(([name, now, then, unit]) => '<tr><th scope="row">' + esc(name) + '</th><td class="num">' + esc(num(now, 4)) + " " + esc(unit) + '</td><td class="num">' + (then == null ? "None" : esc(num(then, 4)) + " " + esc(unit)) + "</td></tr>")) +
+      [{gate: "Mass, normal sheet", now: {value: r.base_as_drawn.mass_g, unit: "g"}, then: opt && {value: opt.mass_g, unit: "g"}},
+        ...r.base_as_drawn.checks.map(c => ({gate: c.gate, now: c, then: opt?.checks.find(o => o.gate === c.gate)}))]
+        .map(({gate, now, then}) => '<tr><th scope="row">' + esc(gate) + "</th>" + [now, then].map(c => '<td class="num">' + (c ? esc(num(c.value, 4)) + " " + esc(c.unit) +
+          (c.basis ? "<br><small>" + esc(c.basis) + "</small>" : "") : "None") + "</td>").join("") + "</tr>")) +
       '<p class="draft-note">For information. The present shape stays unless you change it.</p>';
     if (opt) {
       body += "<h3>Robust optimum · " + esc(num(opt.mass_g, 5)) + " g</h3>" +
