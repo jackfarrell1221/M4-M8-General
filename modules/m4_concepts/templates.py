@@ -89,6 +89,10 @@ def generate_concept(
         dfm_res.warnings.append(
             "ASSUMPTION: " + ", ".join(f"{item.tag} ({item.size_mm:.1f} mm)" for item in welds) + " join the full sheet thickness. "
             "Weld size, weld strength, heat effects and distortion are not checked.")
+    if sheet and sheet.laps:
+        dfm_res.warnings.append(
+            "ASSUMPTION: " + ", ".join(f"{lap.hole} lies on {lap.onto}" for lap in sheet.laps) + ", and one bolt holds both layers "
+            "rigidly under its washer. Slip, preload, and how flat the layers lie on each other are not checked.")
     if pressed := [item for item in features if item.kind in ("pressed", "bend_rib")]:
         dfm_res.warnings.append(
             "ASSUMPTION: " + ", ".join(

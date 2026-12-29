@@ -91,8 +91,8 @@ class TestProjectLoader(unittest.TestCase):
             load_project(self.edited("max: 100.0", "maximum: 100.0"))
 
     def test_project_written_for_another_pack_version_is_refused(self):
-        with self.assertRaisesRegex(ConfigError, "installed pack is 0.3.0"):
-            load_project(self.edited("family_version: 0.3.0", "family_version: 9.0.0"))
+        with self.assertRaisesRegex(ConfigError, "installed pack is 0.4.0"):
+            load_project(self.edited("family_version: 0.4.0", "family_version: 9.0.0"))
 
     def test_editing_a_pack_file_changes_its_recorded_hash(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -126,8 +126,9 @@ class TestProjectLoader(unittest.TestCase):
         self.assertIn("pending OEM specification", nut(old))
         self.assertIn("ASSUMPTION until the OEM specification is known: push-out at least 6.0 kN", nut(now))
         self.assertEqual((clamp(now), now.saved_inputs, old.saved_inputs), ({10.0}, False, True))
-        self.assertEqual([item.concept_id for item in now.concepts()][-4:],
-                         ["C7_located_L_3p2", "C7b_sloped_L_3p2", "C8_side_plates_3p2", "C9_side_plates_roomy_3p2"])
+        self.assertEqual([item.concept_id for item in now.concepts()][-5:],
+                         ["C7_located_L_3p2", "C7b_sloped_L_3p2", "C8_side_plates_3p2", "C9_side_plates_roomy_3p2",
+                          "C10_folded_box_3p2"])
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "run_manifest.json").write_text(json.dumps({"project": {"id": "seat_riser", "saved_inputs": True}}), encoding="utf-8")
             self.assertEqual(clamp(run_project(Path(folder))), {12.0})

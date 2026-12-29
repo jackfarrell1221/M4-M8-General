@@ -2,7 +2,7 @@
 id: seat_riser
 name: Driver-seat riser foot
 family: formed_bolted_bracket
-family_version: 0.3.0
+family_version: 0.4.0
 requirements: inputs/srb_req_001.json
 requirement_wording: projects/seat_riser/requirement_wording.json   # text only, no value is read from it
 cae_sop: inputs/cae_sop.yaml
@@ -178,7 +178,8 @@ saved_reference:
   clamp_radius_mm: {track: 12.0, floor: 12.0}
   leave_out_rules: [weld_nut_to_edge, relief_width, relief_depth]
   leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14]
-  leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2, C8_side_plates_3p2, C9_side_plates_roomy_3p2]
+  leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2, C8_side_plates_3p2, C9_side_plates_roomy_3p2,
+                       C10_folded_box_3p2]
   load_cases:
     PER_STIFF_Z: {modeling_limitations: []}
     PER_STIFF_X: {modeling_limitations: []}
@@ -320,4 +321,23 @@ concepts:
     bolt_from_web_mm: 22.4
     locator_from_web_mm: 37.0
     locator_spacing_mm: 14.0
+    slot_length_mm: 10.0
+  # One sheet folded into a box, with no structural weld. Two layers of the sheet lie under the floor bolt. Its bolt holes
+  # are too close to the side bends to be pierced before forming, so it fails M4. With the assumption that they are pierced
+  # last (--assume-pierced-after-forming), it passes M4 and M5. At the width that the rule asks for, it misses the limits.
+  - concept_id: C10_folded_box_3p2
+    template_name: folded_box
+    thickness_mm: 3.2
+    height_mm: 55.0
+    base_length_mm: 124.7
+    base_width_mm: 32.5
+    top_flange_length_mm: 46.5
+    inside_bend_radius_mm: 3.45
+    bolt_step_mm: 35.5
+    bolt_to_layer_mm: 16.25
+    pad_bend_ahead_mm: 24.0
+    wall_edge_flat_mm: 13.1
+    locator_from_bolt_mm: 36.2
+    locator_spacing_mm: 14.0
+    locator_offset_mm: 2.1
     slot_length_mm: 10.0

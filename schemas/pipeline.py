@@ -33,6 +33,10 @@ class ConceptParameters(BaseModel):
         return {**labels, **family_of_template(template).check(template, numbers)}
 
 
+# "<hole>__layer2" and "<hole>__layer2_face" name a second layer of sheet that the bolt of that hole also clamps.
+LAYER = "__layer"
+
+
 class TaggedRegion(BaseModel):
     """Geometric selector so Gmsh/CalculiX find faces/edges reliably after parameter edits."""
     tag: str

@@ -7,7 +7,7 @@ import math
 import gmsh
 import numpy as np
 
-from schemas.pipeline import Interface, TaggedRegion
+from schemas.pipeline import LAYER, Interface, TaggedRegion
 
 
 def surfaces_in(region: TaggedRegion) -> list[int]:
@@ -83,4 +83,9 @@ def coupled_nodes(interface: Interface, regions: dict[str, TaggedRegion], region
             raise ValueError(f"Interface '{interface.id}': no mesh nodes on '{interface.clamp_face}' within "
                              f"{interface.clamp_radius_mm:g} mm of the hole axis.")
         nodes |= clamped
+        # Another layer of sheet under the same bolt is held in its hole and under the washer, and nowhere else.
+        for tag in regions:
+            if tag.startswith(interface.region_tag + LAYER) and not tag.endswith("_face"):
+                layer = interface.model_copy(update={"region_tag": tag, "clamp_face": f"{tag}_face"})
+                nodes |= coupled_nodes(layer, regions, region_nodes, coordinates)
     return nodes
