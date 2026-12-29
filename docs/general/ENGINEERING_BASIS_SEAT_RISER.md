@@ -2,7 +2,7 @@
 
 This lists where each input comes from. It is not an approval, and it changes no result.
 
-**Not from the RFQ** marks a value that the received requirements document does not give (22 items).
+**Not from the RFQ** marks a value that the received requirements document does not give (30 items).
 
 | Module | Differs from source | No record | No source | Partly backed | Backed |
 |---|---|---|---|---|---|
@@ -11,6 +11,10 @@ This lists where each input comes from. It is not an approval, and it changes no
 | M6 DFMEA | 0 | 0 | 2 | 13 | 3 |
 | M7 Load cases and tests | 1 | 0 | 13 | 18 | 8 |
 | M8 Simulation set-up | 1 | 0 | 2 | 7 | 1 |
+| M9 Reading the results | 0 | 0 | 1 | 1 | 0 |
+| M10 Shape study | 0 | 0 | 0 | 1 | 0 |
+| M12 Assembly | 0 | 0 | 0 | 2 | 0 |
+| M13 Tolerances | 0 | 0 | 1 | 1 | 0 |
 
 ## M4 Concepts and forming rules
 
@@ -18,7 +22,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 |---|---|---|---|---|---|
 | Minimum hole diameter | 1 x t | Differs from source | Stamping advice asks for 1.2t. | Our limit is 1t. The guide asks for 1.2t. Every hole in the present parts is well above both. | [Xometry stamping design tips](https://www.xometry.com/resources/industry-design-tips/stamping-design-tips/) |
 | Tool access clearance | 32 mm | No source |  | The tool size comes from the project. No general value exists. |  |
-| Open deviation of C10_folded_box_3p2: Hole-to-bend distance | track_mount_hole, floor_mount_hole, floor_tab_hole, down to 7.3 mm | No source |  | ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the two bolt positions of C10 are pierced after bending. It departs from SRB-MFG-004, and SRB-MFG-003 accepts it only when the toolmaker agrees. Nobody has asked the toolmaker yet. |  |
+| Open deviation of C10_folded_box_3p2: Hole-to-bend distance | track_mount_hole, floor_mount_hole, floor_tab_hole, down to 7.3 mm | No source |  | **Not from the RFQ.** The RFQ asks for holes near bends to be pierced before bending (SRB-MFG-004). Piercing after bending is ours, and so is the 7.3 mm floor. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the two bolt positions of C10 are pierced after bending. It departs from SRB-MFG-004, and SRB-MFG-003 accepts it only when the toolmaker agrees. Nobody has asked the toolmaker yet. |  |
 | One sheet, no structural welds | SRB-MFG-001 | No source |  | The RFQ names only the welding of nuts. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: welded side plates are not allowed, so C8 and C9 stay flagged. The customer must confirm it. |  |
 | Largest size | 140 x 90 x 100 mm | No source |  | Taken from catalogue sizes of similar parts. The vehicle maker must confirm it. The requirements document calls this assumed (A17). |  |
 | Mass limit | 300 g | No source |  | Benchmark brackets were 220 g and 500 g. No target came from the customer. The requirements document calls this assumed (A23). |  |
@@ -147,3 +151,30 @@ This lists where each input comes from. It is not an approval, and it changes no
 | Steel data | HSLA355 | Partly backed | Measured 3.5 mm sheet gave 380 MPa yield and 470 MPa tensile. The steel maker guarantees 355 and 430 MPa. | **Not from the RFQ.** The RFQ gives the yield strength, E and Poisson's ratio. The density, 7,850 kg/m3, is ours. Not from the RFQ. ASSUMPTION, approved by Jack Farrell on 29 December 2026: Curve as plastic strain and true stress in MPa: 0 / 355.6, 0.0254 / 364.8, 0.0438 / 420.7, 0.0973 / 475.0. Plastic strain above 0.0973 is not shown to survive. It is not approved plasticity data, and no deck uses it. SRB-MAT-003 asks for coupon tests and stays open. Crash cases stay screening only. | [SSAB Domex 355MC data sheet](https://www.ssab.com/en/brands-and-products/ssab-domex/product-offer/355mc), [Measured S355MC, 3.5 mm sheet, PMC9694675](https://pmc.ncbi.nlm.nih.gov/articles/PMC9694675/), [Paper restating the Yun and Gardner model for hot-rolled steel. The 2017 original could not be opened](https://spiral.imperial.ac.uk/server/api/core/bitstreams/30602ca7-988d-475f-9a02-f94b15aede92/content) |
 | Strength margin | 1.2 | Partly backed | The carmaker crash loads in the thesis carry a 1.5 margin. | Our margin of 1.2 has no recorded source. | [Steinwall and Viippola 2014, Chalmers, with load cases from carmaker seat specifications](https://publications.lib.chalmers.se/records/fulltext/202376/202376.pdf) |
 | Element type | C3D10 | Backed | The CalculiX manual recommends the ten-node element and warns that the four-node one is too stiff. | **Not from the RFQ.** The RFQ sets no element type. | [CalculiX manual, C3D10 and C3D4 element pages, version 2.7](https://web.mit.edu/calculix_v2.7/CalculiX/ccx_2.7/doc/ccx/node33.html), [Engineering.com, shell or solid elements for thin parts](https://www.engineering.com/shell-or-solid-elements-for-thin-walled-parts/) |
+
+## M9 Reading the results
+
+| Item | Value | Level | What the sources say | What is assumed or missing | Sources |
+|---|---|---|---|---|---|
+| Zone left out around a bolt for the second stress value | 2 mm beyond the clamp | No source |  | **Not from the RFQ.** The RFQ asks for one stress value and names no zone. The second value is information only. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 2 mm is ours, and no source was found. It leaves out the peak where the rigid clamp ends. No limit judges the value. |  |
+| Largest difference in the force balance | 1% of the applied force | Partly backed | ECSS clause 5.5 asks to show that the load resultant equals the constraint load resultant. The NASA report covers the same check, from the search summary only. | **Not from the RFQ.** The RFQ sets no check of the solver output. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 1% is ours. Clause 5.5 gives no percentage. A case that misses it is not evaluated. | [ECSS-E-ST-32-03C, structural finite element models, clause 5.5](https://everyspec.com/ESA/download.php?spec=ECSS-E-ST-32-03C.048199.pdf), [NASA CR-4675, finite element model checks, section 3.4.3](https://ntrs.nasa.gov/api/citations/19950020950/downloads/19950020950.pdf) |
+
+## M10 Shape study
+
+| Item | Value | Level | What the sources say | What is assumed or missing | Sources |
+|---|---|---|---|---|---|
+| Hole-to-bend deviation of C10 also used by its M10 shapes | same bolt positions, 7.3 mm or more | Partly backed | Both suppliers say that a hole close to a bend distorts. One allows it when the hole is pierced after forming, in a later station. | **Not from the RFQ.** The RFQ accepts only a documented deviation agreed with the toolmaker (SRB-MFG-003). It has not been agreed. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the reason holds for any width of C10, so its M10 shapes may use the same open deviation. These are supplier guides, not standards. The toolmaker still has to agree. | [SSG Manufacturing, metal stamping design guide](https://ssgmfg.com/design-guides/metal-stamping), [Metal Stamp Factory, stamping design guidelines, section 4.2](https://metalstampfactory.com/blog/metal-stamping-design-guidelines/) |
+
+## M12 Assembly
+
+| Item | Value | Level | What the sources say | What is assumed or missing | Sources |
+|---|---|---|---|---|---|
+| Widest M10 flange bolt head, for information | 21.8 mm | Partly backed | The table gives 21.8 mm for M10. | **Not from the RFQ.** The RFQ gives a 32 mm tool envelope and no socket. This value changes no result. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the bolt has a DIN 6921 flange. The columns of the saved table are out of line, so check it against the standard. | [DIN 6921 flange bolt sizes, supplier table](https://www.aspenfasteners.com/content/pdf/Metric_DIN_6921_spec.pdf) |
+| One 15 mm deep impact socket, for information | 21.4 mm | Partly backed | The product page gave 21.4 mm. | **Not from the RFQ.** The RFQ gives a 32 mm tool envelope and no socket. This value changes no result. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: one catalogue socket. It says nothing about the body of the nutrunner. The real tool has to be checked. | [15 mm deep impact socket, 3/8 inch drive, supplier page. It could not be opened again on 30 December 2026](https://www.lawsonproducts.com/products/3-8-drive-deep-impact-socket-15mm-19139) |
+
+## M13 Tolerances
+
+| Item | Value | Level | What the sources say | What is assumed or missing | Sources |
+|---|---|---|---|---|---|
+| Locating error when C10's holes are pierced after bending | 0.10 mm each way | No source |  | **Not from the RFQ.** The RFQ gives the hole position tolerance, not how well a die station locates the part. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: no source was found for this figure. It is read as 4 standard deviations (SRB-QUA-004, Cpk 1.33). The result is a proposal, never a pass. |  |
+| Piercing error of C10's holes after bending | 0.10 mm each way, cautious case 0.25 mm | Partly backed | Pierced features hold 0.10 to 0.25 mm each way. | **Not from the RFQ.** The RFQ gives the hole position tolerance, not the piercing error. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: a supplier guide, for pierced features in general. It is read as 4 standard deviations (SRB-QUA-004, Cpk 1.33). The toolmaker has to confirm it for this part. | [Shao-Yi, stamping design rules, tolerance of pierced features](https://www.shao-yi.com/auto-stamping-parts-dfm-tolerances-dies-and-press-math-that-pays) |

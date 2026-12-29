@@ -59,6 +59,7 @@ not_from_document:
   m12.socket_width: "The RFQ gives a 32 mm tool envelope and no socket. This value changes no result."
   m13.locating: "The RFQ gives the hole position tolerance, not how well a die station locates the part."
   m13.piercing: "The RFQ gives the hole position tolerance, not the piercing error."
+  deviation.hole_to_bend.C10_folded_box_3p2: "The RFQ asks for holes near bends to be pierced before bending (SRB-MFG-004). Piercing after bending is ours, and so is the 7.3 mm floor."
   rule.weld_nut_to_edge: "The RFQ gives no distance from the weld nut to an edge, and no nut size. 3 mm and 17 mm across flats are ours."
   rule.weld_length: "The RFQ allows welding only for the nuts (SRB-MFG-001). This rule applies only to C8."
   screen.weight_order: "The RFQ sets no weights. They change the ranking, not a pass or fail."

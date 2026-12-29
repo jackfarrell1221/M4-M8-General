@@ -743,9 +743,69 @@ Jack asked for one version that holds our newest M4 to M8 and the M9 to M13 modu
 | Module | Result |
 |---|---|
 | M9 | Same results as before |
-| M10 | Runs, but gives no optimum. The deviation for the hole-to-bend distance covers C10 as drawn, not new shapes, so every variant fails that rule. Extending it is Jack's decision |
+| M10 | (Changed in section 29.) Runs, but gives no optimum. The deviation for the hole-to-bend distance covers C10 as drawn, not new shapes, so every variant fails that rule. Extending it is Jack's decision |
 | M11 | 31 checks pass and 3 fail. All 3 are the known hole-to-bend deviation |
 | M12 | The mirror image does not fit. The 32 mm tool space at the floor bolt fails (see below) |
-| M13 | 56.9% of track holes are within 0.5 mm if the holes are pierced before bending. Drilling after forming was not run |
+| M13 | 56.9% of track holes are within 0.5 mm if the holes are pierced before bending. Section 29 adds piercing after bending |
 
 **Open: tool space at C10's floor bolt (`SRB-ASM-003`).** The 32 mm by 100 mm tool cylinder is an assumed value in the RFQ (A22). It overlaps the bend beside the bolt by 14.9 cubic mm, up to 2.2 mm above the tab. The largest clear diameter at the tab is 26.8 mm. M4 does not find this, because it measures to the flat wall and not to the curve of the bend. No change to C10 is approved.
+
+## 29. M9 does its own checks, and C10 goes through M10 to M13, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack asked for M9 to do more than pass on our results, and approved a five-step plan on 29 December 2026. No CalculiX solve was run, nothing was pushed, and C10's shape did not change. Every value below that is not in the RFQ is on the Sources page as "Not from the RFQ".
+
+**M9, `modules/m9_results`**
+
+- **Force balance (`checks.py`).** M9 reads the stresses in the saved `.dat` file and adds up the internal forces. The loaded clamp, the supports and the nodes between them must each agree with the applied force within 1%. A case that does not is `NOT_EVALUATED`. ECSS-E-ST-32-03C clause 5.5 asks for the comparison. The 1% is ours.
+- The four large-movement cases (LC1, LC2, LC4, LC7) are `NOT_CHECKED` and keep their outcome. So is any case without its `.dat` file.
+- **Highest stress**, anywhere and away from the bolts. Information only, defined as in section 24.
+- **Worst thickness (`thickness.py`).** `python -m modules.m9_results.thickness runs/<run> runs/<other thickness>` takes the worse value of two runs of one concept. It keeps the hash of every file used and says when it is out of date. The M9 page does it alone when there is only one other run.
+- **Mesh check.** It shows the change of each value when `mesh_check/*.json` exists, or "Finer mesh not run". It never changes a pass or a fail.
+- **Approval.** An M9 approval covers all of this. A changed file in either run, or a new mesh check, voids it.
+
+C10 at the worse of 3.2 mm (`c10-main`) and 2.85 mm (`c10-main-thin`):
+
+| Value | Worst | At sheet | Limit | Result |
+|---|---|---|---|---|
+| Working stress | 101.9 MPa | 2.85 mm | below 355 MPa | Pass |
+| Permanent set | No value | | 0.1 mm or less | **Not evaluated** |
+| Vertical stiffness | 6.89 kN/mm | 2.85 mm | 5.0 or more | Pass |
+| Fore-aft stiffness | 4.04 kN/mm | 2.85 mm | 2.0 or more | Pass |
+| First mode | 21.12 Hz | 2.85 mm | 20 Hz or more | Pass, screening only |
+| Mass from CAD | 260.8 g | 3.2 mm | 300 g or less | Pass |
+
+All six static cases of C10 balance, with a difference of 0.0000%. A finer mesh was not run for C10. The saved runs of C5, C7b and C8 were read again without writing. All of them still had their `.dat` files, their static linear cases balance too, and no value or outcome changed.
+
+**M10 on C10.** The hole-to-bend deviation has a new field, `optimisation_variants`, off by default and on for C10. It lets M10 shapes use the deviation when the template and both bolt positions are unchanged and no hole comes closer than 7.3 mm. Every shape keeps the OPEN DEVIATION warning, and SRB-MFG-003 stays `OPEN`. The top flange length now stops at 49 mm, because the slot comes too close to the edge above that.
+
+| From M4 and M5 only | C10 as drawn | Lightest shape found |
+|---|---|---|
+| Sheet, top flange, wall edge flat | 3.2, 46.5, 13.1 mm | 3.09, 43.53, 12.41 mm |
+| Mass | 260.8 g | 246.2 g |
+| First mode in the thinnest sheet (0.35 mm less) | 21.41 Hz | 20.17 Hz |
+
+This is information only. CalculiX gave C10 about 0.3 Hz less than M5 does. With the same difference, the lighter shape would fall just under 20 Hz. C10 stays as drawn.
+
+**M12 on C10.** SRB-ASM-003 still fails at the floor bolt: 32 mm is needed and 26.8 mm is clear. The page now also lists the widest M10 DIN 6921 flange, 21.8 mm, and one 15 mm deep impact socket, 21.4 mm, for information. Jack decided on 29 December 2026 to keep the shape and to check the real tool.
+
+**M13 on C10.** Piercing after bending is a new operation, `pierce_after_forming`. The hole does not exist before forming, so a bend cannot move it. The target is 99.97%.
+
+| Track bolt hole within 0.5 mm | Share | Status |
+|---|---|---|
+| Pierced before bending | 56.9% | Fail |
+| Pierced after bending, locating and piercing ±0.10 mm | 100.00% | PROPOSED, meets the target |
+| Pierced after bending, piercing ±0.25 mm | 99.90% | PROPOSED, just misses the target |
+
+The floor bolt hole gives the same two figures for piercing after bending. No source was found for the locating error of ±0.10 mm. The toolmaker has to confirm both errors. Until then SRB-INT-010 stays failed.
+
+**Assistant.** Without a model, it called a concept passed when only the forming rules had passed. It now uses the words of the M4 page and the M5 must-have checks. It also crashed on older runs that lack a newer dimension, which is fixed.
+
+**Open**
+
+- The toolmaker has not agreed to piercing after bending (SRB-MFG-003), so C10 is not a plain pass anywhere.
+- The real nutrunner at C10's floor bolt.
+- A finer mesh for C10: `python -m scripts.mesh_check runs/c10-main --size 1.2`, and the same for `c10-main-thin`. It solves, so ask first.
+- An M9 page cannot be approved until all planned cases are solved. C10 has 4 of 8. LC1, LC2, LC4 and LC7 were not run.
+- The force balance does not cover large-movement cases, and the `.dat` files are not tied to their records by hash. M9 only checks that both hold the same peak stress.
+- M11's K-factor range and springback assumptions are named in its report, but not on the Sources page.
+- Two supplier values were not read again by us: the socket page and NASA CR-4675 could not be opened on 30 December 2026.
