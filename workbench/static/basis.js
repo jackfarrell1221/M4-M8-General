@@ -22,7 +22,7 @@ function sourceText(source) {
   return "<li>" + title + ' <span class="draft-note">(' + escapeHtml(source.kind.replaceAll("_", " ") + ", " + READ[source.read]) + ")</span></li>";
 }
 function itemRow(item) {
-  const missing = [item.differs, item.gap, item.assumed.length &&
+  const missing = [item.differs, item.approved_assumption, item.gap, item.assumed.length &&
     "The requirements document calls this assumed (" + item.assumed.map(entry => entry.id).join(", ") + ")."].filter(Boolean);
   return '<tr><th scope="row">' + escapeHtml(item.name) + (item.value ? '<br><span class="draft-note">' + escapeHtml(item.value) + "</span>" : "") +
     "</th><td>" + badge(item.level) + "</td><td>" + escapeHtml(item.says) +
@@ -43,7 +43,7 @@ function render() {
       const findings = report.checks?.[module]?.findings || [];
       return '<article class="card" id="' + module + '"><h2>' + escapeHtml(module + " · " + name) + "</h2>" +
         (findings.length ? "<p><strong>" + escapeHtml(report.check_titles[module]) + "</strong></p><ul>" + findings.map(text => "<li>" + escapeHtml(text) + "</li>").join("") + "</ul>" : "") +
-        (items.length ? table(module + " items", ["Item", "Level", "What the sources say", "What is missing"], items.map(itemRow)) : "<p>No items at this level.</p>") + "</article>";
+        (items.length ? table(module + " items", ["Item", "Level", "What the sources say", "What is assumed or missing"], items.map(itemRow)) : "<p>No items at this level.</p>") + "</article>";
     }).join("");
 }
 async function load(route) {

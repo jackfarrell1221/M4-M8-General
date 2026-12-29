@@ -47,12 +47,12 @@ def format_basis(report: dict) -> str:
             lines += [f"**{CHECKS[module]}**", "", *[f"- {finding}" for finding in findings], ""]
         elif module in CHECKS and "checks" in report:
             lines += [f"**{CHECKS[module]}** Not checked. The saved result is missing or cannot be read.", ""]
-        lines += ["| Item | Value | Level | What the sources say | What is missing | Sources |", "|---|---|---|---|---|---|"]
+        lines += ["| Item | Value | Level | What the sources say | What is assumed or missing | Sources |", "|---|---|---|---|---|---|"]
         for row in sorted((row for row in report["items"] if row["module"] == module), key=lambda row: order.index(row["level"])):
             sources = ", ".join(f"[{item['title']}]({item['link']})" if item["link"] else item["title"] for item in row["sources"])
             assumed = f"The requirements document calls this assumed ({', '.join(item['id'] for item in row['assumed'])})." if row["assumed"] else ""
             cells = [row["name"], row["value"], LEVELS[row["level"]], row["says"],
-                     " ".join(filter(None, [row["differs"], row["gap"], assumed])), sources]
+                     " ".join(filter(None, [row["differs"], row["approved_assumption"], row["gap"], assumed])), sources]
             lines.append("| " + " | ".join(str(cell).replace("|", "/") for cell in cells) + " |")
     return "\n".join(lines) + "\n"
 

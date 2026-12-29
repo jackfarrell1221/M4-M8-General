@@ -6,8 +6,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from core.content import ForceRule
 from core.family import FAMILIES, ConfigError
-from core.project import PROJECTS, available_projects, load_project, run_project, source_files
+from core.project import PROJECTS, AssumedCurve, available_projects, load_project, run_project, source_files
 from modules.m4_concepts.nl_editor import parse_parameter_instruction
 from orchestrator import hash_files
 from schemas.pipeline import ConceptParameters
@@ -114,14 +115,40 @@ class TestProjectLoader(unittest.TestCase):
         self.assertEqual((force(old), clamp(old), "weld_nut_to_edge" in old.spec.dfm.rules), ((9192.39, 0.0, 9192.39), {12.0}, False))
         # 15 kg at 20 times its weight on four feet: a quarter forward, and the tipping share up.
         inertia = 15.0 * 9.81 * 20.0
-        for value, expected in zip(force(now), (9192.39 + inertia / 4, 0.0, 9192.39 + inertia * 300.0 / (2 * 400.0))):
+        for value, expected in zip(force(now), (6500.0 + inertia / 4, 0.0, 13000.0 * 3 ** 0.5 / 2 + inertia * 300.0 / (2 * 400.0))):
             self.assertAlmostEqual(value, expected, places=6)
+        # The RFQ file is not edited, and the load path shows the belt alone, in the direction its project uses.
+        self.assertEqual(now.load_case("LC4")["force_vector_N"], [9192.39, 0.0, 9192.39])
+        self.assertEqual(old.load_path_force(), (9192.39, 0.0, 9192.39))
+        for value, expected in zip(now.load_path_force(), (6500.0, 0.0, 13000.0 * 3 ** 0.5 / 2)):
+            self.assertAlmostEqual(value, expected, places=6)
+        nut = lambda project: next(test for test in project.verification.tests if test.dvp_id == "DVP-09-WELDNUT").acceptance_criterion
+        self.assertIn("pending OEM specification", nut(old))
+        self.assertIn("ASSUMPTION until the OEM specification is known: push-out at least 6.0 kN", nut(now))
         self.assertEqual((clamp(now), now.saved_inputs, old.saved_inputs), ({10.0}, False, True))
         self.assertEqual([item.concept_id for item in now.concepts()][-4:],
                          ["C7_located_L_3p2", "C7b_sloped_L_3p2", "C8_side_plates_3p2", "C9_side_plates_roomy_3p2"])
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "run_manifest.json").write_text(json.dumps({"project": {"id": "seat_riser", "saved_inputs": True}}), encoding="utf-8")
             self.assertEqual(clamp(run_project(Path(folder))), {12.0})
+
+    def test_a_load_is_not_counted_twice(self):
+        pull = {"size_N": "load_cases.LC4.rear_inboard_foot_est_N", "above_horizontal_deg": 60.0}
+        for fields in ({}, {"pull": pull, "vector": "load_cases.LC4.force_vector_N"}, {"pull": {**pull, "above_horizontal_deg": 91.0}}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                ForceRule(**fields)
+
+    def test_the_assumed_steel_curve_reaches_no_deck(self):
+        project = load_project("seat_riser")
+        curve = project.spec.material.assumed_curve
+        self.assertEqual((curve.status, curve.largest_plastic_strain, curve.beyond_last_point), ("ASSUMPTION", 0.0973, "Not shown to survive"))
+        steel = project.sop["material_model"]
+        self.assertEqual((steel["plastic_curve_validated"], steel["plastic_curve_true_stress_MPa_plastic_strain"]), (False, []))
+        for points in ([[355.6, 0.0], [350.0, 0.02]], [[355.6, 0.0], [360.0, 0.0]], [[355.6, 0.01], [360.0, 0.02]]):
+            with self.subTest(points=points), self.assertRaises(ValueError):
+                AssumedCurve(**{**curve.model_dump(), "true_stress_MPa_plastic_strain": points})
+        with self.assertRaises(ValueError):
+            AssumedCurve(**{**curve.model_dump(), "status": "APPROVED"})
 
     def test_every_pipeline_module_is_hashed(self):
         names = {path.as_posix().split("M4-M8-General/")[-1].split("/")[-1] for path in source_files()}

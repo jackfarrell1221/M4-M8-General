@@ -13,7 +13,7 @@ from typing import Literal
 import yaml
 from pydantic import Field, model_validator
 
-from core.content import FILES, LoadCaseFile, fill, force_vector, read_content
+from core.content import FILES, ForceRule, LoadCaseFile, VerificationFile, fill, force_vector, pull_vector, read_content
 from core.features import RuleUse
 from core.family import (
     FAMILIES, IDENTITY, ROOT, ConfigError, Control, Family, Limits, Strict, load_family, parse, read_yaml,
@@ -33,9 +33,32 @@ class ProjectParameter(Limits):
     control: Control | None = None
 
 
+class AssumedCurve(Strict):
+    """A steel curve an engineer assumed. No deck and no check reads it, because only approved coupon data can do that."""
+    status: Literal["ASSUMPTION"]
+    approved_by: str
+    source: str
+    true_stress_MPa_plastic_strain: tuple[tuple[float, float], ...] = Field(min_length=2)
+    beyond_last_point: str    # what may be said about a larger plastic strain. Never a pass
+
+    @model_validator(mode="after")
+    def rises(self):
+        points = self.true_stress_MPa_plastic_strain
+        if points[0][0] <= 0 or points[0][1] != 0:
+            raise ValueError("the curve starts at a positive yield stress and zero plastic strain")
+        if any(b[0] < a[0] or b[1] <= a[1] for a, b in zip(points, points[1:])):
+            raise ValueError("stress must not fall and plastic strain must rise from point to point")
+        return self
+
+    @property
+    def largest_plastic_strain(self) -> float:
+        return self.true_stress_MPa_plastic_strain[-1][1]
+
+
 class Material(Strict):
     source: str       # path to the material block in the requirements file
     deck_name: str    # material name written in the solver decks
+    assumed_curve: AssumedCurve | None = None
 
 
 class Support(Strict):
@@ -191,6 +214,7 @@ class SavedReference(Strict):
     reference_concept: str = ""
     clamp_radius_mm: dict[str, float] = {}
     load_cases: dict[str, dict] = {}
+    tests: dict[str, dict] = {}
     leave_out_rules: tuple[str, ...] = ()
     leave_out_modes: tuple[str, ...] = ()
     leave_out_concepts: tuple[str, ...] = ()
@@ -433,6 +457,14 @@ class Project:
     def case_force(self, case) -> tuple[float, float, float]:
         return force_vector(case.force, self, case.load_case_id)
 
+    def load_path_force(self) -> tuple[float, float, float]:
+        """The load drawn in the load path: the angled pull if this case has one, or the stated vector."""
+        setup = self.spec.load_path
+        for case in self.load_cases.cases:
+            if case.load_case_id == setup.case and isinstance(case.force, ForceRule) and case.force.pull:
+                return pull_vector(case.force.pull, self)
+        return tuple(float(value) for value in self.load_case(setup.case)[setup.force])
+
     def interfaces(self, *roles: str) -> list[Interface]:
         return [item for item in self.spec.interfaces if not roles or item.role in roles]
 
@@ -514,6 +546,8 @@ class Project:
             "must_be_planned": self.load_cases.must_be_planned,
             "cases": [{**case.model_dump(), **old.load_cases.get(case.load_case_id, {})} for case in self.load_cases.cases],
         }, self.path)
+        other.verification = parse(VerificationFile, {**self.verification.model_dump(), "tests": [
+            {**test.model_dump(), **old.tests.get(test.dvp_id, {})} for test in self.verification.tests]}, self.path)
         other.failure_modes = self.failure_modes.model_copy(update={
             "modes": tuple(item for item in self.failure_modes.modes if item.item_id not in old.leave_out_modes)})
         return other

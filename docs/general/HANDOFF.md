@@ -560,3 +560,36 @@ Room for the press takes away the room on the first mode, so none of them is cle
 - The equipment bracket and the saved C5 inputs keep the old method.
 
 **Checked:** the full test suite, and C5 rebuilt without solving. **Not checked:** the workbench screens with these new checks, CalculiX on any new shape, weld strength, and cracking of the sheet.
+
+## 23. Assumed values, 29 December 2026 (branch `assumed-values`, not merged)
+
+Jack approved a list of values for what `SRB-REQ-001` leaves out. Each one is an **assumption**, marked "Not from the RFQ" with its source on the Sources page. The RFQ file is unchanged. Section 22 (C10) is uncommitted in the main folder on `m4-fixes-and-search`, and neither it nor C10 is in this branch.
+
+**Values that change what the pipeline does**
+
+| Value | Was | Now | Where |
+|---|---|---|---|
+| LC4 belt direction | 45° above horizontal | 60° | `pull` in `load_cases.yaml` |
+| LC4 load on the foot, with the seat's share | 9,928 N forward, 10,296 N up | 7,236 N forward, 12,362 N up | Worked out from the line above |
+| Weld nut limits | "OEM limits, pending" | Push-out at least 6.0 kN, torque-out at least 90 N·m | DVP-09-WELDNUT |
+| Welds, only for C8 and C9 | Open | Throat 2.2 mm, ISO 5817 level C, 5 samples per position | DVP-20-WELD |
+| Starting ratings (S/O/D) | None | DFMEA-11 10/6/5 High, 12 8/4/6 Medium, 13 10/4/6 High, 14 6/5/4 Low | `failure_modes.yaml` |
+
+**Recorded only, nothing uses them yet:** the S355MC curve, 2.85 mm as the thinnest sheet, the 10 mm clamp radius, hole-to-bend from the start of the bend, 30 kN preload (24.5 to 40 kN) with joint friction 0.15, the fatigue data and the 1,000,000 cycle target, the loads of LC3 and the misuse cases on one rear foot, and the 220 MPa weld strength. The weld values do not mean that welding is allowed: `SRB-MFG-001` still flags C8 and C9.
+
+**The steel curve is not approved plasticity data.** It is in `project.yaml` as `assumed_curve`, and the decks stay elastic. LC1, LC2, LC4 and LC7 stay screening only, and `SRB-MAT-003` stays open. Plastic strain above 0.0973 is "not shown to survive", never a pass. It was not made an option for the decks, because the present code judges permanent set as soon as a deck holds a plastic curve, so an unapproved curve could give a pass. To use it, the software first needs a separate "assumed" material status that M8 writes and M7 and M9 read, with no pass allowed. The M9 to M13 team has to know about that change.
+
+**Verified, without solving**
+- C5 and the C1 to C5 references still match. `saved_reference` keeps the old LC4 load and the old weld nut wording.
+- C7b (3.2 mm) was prepared through M8. All 8 decks pass preflight, and the LC4 deck holds 7,235.75 N forward and 12,361.96 N up. Its other 7 decks, the mesh and the node sets are the same as the solved ones in `c7b-full` apart from comments, so those results still hold. The same is true of C8 and `c8-nominal`.
+- All 324 tests pass, run in parallel parts.
+
+**The saved LC4 results of C7b and C8, at both thicknesses, describe the old load.** They were screening only and stay so.
+
+**Open**
+- The 60° is the angle between the anchorage and the seat reference point. Using it as the pull direction is a simplification. Cases at 50° and 70° would cover the permitted range.
+- `SRB-INT-004`: the BIS draft of IS 8856 gives M10x1.25 nuts 31.6 to 50.6 kN proof load, below the class 10.9 bolt's breaking load of about 64 kN. A standard nut needs the test route.
+- The sources were read as text extracts. Check the exact clause before quoting one.
+- `ENGINEERING_BASIS_SEAT_RISER.md` is still the older copy.
+
+**Not run:** any CalculiX solve, and C7b and C8 at 2.85 mm.

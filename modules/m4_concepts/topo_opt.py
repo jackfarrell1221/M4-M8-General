@@ -147,8 +147,8 @@ def project_load_path(project: Project | None = None, *, out_image_path: Path, *
     """Draw the load path for the case, envelope and supports named in the project file."""
     project = project or load_project()
     setup = project.spec.load_path
-    force = project.load_case(setup.case)[setup.force]
+    force = project.load_path_force()
     envelope = project.lookup(setup.envelope)
     return run_topology_load_path(
         out_image_path, width_mm=float(envelope[0]), height_mm=float(envelope[2]),
-        force_x_N=float(force[0]), force_z_N=float(force[2]), load_path=setup, **grid)
+        force_x_N=force[0], force_z_N=force[2], load_path=setup, **grid)

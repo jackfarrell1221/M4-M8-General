@@ -18,8 +18,13 @@ tests:
   req_ids: [SRB-INT-004, SRB-INT-005, SRB-MFG-006]
   fixture_tags: [track_face_datum_A]
   load_target_tag: track_mount_hole
-  acceptance_criterion: Nut proof load >= bolt minimum ultimate tensile load or bolt breaks before nut thread strip.
-    All projections fused and push-out/torque-out meet OEM limits, pending OEM specification.
+  # The two limits are an ASSUMPTION, approved by Jack Farrell 29 December 2026, not from the RFQ. The 2024 BIS draft of
+  # IS 8856 gives 6.03 kN for M10, for reference only. A supplier procedure gives 90 N.m for 2 to 3 mm sheet.
+  # SRB-INT-004: that draft gives M10x1.25 nuts 31.6 to 50.6 kN proof load, below the class 10.9 bolt's breaking load of
+  # about 64 kN. A standard nut therefore needs the test route, where the bolt breaks before the nut thread strips.
+  acceptance_criterion: "Nut proof load >= bolt minimum ultimate tensile load or bolt breaks before nut thread strip.
+    All projections fused. ASSUMPTION until the OEM specification is known: push-out at least 6.0 kN and torque-out at
+    least 90 N·m."
   sample_size: 5
   instrumentation: [UTM push-out fixture, Digital torque wrench]
 
@@ -87,7 +92,10 @@ tests:
   load_case_id: PHYS_WELD
   req_ids: [SRB-SAF-002]
   load_target_tag: track_mount_hole
-  acceptance_criterion: "ASSUMPTION: check every weld by eye and cut sample welds to measure length, size and fusion. The weld size, the ISO 5817 quality level and the sample count are not yet agreed."
+  # ASSUMPTION, approved by Jack Farrell 29 December 2026, not from the RFQ. It does not mean that welding is allowed:
+  # SRB-MFG-001 still flags these concepts. 2.2 mm is 0.7 x 3.2 mm sheet.
+  acceptance_criterion: "ASSUMPTION, not yet agreed with the OEM: check every weld by eye and cut 5 sample welds at each weld position to measure length, size and fusion. Throat at least 2.2 mm in 3.2 mm sheet. ISO 5817 quality level C, with no missing root fusion."
+  sample_size: 5
 
 - dvp_id: DVP-M18-CORRELATION
   load_case_id: PHYS_LC4_CORRELATION

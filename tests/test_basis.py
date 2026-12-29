@@ -46,6 +46,11 @@ class LevelTests(unittest.TestCase):
         record = Record(fit="direct", sources=("a",), says="It says so.", assumptions=("A1",))
         self.assertEqual(level_of(record, {"a": source()}), "PARTLY")
 
+    def test_an_approved_assumption_is_never_backed(self):
+        record = Record(fit="direct", sources=("a",), says="It says so.",
+                        approved={"value": "60 degrees", "by": "An engineer", "date": "1 May 2026"})
+        self.assertEqual(level_of(record, {"a": source()}), "PARTLY")
+
     def test_a_missing_source_or_record_is_never_backed(self):
         self.assertEqual(level_of(Record(gap="Nobody knows."), {}), "NONE")
         self.assertEqual(level_of(None, {}), "NO_RECORD")
@@ -106,6 +111,19 @@ class ProjectBasisTests(unittest.TestCase):
         rows = {row["id"]: row for row in basis_report(project)["items"]}
         self.assertEqual(rows["cae.bolt_clamp"]["level"], "PARTLY")
         self.assertIn("M10 washer", rows["cae.bolt_clamp"]["says"])
+
+    def test_values_outside_the_rfq_are_labelled_with_their_approval(self):
+        report = basis_report(load_project("seat_riser"))
+        labelled = {row["id"]: row for row in report["items"] if row["approved_assumption"]}
+        self.assertEqual(set(labelled), {
+            "rule.hole_to_bend", "mode.wrong_part", "mode.weld_crack", "mode.weld_fusion", "mode.weld_distortion", "load.LC3",
+            "load.LC4", "load.PER_MISUSE", "test.DVP-09-WELDNUT", "test.weld_inspection", "plan.DVP-07-FATIGUE-ANALYSIS",
+            "plan.DVP-11-JOINT", "cae.bolt_clamp", "cae.material", "cae.thickness"})
+        for row in labelled.values():
+            self.assertTrue(row["approved_assumption"].startswith(
+                "Not from the RFQ. ASSUMPTION, approved by Jack Farrell on 29 December 2026: "), row["id"])
+            self.assertNotEqual(row["level"], "BACKED")
+            self.assertIn(row["approved_assumption"], format_basis(report))
 
     def test_the_documents_own_assumption_is_shown(self):
         rows = {row["id"]: row for row in basis_report(load_project("seat_riser"))["items"]}
@@ -212,8 +230,11 @@ class PriorityTests(unittest.TestCase):
         found = starting_priorities(load_project("seat_riser"))
         rows = {row["item_id"]: row["priority"] for row in found["rows"]}
         self.assertEqual((rows["DFMEA-04"], rows["DFMEA-06"], rows["DFMEA-08"]), ("L", "M", "M"))
-        self.assertEqual(found["unrated"], ["DFMEA-11", "DFMEA-12", "DFMEA-13", "DFMEA-14"])
-        self.assertNotIn("DFMEA-11", rows)
+        self.assertEqual([rows[f"DFMEA-{number}"] for number in (11, 12, 13, 14)], ["H", "M", "H", "L"])
+        self.assertEqual(found["unrated"], [])
+        other = starting_priorities(load_project("equipment_bracket"))
+        self.assertEqual(other["rows"], [])
+        self.assertIn("EQB-FM-10", other["unrated"])
         self.assertEqual(calculate_action_priority(8, 4, 4), "M")
         self.assertEqual(calculate_action_priority(8, None, 4), "PENDING_REVIEW")
 

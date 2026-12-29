@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Literal
 
@@ -57,15 +58,24 @@ class SupportReaction(Strict):
     spacing_mm: str
 
 
+class AngledPull(Strict):
+    """A force of a stated size in the X-Z plane, forward and up. ``size_N`` is a path in the requirements file."""
+    size_N: str
+    above_horizontal_deg: float = Field(ge=0.0, le=90.0)
+
+
 class ForceRule(Strict):
-    """A stated vector, the reaction of a carried mass, or the sum of both."""
+    """A stated vector or an angled pull, the reaction of a carried mass, or the sum of one of the first two and the mass."""
     vector: str | None = None
+    pull: AngledPull | None = None
     mass_on_four_supports: SupportReaction | None = None
 
     @model_validator(mode="after")
     def has_a_part(self):
-        if self.vector is None and self.mass_on_four_supports is None:
-            raise ValueError("give vector, mass_on_four_supports or both")
+        if self.vector and self.pull:
+            raise ValueError("give vector or pull, not both, or the same load counts twice")
+        if self.vector is None and self.pull is None and self.mass_on_four_supports is None:
+            raise ValueError("give vector, pull or mass_on_four_supports")
         return self
 
 
@@ -173,6 +183,11 @@ def fill(text: str, value_of) -> str:
     return filled
 
 
+def pull_vector(pull: AngledPull, project) -> tuple[float, float, float]:
+    size, angle = float(project.lookup(pull.size_N)), math.radians(pull.above_horizontal_deg)
+    return size * math.cos(angle), 0.0, size * math.sin(angle)
+
+
 def force_vector(rule: str | ForceRule | None, project, case_id: str) -> tuple[float, float, float]:
     if rule is None:
         return 0.0, 0.0, 0.0
@@ -181,7 +196,7 @@ def force_vector(rule: str | ForceRule | None, project, case_id: str) -> tuple[f
         if not isinstance(vector, list) or len(vector) != 3:
             raise ValueError(f"Load case {case_id} must define {rule} as a 3-axis [X, Y, Z] vector")
         return tuple(float(value) for value in vector)
-    stated = force_vector(rule.vector, project, case_id)
+    stated = pull_vector(rule.pull, project) if rule.pull else force_vector(rule.vector, project, case_id)
     spec = rule.mass_on_four_supports
     if spec is None:
         return stated
@@ -190,4 +205,4 @@ def force_vector(rule: str | ForceRule | None, project, case_id: str) -> tuple[f
     accel = max(accel) if isinstance(accel, list) else accel
     inertia = spec.direction * accel * GRAVITY_M_S2 * project.lookup(spec.mass_kg)
     reaction = inertia / 4, 0.0, inertia * project.lookup(spec.cg_height_mm) / (2 * project.lookup(spec.spacing_mm))
-    return tuple(a + b for a, b in zip(stated, reaction)) if rule.vector else reaction
+    return tuple(a + b for a, b in zip(stated, reaction)) if rule.vector or rule.pull else reaction

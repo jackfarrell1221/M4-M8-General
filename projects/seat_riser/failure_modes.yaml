@@ -184,17 +184,54 @@ modes:
     detection_reason: Environmental testing and coating inspections check selected parts. Long-term and batch variation
       still need review.
 
-# Added on 23 December 2026 from recalls 14V-804 and 12V-323. Only the engineer sets its ratings.
+# Added on 23 December 2026 from recalls 14V-804 and 12V-323. The ratings of DFMEA-11 to 14 are an ASSUMPTION, approved by
+# Jack Farrell 29 December 2026 as starting ratings. They are judgement, and an engineer still reviews each one.
 - from: wrong_part
   item_id: DFMEA-11
   function_and_req_ids: [SRB-ASM-002, SRB-REG-001]
   failure_mode: Wrong foot is fitted, or a foot is fitted in the wrong position
   failure_effect: Seat sits at the wrong height or its anchorage is weaker than tested
+  severity: 10
   prevention_control: Asymmetric locating features and visible handedness marking (SRB-ASM-002)
   detection_control: Try every foot in every position during the fit-up trial (DVP-18)
   linked_dvp_id: DVP-18-FITUP
+  starting_ratings:
+    occurrence: 6
+    detection: 5
+    occurrence_reason: M12 found that the mirror-image foot fits the same pins, so nothing in the shape stops the mistake.
+    detection_reason: The fit-up trial tries every foot in every position. It does not check each seat in production.
 
-# Used only for a concept with structural welds. They have no ratings until the engineer sets them.
-- {from: weld_crack, item_id: DFMEA-12, function_and_req_ids: [SRB-SAF-002, SRB-PER-002], failure_effect: The side plate comes loose and the foot flexes until it cracks, linked_dvp_id: DVP-12-FATIGUE}
-- {from: weld_fusion, item_id: DFMEA-13, function_and_req_ids: [SRB-SAF-002], failure_effect: The foot is weaker and less stiff than the analysis shows, linked_dvp_id: DVP-20-WELD}
-- {from: weld_distortion, item_id: DFMEA-14, function_and_req_ids: [SRB-INT-010, SRB-INT-011], failure_effect: The track face is out of position and the track binds, linked_dvp_id: DVP-10-CMM}
+# Used only for a concept with structural welds. This does not mean that welding is allowed: SRB-MFG-001 still flags it.
+- from: weld_crack
+  item_id: DFMEA-12
+  function_and_req_ids: [SRB-SAF-002, SRB-PER-002]
+  failure_effect: The side plate comes loose and the foot flexes until it cracks
+  severity: 8
+  linked_dvp_id: DVP-12-FATIGUE
+  starting_ratings:
+    occurrence: 4
+    detection: 6
+    occurrence_reason: The weld length rule reduces the stress at the weld ends. No weld fatigue analysis has been done.
+    detection_reason: The fatigue rig and crack inspection check the welds after cycling. Three samples cover little variation.
+- from: weld_fusion
+  item_id: DFMEA-13
+  function_and_req_ids: [SRB-SAF-002]
+  failure_effect: The foot is weaker and less stiff than the analysis shows
+  severity: 10
+  linked_dvp_id: DVP-20-WELD
+  starting_ratings:
+    occurrence: 4
+    detection: 6
+    occurrence_reason: A qualified procedure addresses it, but two seat recalls were for a bad weld and too little penetration.
+    detection_reason: Lack of fusion cannot be seen by eye. Only the few welds that are cut open show it.
+- from: weld_distortion
+  item_id: DFMEA-14
+  function_and_req_ids: [SRB-INT-010, SRB-INT-011]
+  failure_effect: The track face is out of position and the track binds
+  severity: 6
+  linked_dvp_id: DVP-10-CMM
+  starting_ratings:
+    occurrence: 5
+    detection: 4
+    occurrence_reason: Weld shrinkage is expected in thin sheet. The fixture and weld sequence are not yet proven.
+    detection_reason: Measuring the track face after welding finds the error directly in the parts that are measured.

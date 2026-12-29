@@ -33,6 +33,13 @@ class Source(Strict):
     link: str | None = None
 
 
+class Approved(Strict):
+    """A value the requirements document does not give, assumed until a better source replaces it."""
+    value: str
+    by: str
+    date: str
+
+
 class Record(Strict):
     """What outside sources say about one item. ``fit: similar`` means they cover another part or case."""
     fit: Literal["direct", "similar"] | None = None
@@ -41,6 +48,7 @@ class Record(Strict):
     gap: str = ""
     differs: str = ""                             # the pipeline does not do what the source says
     assumptions: tuple[str, ...] = ()             # entries of the requirements document behind the value
+    approved: Approved | None = None              # an assumption an engineer approved, not from the requirements document
 
     @model_validator(mode="after")
     def is_complete(self):
@@ -178,7 +186,15 @@ def level_of(record: Record | None, sources: dict[str, Source]) -> str:
     if not record.sources:
         return "NONE"
     strong = any(sources[name].kind in STRONG and sources[name].read != "extract" for name in record.sources)
-    return "BACKED" if strong and record.fit == "direct" and not record.assumptions else "PARTLY"
+    return "BACKED" if strong and record.fit == "direct" and not record.assumptions \
+        and not record.approved else "PARTLY"
+
+
+def approved_text(record: Record | None) -> str:
+    if record is None or record.approved is None:
+        return ""
+    item = record.approved
+    return f"Not from the RFQ. ASSUMPTION, approved by {item.by} on {item.date}: {item.value}"
 
 
 def basis_report(project: Project) -> dict:
@@ -191,6 +207,7 @@ def basis_report(project: Project) -> dict:
             **item.model_dump(), "level": level_of(record, basis.sources),
             "says": record.says if record else "",
             "gap": record.gap if record else "Nobody has recorded where this comes from.",
+            "approved_assumption": approved_text(record),
             "differs": record.differs if record else "", "fit": record.fit if record else None,
             "assumed": [{"id": key, "basis": project.wording.assumptions[key].basis} for key in record.assumptions]
             if record and project.wording else [],

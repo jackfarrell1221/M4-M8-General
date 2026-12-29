@@ -44,12 +44,14 @@ class TestPackContent(unittest.TestCase):
         self.assertEqual((len(rows), len(plan.cae_load_cases), len(plan.physical_tests), len(plan.rtm_links)),
                          (10, 8, 6, 94))
 
-    def test_the_wrong_part_mode_has_a_test_and_no_ratings(self):
+    def test_the_wrong_part_mode_has_a_test_and_only_starting_ratings(self):
         rows = generate_dfmea(self.concept(), feature_kinds={"bend"})
         added = rows[-1]
         self.assertEqual((len(rows), added.item_id, added.linked_dvp_id), (11, "DFMEA-11", "DVP-18-FITUP"))
         self.assertEqual((added.severity, added.occurrence, added.detection, added.action_priority),
-                         (None, None, None, "PENDING_REVIEW"))
+                         (10, None, None, "PENDING_REVIEW"))
+        start = propose_review_ratings(added.model_dump())
+        self.assertEqual((start["occurrence"], start["detection"], start["action_priority"]), (6, 5, "H"))
         self.assertEqual(generate_dvp_from_spec(dfmea_rows=rows).dfmea_links["DFMEA-11"], ["DVP-18-FITUP"])
 
     def test_weld_and_pressed_modes_and_tests_follow_the_features(self):

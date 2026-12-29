@@ -166,7 +166,8 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertIn("SRB-SAF-001", dvp.rtm_links)
 
             lc4 = next(c for c in dvp.cae_load_cases if c.load_case_id == "LC4")
-            self.assertEqual(lc4.force_vector_N, (9928.14, 0.0, 10296.015))   # belt share plus this foot's share of the seat
+            # 13 kN of belt at 60 degrees, plus this foot's share of the seat.
+            self.assertEqual([round(value, 2) for value in lc4.force_vector_N], [7235.75, 0.0, 12361.96])
             self.assertEqual(lc4.acceptance_status, "INCOMPLETE")
             dummy_rep = MeshQualityReport(
                 concept_id=c1.parameters.concept_id,
@@ -189,6 +190,8 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             )
             text = Path(deck.inp_path).read_text(encoding="utf-8")
             self.assertIn("ROT NODE=900003", text)
+            self.assertIn("*CLOAD\n900002, 1, 7235.75\n900002, 2, 0.00\n900002, 3, 12361.96\n", text)
+            self.assertIn("not from the RFQ. The belt pulls 60 degrees above horizontal", text)
             self.assertIn("*STEP, NLGEOM, INC=100\n*STATIC, SOLVER=PARDISO\n", text)
             self.assertIn("MATERIAL_MODEL_STATUS: UNVALIDATED", text)
             self.assertNotIn("*PLASTIC", text)

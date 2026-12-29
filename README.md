@@ -218,7 +218,7 @@ The RTM uses SRB-REQ-001 Rev B sections 4–14 for requirement IDs and section 1
 | M6 DFMEA | Requirements-based risk draft with links to actual DVP activities | Workshop ratings and concept-specific causes, process risk review and partner lessons learned |
 | LC1/2 and LC7 | Rev B section 5 rigid-body reactions from A5, used in static single-foot decks | Both seat positions, correct vehicle axes, pulse and track-lock behaviour, and fracture and retention evidence |
 | LC3 and A14 misuse | Seat-back R-point moment and cushion/seat-back actuator loads routed to system verification | OEM fixture and seat geometry to resolve load reactions and measure residual set |
-| LC4 | 13 kN sizing estimate at an assumed 45° for the rear-inboard foot | Confirm A4, actual load vector and seat inertia, current standard amendments, fixture and bolt/weld/contact behaviour |
+| LC4 | 13 kN sizing estimate for the rear-inboard foot, pulling at an assumed 60° above horizontal, plus this foot's share of the seat | Confirm A4, actual load vector and seat inertia, current standard amendments, fixture and bolt/weld/contact behaviour |
 | LC5 and LC6 | Traced to external vehicle verification | Vehicle CAE and tests under the applicable approval and robustness protocols |
 | M8 | Repeatable mesh and deck build with tagged regions | Validated material to failure, minimum tolerance gauge, modelled and correlated joints, mesh convergence, and match to the actual test fixture |
 
