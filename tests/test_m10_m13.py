@@ -11,7 +11,7 @@ from core.features import Deviation, Feature
 from core.project import load_project
 from modules.m10_optimisation.study import _margin, _passes, design_points, requirement_status, with_variant
 from modules.m4_concepts.dfm_check import run_rules
-from modules.m12_dfa.check import mistake_proofing, top_layer
+from modules.m12_dfa.check import mistake_proofing, socket_information, top_layer
 from modules.m13_tolerancing.stack import _rotate, floor_fastener_fit, hole_position_stack
 from scripts.requirement_status import ORDER
 
@@ -51,6 +51,15 @@ class ToolStart(unittest.TestCase):
     def test_a_far_or_offset_hole_is_not_part_of_the_stack(self):
         layers = [(0, 0, 1.6), (0, 0, 53.4), (5, 0, 4.9)]
         self.assertEqual(top_layer(layers, (0, 0, 1.6), (0, 0, 1), 3.2).tolist(), [0, 0, 1.6])
+
+
+class SocketInformation(unittest.TestCase):
+    def test_a_smaller_socket_is_listed_and_the_tool_still_fails(self):
+        access = [{"hole": "floor", "tool_diameter_mm": 32.0, "largest_clear_diameter_mm": 26.8, "status": "FAIL"}]
+        found = socket_information([{"name": "socket", "diameter_mm": 21.4}, {"name": "big", "diameter_mm": 30.0}], access)
+        self.assertEqual([item["space_left_mm"]["floor"] for item in found], [5.4, -3.2])
+        self.assertEqual({item["status"] for item in found}, {"INFORMATION"})
+        self.assertEqual(access[0]["status"], "FAIL")
 
 
 class Tolerancing(unittest.TestCase):

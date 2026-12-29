@@ -74,6 +74,13 @@ def tool_access(solid, feature, approach, thickness: float, diameter: float, len
             "status": "PASS" if blocked <= 1e-6 else "FAIL"}
 
 
+def socket_information(sizes: list[dict], access: list[dict]) -> list[dict]:
+    """Widths of real bolts and sockets beside the clear space at each hole. Information only, never a pass or a fail."""
+    clear = {item["hole"]: item["largest_clear_diameter_mm"] for item in access}
+    return [{**size, "status": "INFORMATION", "space_left_mm": {hole: round(space - size["diameter_mm"], 2) for hole, space in clear.items()}}
+            for size in sizes]
+
+
 def _pattern(features, tags):
     found = {f.tag: f for f in features}
     missing = [t for t in tags if t not in found]
@@ -212,9 +219,12 @@ def check_run(run: Path, assembly_path: Path, *, concept_id: str | None = None, 
     report = {
         "schema_name": "vaiper.m12_report", "schema_version": "0.1.0", "run": run.name, "concept_id": cid,
         "assembly_file": str(assembly_path).replace("\\", "/"), "tool_access": access, "weld_nuts": nuts,
+        "socket_information": socket_information(spec.get("socket_sizes", []), access),
         "mistake_proofing": proofing, "sequence": steps, "instruction_sheet": SHEET, "operator_note": operator_note, "requirements": requirements,
         "not_checked": [f"Clearance to {', '.join(sorted({f['into'] for f in spec['fasteners']}))}: no mating CAD in the run.",
-                        "Weld-nut height and weld projections: no nut catalogue in the run."],
+                        "Weld-nut height and weld projections: no nut catalogue in the run.",
+                        *(["The real nutrunner: its body, its length and its movement. Only the widths of a bolt and one socket are listed."]
+                          if spec.get("socket_sizes") else [])],
         "engineer_gate": {"status": "PENDING", "decision": "Approve the sequence and any fix; corrected CAD goes through M11 apply."},
     }
     (out / REPORT).write_text(json.dumps(report, indent=2), encoding="utf-8")

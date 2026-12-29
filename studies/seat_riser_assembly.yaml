@@ -12,6 +12,12 @@ bolt: assumptions.A18.bolt
 fasteners:
   - {hole: track_mount_hole, approach: [0, 0, 1], joint: weld_nut, step: 1, by: Seat supplier, into: Seat-track rail}
   - {hole: floor_mount_hole, approach: [0, 0, 1], joint: bolt, step: 2, by: Vehicle final assembly, into: Floor pan nut}
+# Widths of real parts, for information only. Not from the RFQ. ASSUMPTION, chosen from research at Jack Farrell's request,
+# 29 December 2026. They never change a result: SRB-ASM-003 is still judged on the 32 mm envelope above. Jack decided on
+# 29 December 2026 to keep the shape and to check the real tool. One catalogue socket does not stand for every nutrunner.
+socket_sizes:
+  - {name: "M10 flange, DIN 6921, largest", kind: bolt, diameter_mm: 21.8, source: "https://www.aspenfasteners.com/content/pdf/Metric_DIN_6921_spec.pdf"}
+  - {name: "One 15 mm deep impact socket, 3/8 inch drive", kind: tool, diameter_mm: 21.4, source: "https://www.lawsonproducts.com/products/3-8-drive-deep-impact-socket-15mm-19139"}
 # Holes that position the foot on the floor pins (SRB-INT-008, datums B and C).
 locators: [floor_mount_hole, locating_hole_B, locating_slot_C]
 requirements:

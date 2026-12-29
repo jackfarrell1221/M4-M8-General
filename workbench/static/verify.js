@@ -148,6 +148,10 @@ function m12() {
     body += toolClearanceVisual(r.tool_access) + "<h3>Tool access</h3>" + table("Tool access", ["Hole", "Tool envelope", "Interference", "Largest clear tool", "Status"], r.tool_access.map(a =>
       '<tr><th scope="row">' + esc(a.hole) + '</th><td class="num">Ø' + esc(a.tool_diameter_mm) + " × " + esc(a.tool_length_mm) + ' mm</td><td class="num">' + esc(a.interference_mm3) +
       ' mm³</td><td class="num">Ø' + esc(a.largest_clear_diameter_mm) + " mm</td><td>" + pill(a.status) + "</td></tr>")) +
+      (r.socket_information?.length ? "<h3>Real bolt and socket widths, for information</h3>" + table("Real bolt and socket widths", ["Part", "Width", "Space left at each hole"], r.socket_information.map(s =>
+        '<tr><th scope="row"><a href="' + esc(s.source) + '" target="_blank" rel="noreferrer">' + esc(s.name) + '</a></th><td class="num">Ø' + esc(s.diameter_mm) + ' mm</td><td>' +
+        esc(Object.entries(s.space_left_mm).map(([hole, space]) => hole + ": " + num(space, 3) + " mm").join(", ")) + "</td></tr>")) +
+        '<p class="draft-note">Space is counted only up to the tool envelope above. These widths do not change the result. The requirement asks for its own tool envelope, so check the real nutrunner before accepting a smaller one.</p>' : "") +
       "<h3>Mistake-proofing</h3><p>" + pill(p.status) + "</p>" + (p.findings?.length ? "<ul>" + p.findings.map(f => "<li>" + esc(f) + "</li>").join("") + "</ul>" : "<p>The foot does not fit its pins turned round or as its mirror image.</p>") +
       (p.fix ? '<p class="draft-note">' + esc(p.fix) + "</p>" : "") + aiText(p.explanation, "Explanation") +
       aiText(r.operator_note?.text ? r.operator_note : null, "Operator note") +
