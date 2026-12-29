@@ -76,6 +76,12 @@ function m10() {
     body += feasibilityVisual(r.search) + "<p>" + esc(r.doe.points) + " design points (" + esc(r.doe.method) + "). " +
       esc(r.search.candidates_meeting_worst_case) + " predicted candidates met every gate at the worse side of the thickness tolerance; " +
       esc(r.search.lighter_candidates_failing_forming_rules ?? 0) + " lighter ones failed a forming rule.</p>";
+    if (r.open_deviations?.text.length) body += '<div class="draft-error"><strong>Open deviation.</strong> ' + esc(r.open_deviations.shapes) + " of " + esc(r.open_deviations.built) +
+      " built shapes rest on it, and none is a plain pass.<ul>" + r.open_deviations.text.map(text => "<li>" + esc(text) + "</li>").join("") + "</ul></div>";
+    if (r.base_as_drawn) body += table("The present shape through the same checks", ["Check", "Present shape", "Suggested shape"],
+      [["Mass, normal sheet", r.base_as_drawn.mass_g, opt?.mass_g, "g"], ...r.base_as_drawn.checks.map(c => [c.gate + ", " + c.basis, c.value, opt?.checks.find(o => o.gate === c.gate)?.value, c.unit])]
+        .map(([name, now, then, unit]) => '<tr><th scope="row">' + esc(name) + '</th><td class="num">' + esc(num(now, 4)) + " " + esc(unit) + '</td><td class="num">' + (then == null ? "None" : esc(num(then, 4)) + " " + esc(unit)) + "</td></tr>")) +
+      '<p class="draft-note">For information. The present shape stays unless you change it.</p>';
     if (opt) {
       body += "<h3>Robust optimum · " + esc(num(opt.mass_g, 5)) + " g</h3>" +
         table("Optimum parameters", Object.keys(opt.values).map(esc), ["<tr>" + Object.values(opt.values).map(v => '<td class="num">' + esc(v) + "</td>").join("") + "</tr>"]) +

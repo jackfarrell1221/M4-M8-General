@@ -31,6 +31,8 @@ def main() -> int:
         report = run_study(args.study, args.out, verify=args.verify)
         best = report["optimum"]
         print(f"[M10] optimum: {best['values']} at {best['mass_g']} g" if best else "[M10] no candidate passed")
+        for text in report["open_deviations"]["text"]:
+            print(f"[M10] {report['open_deviations']['shapes']} of {report['open_deviations']['built']} shapes built: {text}")
     else:
         if args.out.exists() != args.resume:
             parser.error(f"{args.out} already exists; add --resume." if args.out.exists() else f"{args.out} does not exist to resume.")

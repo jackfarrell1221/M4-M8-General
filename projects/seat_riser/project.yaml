@@ -89,6 +89,9 @@ dfm:
       concept: C10_folded_box_3p2
       features: [track_mount_hole, floor_mount_hole, floor_tab_hole]
       least_mm: 7.3
+      # Also for M10 shapes of C10 that keep both bolt positions. A hole pierced after bending is not pulled out of shape,
+      # whatever the width. Same assumption, still open: each shape carries the warning, and the toolmaker must agree.
+      optimisation_variants: true
       reason: >-
         ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: this hole is pierced after bending, so
         the bend does not pull it out of shape. SRB-MFG-004 asks for holes near bends to be pierced before.

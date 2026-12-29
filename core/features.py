@@ -77,6 +77,8 @@ class Deviation(Strict):
     least_mm: float = Field(gt=0.0)       # below this distance the rule fails again
     reason: str
     needs: str
+    # M10 shapes of this concept may use it too. study.with_variant checks that they keep its template and bolt positions.
+    optimisation_variants: bool = False
 
 
 class RuleResult(Strict):

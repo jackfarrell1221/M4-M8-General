@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+from copy import copy
 from pathlib import Path
 
 import numpy as np
@@ -44,12 +45,42 @@ def design_points(study: dict, n: int | None = None, seed: int | None = None) ->
     return [{k: round(float(v), 3) for k, v in zip(names, low + row * (high - low))} for row in unit]
 
 
+def with_variant(project: Project, base, params) -> Project:
+    """This project with the base concept's opted-in deviations also open for one variant of it.
+
+    Only for a variant with the same template and the same bolt positions. The rule itself still fails any hole that is
+    closer than the deviation allows, and every hole that the deviation does not name.
+    """
+    mine = [item for item in project.spec.dfm.deviations if item.concept == base.concept_id and item.optimisation_variants]
+    if not mine or params.template_name != base.template_name or bolt_faces(project, params) != bolt_faces(project, base):
+        return project
+    other = copy(project)
+    dfm = project.spec.dfm
+    extra = tuple(item.model_copy(update={"concept": params.concept_id}) for item in mine)
+    other.spec = project.spec.model_copy(update={"dfm": dfm.model_copy(update={"deviations": (*dfm.deviations, *extra)})})
+    return other
+
+
+def bolt_faces(project: Project, params) -> dict[str, tuple[float, ...]]:
+    """Where each bolt meets the part it mounts to. The sheet face there stays put when only the thickness changes."""
+    _, features, _ = project.family.builder(params.template_name)(params)
+    holes = {item.tag: item for item in features or []}
+    found = {}
+    for joint in project.coupled:
+        hole = holes[joint.region_tag]
+        faces = [[c + side * a * params.thickness_mm / 2 for c, a in zip(hole.position_mm, hole.axis)] for side in (-1, 1)]
+        outer = min(faces, key=lambda p: p[2]) if joint.role == "fixed" else max(faces, key=lambda p: p[2])
+        found[joint.region_tag] = tuple(round(value, 3) + 0.0 for value in outer)
+    return found
+
+
 def evaluate(project: Project, study: dict, values: dict[str, float], name: str, out_dir: Path) -> dict:
     """Build one variant with M4 and screen it with M5. A variant that cannot be built is kept with its reason."""
     base = {item.concept_id: item for item in project.concepts()}[study["base_concept"]]
     record: dict = {"name": name, "values": values}
     try:
         params = project.concept({**base.model_dump(), **values, "concept_id": name})
+        project = with_variant(project, base, params)
         artifact, dfm = generate_concept(params, out_dir=out_dir / "m4", project=project)
         score = screen_concepts([(artifact, dfm)], out_dir=out_dir / "m5" / name, project=project).scores[0]
     except Exception as error:  # an invalid shape is a result of the study, not a crash
@@ -57,7 +88,7 @@ def evaluate(project: Project, study: dict, values: dict[str, float], name: str,
     gates = {item.name: {"value": item.value, "operator": item.operator, "limit": item.limit, "unit": item.unit,
                          "status": item.status} for item in score.gate_checks}
     return {**record, "built": True, "mass_g": artifact.mass_g, "dfm_pass": dfm.passed,
-            "dfm_violations": list(dfm.violations), "gate_status": score.gate_status, "gates": gates}
+            "dfm_violations": list(dfm.violations), "open_deviations": list(dfm.deviations), "gate_status": score.gate_status, "gates": gates}
 
 
 def _numeric_gates(points: list[dict]) -> dict[str, dict]:
@@ -184,10 +215,11 @@ def forming_rules_pass(project: Project, study: dict, values: dict[str, float]) 
         try:
             params = project.concept({**base.model_dump(), **values, "thickness_mm": round(thickness, 3),
                                       "concept_id": "m10_rule_check"})
+            checked = with_variant(project, base, params)
             _, features, _ = project.family.builder(params.template_name)(params)
         except Exception:
             return False
-        if any(rule.status == "FAIL" for rule in run_rules(params, features, project)):
+        if any(rule.status == "FAIL" for rule in run_rules(params, features, checked)):
             return False
     return True
 
@@ -327,6 +359,12 @@ def run_study(study_path: Path, out: Path, *, project: Project | None = None, ve
             optimum = result
             break
 
+    # The base concept through the same checks, so that the two can be compared.
+    base = {item.concept_id: item for item in project.concepts()}[study["base_concept"]]
+    current = {name: getattr(base, name) for name in study["variables"]}
+    as_drawn = check_candidate(project, study, {"values": current}, f"{study['base_concept']}_m10_base", out / "check")
+    print(f"[M10] base as drawn: {current} -> {'PASS' if as_drawn['passed'] else 'FAIL'}", flush=True)
+
     rows = tradeoff(points, checked)
     opt_row = next((r for r in rows if optimum and r["name"] == optimum["name"]), None)
     chart = plot(rows, opt_row, out / "tradeoff.png")
@@ -343,6 +381,9 @@ def run_study(study_path: Path, out: Path, *, project: Project | None = None, ve
                    "rule": f"every gate passes at the worse side of ±{study['robustness']['thickness_tolerance_mm']} mm, "
                            f"predicted value moved {SIGMAS:g} standard deviations towards the limit"},
         "checked_candidates": checked,
+        "base_as_drawn": {"values": current, "mass_g": as_drawn["nominal"].get("mass_g"), "passed": as_drawn["passed"],
+                          "checks": as_drawn["checks"]},
+        "open_deviations": open_deviations([*points, *(c[k] for c in checked for k in ("nominal", "thinnest_sheet"))]),
         "optimum": None if optimum is None else {
             "name": optimum["name"], "values": optimum["values"], "mass_g": optimum["nominal"]["mass_g"],
             "predicted_mass_g": optimum["predicted"]["predicted_mass_g"], "checks": optimum["checks"],
@@ -356,6 +397,13 @@ def run_study(study_path: Path, out: Path, *, project: Project | None = None, ve
     return report
 
 
+def open_deviations(shapes: list[dict]) -> dict:
+    """The deviations that built shapes of this study rest on. No shape that uses one is a plain pass."""
+    using = [shape for shape in shapes if shape.get("open_deviations")]
+    return {"shapes": len(using), "built": sum(bool(shape.get("built")) for shape in shapes),
+            "text": sorted({text for shape in using[:1] for text in shape["open_deviations"]})}
+
+
 def requirement_status(study: dict, optimum: dict | None) -> list[dict]:
     """One line per requirement the screen covers. A screened pass stays a screening result until confirmed."""
     links = study.get("requirements", {})
@@ -366,6 +414,8 @@ def requirement_status(study: dict, optimum: dict | None) -> list[dict]:
         elif gate == "DFM":
             ok = optimum["nominal"]["dfm_pass"] and optimum["thinnest_sheet"]["dfm_pass"]
             status, evidence = ("PASS" if ok else "FAIL"), "M4 DFM rules at nominal and thinnest sheet"
+            if ok and (optimum["nominal"].get("open_deviations") or optimum["thinnest_sheet"].get("open_deviations")):
+                status, evidence = "OPEN", evidence + ", with an OPEN DEVIATION for the hole-to-bend distance"
         else:
             check = next((c for c in optimum["checks"] if c["gate"] == gate), None)
             if check is None:
@@ -396,6 +446,7 @@ def confirm(study_out: Path, run_dir: Path, *, resume: bool = False, cases: list
         project = load_project(study["project"])
         base = {item.concept_id: item for item in project.concepts()}[study["base_concept"]]
         params = project.concept({**base.model_dump(), **report["optimum"]["values"], "concept_id": report["optimum"]["name"]})
+        project = with_variant(project, base, params)
         run_m4_to_m8_pipeline(run_dir=run_dir, concept_parameters=[params], project=project)
     plan, _ = read_plan(run_dir)
     done = {c.dvp_id for c in assess_run(run_dir, write=False).cases if c.solver_status == "COMPLETED"} if resume else set()

@@ -1,13 +1,16 @@
 """M10 to M13 checks with known answers. No CAD build and no solve."""
 
+import copy
 import math
 import unittest
 from types import SimpleNamespace
 
 import numpy as np
 
-from core.features import Feature
-from modules.m10_optimisation.study import _margin, _passes, design_points
+from core.features import Deviation, Feature
+from core.project import load_project
+from modules.m10_optimisation.study import _margin, _passes, design_points, requirement_status, with_variant
+from modules.m4_concepts.dfm_check import run_rules
 from modules.m12_dfa.check import mistake_proofing, top_layer
 from modules.m13_tolerancing.stack import _rotate, floor_fastener_fit, hole_position_stack
 from scripts.requirement_status import ORDER
@@ -97,6 +100,52 @@ class Optimisation(unittest.TestCase):
         self.assertGreater(_margin(8.0, ">=", 5.0), 0)
         self.assertLess(_margin(320.0, "<=", 300.0), 0)
         self.assertTrue(bool(_passes(np.array(299.0), "<=", 300.0)))
+
+
+class VariantDeviation(unittest.TestCase):
+    """The open deviation of the folded box also covers its M10 shapes, and only those."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.project = load_project("seat_riser")
+        cls.base = next(item for item in cls.project.concepts() if item.concept_id == "C10_folded_box_3p2")
+
+    def rule(self, project=None, **changes):
+        params = self.project.concept({**self.base.model_dump(), "concept_id": "C10_folded_box_3p2_m10_00", **changes})
+        project = with_variant(project or self.project, self.base, params)
+        _, features, _ = project.family.builder(params.template_name)(params)
+        return next(item for item in run_rules(params, features, project) if item.rule == "hole_to_bend")
+
+    def test_a_variant_with_the_same_bolts_is_an_open_deviation_never_a_pass(self):
+        for changes in ({"thickness_mm": 2.6}, {"wall_edge_flat_mm": 15.0}, {"top_flange_length_mm": 48.0}):
+            with self.subTest(changes=changes):
+                found = self.rule(**changes)
+                self.assertEqual(found.status, "DEVIATION")
+                self.assertTrue(all("OPEN DEVIATION" in text for text in found.not_checked.values()))
+
+    def test_a_moved_bolt_a_closer_hole_or_another_template_still_fails(self):
+        self.assertEqual(self.rule(bolt_step_mm=36.0).status, "FAIL")
+        self.assertEqual(self.rule(base_width_mm=32.3).status, "FAIL")
+        other = next(item for item in self.project.concepts() if item.template_name != self.base.template_name)
+        self.assertIs(with_variant(self.project, self.base, other), self.project)
+
+    def test_it_is_off_unless_the_project_says_so(self):
+        self.assertFalse(Deviation.model_fields["optimisation_variants"].default)
+        dfm = self.project.spec.dfm
+        closed = copy.copy(self.project)
+        closed.spec = self.project.spec.model_copy(update={"dfm": dfm.model_copy(update={"deviations": tuple(
+            item.model_copy(update={"optimisation_variants": False}) for item in dfm.deviations)})})
+        self.assertEqual(self.rule(closed).status, "FAIL")
+
+    def test_the_project_itself_is_not_changed(self):
+        self.rule()
+        self.assertIsNone(self.project.deviation("C10_folded_box_3p2_m10_00", "hole_to_bend"))
+
+    def test_the_requirement_stays_open(self):
+        shape = {"dfm_pass": True, "open_deviations": ["OPEN DEVIATION from X"]}
+        rows = requirement_status({"requirements": {"DFM": ["R-1"]}}, {"nominal": shape, "thinnest_sheet": shape, "checks": []})
+        self.assertEqual(rows[0]["status"], "OPEN")
+        self.assertIn("OPEN DEVIATION", rows[0]["evidence"])
 
 
 class WorkbenchJobs(unittest.TestCase):
