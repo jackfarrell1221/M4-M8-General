@@ -61,6 +61,8 @@ def provider_info() -> dict:
 
 def call_model(messages: list[dict], project: Project | None = None) -> str:
     info = provider_info()
+    if info['provider'] != 'OpenRouter' and os.environ.get('VAIPER_DISABLE_LOCAL_AI','0') != '0':
+        raise RuntimeError('Local AI is paused. Rule-based assistance remains available.')
     model = info["model"]
     payload = {"model": model, "messages": messages, "stream": False}
     headers = {}

@@ -243,7 +243,9 @@ def _build_flanged_l(
         x_track_bolt = -19.0
         locator_x, locator_y = 24.0, 14.0  # Review layout only. Vehicle datum coordinates are still needed.
         bend_start = r_in
-    if draft_locators and (x_right < locator_x + 8.0 or w / 2.0 < locator_y + 4.0 + t + 3.0):
+    slot_x = locator_x + (getattr(params, 'locator_slot_x_offset_mm', 0.0) if located else 0.0)
+    if draft_locators and (x_right < max(locator_x, slot_x) + 8.0 or min(locator_x, slot_x) < bend_start + 5.0
+                           or w / 2.0 < locator_y + 4.0 + t + 3.0):
         raise ValueError("The draft locating features do not fit within this floor pad.")
 
     profile_face = _make_sheet_profile_2d(
@@ -295,7 +297,7 @@ def _build_flanged_l(
             with Locations((locator_x, -locator_y, 0)):
                 Cylinder(radius=4.0, height=t * 4.0, mode=Mode.SUBTRACT)
             with BuildSketch(Plane.XY.offset(-t)):
-                with Locations((locator_x, locator_y)):
+                with Locations((slot_x, locator_y)):
                     SlotOverall(10.0, 8.0)
             extrude(amount=3 * t, mode=Mode.SUBTRACT)
 
@@ -317,9 +319,10 @@ def _build_flanged_l(
     if draft_locators:
         for tag, kind, y, half_x in (("locating_hole_B", "locating_hole", -locator_y, 4.0),
                                      ("locating_slot_C", "slot", locator_y, 5.0)):
-            features.append(_hole(tag, kind, (locator_x, y, t / 2.0), 8.0,
-                                  edge_mm=min(x_right - locator_x - half_x, w / 2.0 - locator_y - 4.0),
-                                  bend_mm=locator_x - bend_start - half_x))
+            x = slot_x if kind == 'slot' else locator_x
+            features.append(_hole(tag, kind, (x, y, t / 2.0), 8.0,
+                                  edge_mm=min(x_right - x - half_x, w / 2.0 - locator_y - 4.0),
+                                  bend_mm=x - bend_start - half_x))
 
     r_fb = params.floor_hole_dia_mm / 2.0 + 0.5
     r_tb = params.track_hole_dia_mm / 2.0 + 0.5
@@ -358,9 +361,10 @@ def _build_flanged_l(
     ]
     if draft_locators:
         for tag, y, half_x in (("locating_hole_B", -locator_y, 4.5), ("locating_slot_C", locator_y, 5.5)):
-            regions.append(TaggedRegion(tag=tag, entity_type="face", centroid_mm=(locator_x, y, t / 2),
-                                        bbox_min_mm=(locator_x - half_x, y - 4.5, -0.2),
-                                        bbox_max_mm=(locator_x + half_x, y + 4.5, t + 0.2)))
+            x = slot_x if tag == 'locating_slot_C' else locator_x
+            regions.append(TaggedRegion(tag=tag, entity_type="face", centroid_mm=(x, y, t / 2),
+                                        bbox_min_mm=(x - half_x, y - 4.5, -0.2),
+                                        bbox_max_mm=(x + half_x, y + 4.5, t + 0.2)))
     return bp, features, regions
 
 

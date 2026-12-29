@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import threading
 from pathlib import Path
 import gmsh
 import numpy as np
@@ -44,7 +45,7 @@ def _mesh_c3d10(artifact: ConceptArtifact, project: Project, char_len: float = 4
     """Mesh the concept and return the node indices that each fixed and loaded interface couples."""
     regions = {region.tag: region for region in artifact.tagged_regions}
     check_clamp_areas(project.interfaces("fixed", "loaded"), regions)
-    gmsh.initialize()
+    gmsh.initialize(interruptible=threading.current_thread() is threading.main_thread())
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add(artifact.parameters.concept_id)

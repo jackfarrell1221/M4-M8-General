@@ -1,0 +1,26 @@
+# M10 design study for C10, the folded box. Same method and limits as seat_riser_m10.yaml, with C10's own variables.
+# The bounds are study choices, not requirements.
+# KNOWN LIMIT: the project's deviation for C10's hole-to-bend distance (SRB-MFG-003) covers C10 as drawn, not new
+# shapes. Every variant here fails that rule, M5 skips it, and the study stops without an optimum. It can give a result
+# only if the engineer extends the deviation to variants of C10.
+project: seat_riser
+base_concept: C10_folded_box_3p2
+objective: lowest_mass            # the cost objective waits for the M3 cost model
+points: 40
+seed: 7
+variables:
+  thickness_mm: {low: 2.1, high: 3.2}
+  top_flange_length_mm: {low: 43.5, high: 50.0}
+  wall_edge_flat_mm: {low: 11.0, high: 22.0}
+requirements:
+  CAD mass: [SRB-CST-001]
+  Working stress: [SRB-PER-001]
+  Vertical stiffness: [SRB-PER-005]
+  Fore-aft stiffness: [SRB-PER-005]
+  Single-foot first mode: [SRB-PER-006]
+  DFM: [SRB-MFG-003]
+robustness:
+  # ASSUMPTION, as in HANDOFF section 16: IS 1852:1985 clause 8.2.2, coil width unknown, so 0.35 mm either way.
+  thickness_tolerance_mm: 0.35
+  yield_MPa: null
+  samples: 4000

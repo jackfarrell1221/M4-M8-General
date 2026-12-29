@@ -721,3 +721,31 @@ Jack asked for the work to rest only on the RFQ they received, and confirmed tha
 - **Example:** `c7b-thin`, the run at 2.85 mm, is now in `examples/seat_riser/`.
 - **Open:** SRB-CST-002 and SRB-CST-003 are not in the pipeline. The document says it was written from a 2-page customer RFQ, and tags 13 of its 96 requirements to it. Those 2 pages are not on file.
 - **Run:** all 303 tests pass. The C5 rebuild reports MATCH in both comparisons, without solving.
+
+## 28. M9 to M13 added, 29 December 2026 (branch `combined-m4-m13`)
+
+Jack asked for one version that holds our newest M4 to M8 and the M9 to M13 modules. The M9 to M13 team's combined repository, https://github.com/LokeshDandumahanti/M4-M13 at commit `4612f8e`, was built on our `main` (`529f07e`), so it has none of the C10 work. This branch starts from `assumed-values`, merges `main`, and adds their files. Nothing was solved and nothing was pushed.
+
+**Added:** `modules/m10_optimisation` to `modules/m13_tolerancing`, `modules/downstream`, `modules/ai_layer.py`, `modules/ai_summary.py`, `studies/`, the `/downstream` and `/verify` pages and the simulation viewer. Their changes to M4 to M8 came too: a slot offset parameter, a gmsh thread fix, a tolerance on the clamp radius, an optional clamp-imprinted mesh, and rejection of a solver run that ends with empty, non-finite or all-zero results.
+
+**Left out on purpose:** the replacement of Jack Farrell's name by "upstream" in the approval records and documents, their C7b demonstration launcher, and their slides and saved deliverables. From their examples only the M4 files that two tests read were copied.
+
+**Changed after adding**
+
+- Local AI stays on by default, as before. Set `VAIPER_DISABLE_LOCAL_AI=1` to pause it.
+- M12 starts the tool on the top layer where two layers share a bolt. Before, it started inside C10's folded tab.
+- M10 uses a study file written for the concept, when there is one, before the project's general file. It stops with the reason when no shape passes the forming rules.
+- The sources that had been removed from the M11 and M13 methods are named again (branch `m10-m13`, commit `4aa683a`).
+- New dependencies, agreed by Jack: matplotlib, reportlab, scikit-learn and shapely.
+
+**C10 in these modules**
+
+| Module | Result |
+|---|---|
+| M9 | Same results as before |
+| M10 | Runs, but gives no optimum. The deviation for the hole-to-bend distance covers C10 as drawn, not new shapes, so every variant fails that rule. Extending it is Jack's decision |
+| M11 | 31 checks pass and 3 fail. All 3 are the known hole-to-bend deviation |
+| M12 | The mirror image does not fit. The 32 mm tool space at the floor bolt fails (see below) |
+| M13 | 56.9% of track holes are within 0.5 mm if the holes are pierced before bending. Drilling after forming was not run |
+
+**Open: tool space at C10's floor bolt (`SRB-ASM-003`).** The 32 mm by 100 mm tool cylinder is an assumed value in the RFQ (A22). It overlaps the bend beside the bolt by 14.9 cubic mm, up to 2.2 mm above the tab. The largest clear diameter at the tab is 26.8 mm. M4 does not find this, because it measures to the flat wall and not to the curve of the bend. No change to C10 is approved.

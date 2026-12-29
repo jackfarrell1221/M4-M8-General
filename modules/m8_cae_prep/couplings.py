@@ -47,7 +47,8 @@ def within_clamp(points: np.ndarray, centre, axis: np.ndarray, radius: float) ->
     """Points no further than the clamp radius from the hole axis."""
     offset = np.asarray(points, dtype=float).reshape(-1, 3) - np.asarray(centre, dtype=float)
     radial = offset - np.outer(offset @ axis, axis)
-    return (radial ** 2).sum(axis=1) <= radius ** 2
+    # CAD-imprinted circle nodes can exceed the analytic radius by roundoff.
+    return (radial ** 2).sum(axis=1) <= radius ** 2 + max(1e-10, radius ** 2 * 1e-10)
 
 
 def check_clamp_areas(interfaces: list[Interface], regions: dict[str, TaggedRegion]) -> None:

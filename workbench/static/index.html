@@ -7,6 +7,10 @@
   <title>VAIPER Workbench</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/workbench.css">
+  <link rel="stylesheet" href="/static/simulation.css">
+  <link rel="stylesheet" href="/static/verification-tools.css">
+  <link rel="stylesheet" href="/static/stage-visuals.css">
+  <link rel="stylesheet" href="/static/full-refinement.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -14,7 +18,7 @@
     <header class="wb-header">
       <h1>VAIPER</h1>
       <nav class="wb-pages" aria-label="Pages">
-        <a href="/" aria-current="page">Workbench</a>
+        <a href="/" id="workbench-home" aria-current="page">Workbench</a>
         <a href="/basis" id="basis-link">Sources</a>
         <a href="/drafts">AI drafts</a>
       </nav>
@@ -50,6 +54,7 @@
                 <button data-display="cad" aria-pressed="true">Model</button><button data-display="topology" aria-pressed="false">Load path</button>
               </div>
               <button id="fit">Fit</button>
+              <button data-stage="M9">Simulation results</button>
               <details id="camera-menu" class="wb-camera">
                 <summary>View from</summary>
                 <div class="wb-views" role="group" aria-label="Camera views">
@@ -79,10 +84,20 @@
         </div>
         <section id="design-pane" aria-labelledby="stage-title" hidden>
           <header class="stage-head"><h2 id="stage-title" tabindex="-1"></h2><p id="stage-intro"></p></header>
+          <section id="full-refinement-panel" hidden></section>
+          <section id="simulation-panel" hidden></section>
+          <section id="verification-tools" hidden></section>
           <div id="stage-body">
             <div id="stage-content"></div>
             <div id="stage-review"></div>
           </div>
+          <section id="downstream-review" hidden>
+            <details class="card">
+              <summary>Inputs and engineer review</summary>
+              <p>Configure additional checks, inspect the saved review report and record the engineering decision for this run.</p>
+              <div id="review-settings-panel"></div>
+            </details>
+          </section>
           <div id="stage-next"></div>
         </section>
       </main>
@@ -123,7 +138,7 @@
 
   <dialog id="help-dialog" aria-labelledby="help-title">
     <h2 id="help-title">How to read this workbench</h2>
-    <p>Each run takes one part through five stages. The bar under the header shows where each stage stands.</p>
+    <p>Each run takes one part from M4 concepts through M13 tolerancing and drawings. Use the stage bar to inspect evidence or run the next check without changing workbenches.</p>
     <dl id="help-stages"></dl>
     <h3>What the labels mean</h3>
     <dl>

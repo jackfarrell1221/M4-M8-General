@@ -1,4 +1,9 @@
 import { createViewer } from "./viewer.js";
+import { createVerificationPanel } from "./verify.js";
+import "./downstream.js";
+import {createSimulationPanel} from "./simulation-panel.js";
+import {createVerificationTools} from "./verification-tools.js";
+import {createFullRefinementPanel} from "./full-refinement-panel.js";
 
 // Title, short name for the stage bar, and one line for a reader who has not seen the pipeline before.
 const STAGES = {
@@ -7,6 +12,11 @@ const STAGES = {
   M6: ["Design risks (DFMEA)", "Risks", "How the bracket could fail, what that would cause, and how it would be caught. An engineer sets every rating."],
   M7: ["Verification plan and evidence", "Verification", "Which test or simulation covers each requirement, and what is on record so far."],
   M8: ["Simulation set-up and results", "Simulation", "The mesh, the CalculiX files and the solver results for the chosen concept."],
+  M9: ["Visual results and requirement evidence", "Visual results", "Inspect mesh, load cases, saved stress and displacement fields, and their requirement evidence."],
+  M10: ["Design optimisation", "Optimisation", "Design experiments, surrogate accuracy, robust candidates and confirmation with CalculiX."],
+  M11: ["Sheet-metal manufacturability", "Manufacturing", "Forming rules, flat patterns, springback and engineer-approved geometry corrections."],
+  M12: ["Assembly and joining", "Assembly", "Tool access, mistake-proofing, weld nuts and assembly instructions for the selected design."],
+  M13: ["Tolerancing and drawings", "Tolerancing", "Tolerance stacks, fit, geometric tolerances and draft drawing downloads for engineering review."],
   audit: ["Run log and files", "Files", "What each stage did, and every file this run saved."],
 };
 const $ = id => document.getElementById(id);
@@ -80,6 +90,37 @@ function message(text="", source="action", tone="bad") {
   if (tone === "good") noticeTimer = setTimeout(message, 7000);
 }
 const done = text => message(text, "action", "good");
+const isVerificationStage = stage => /^M(?:9|1[0-3])$/.test(stage);
+const verification = createVerificationPanel({
+  onStatus: () => renderNav(),
+  onError: error => message(error.message || String(error)),
+});
+const engineeringReview = window.VAIPERReviewPanel.createReviewPanel({
+  onError: error => message(error?.message || String(error || "")),
+});
+const verificationTools = createVerificationTools($("verification-tools"));
+const fullRefinement = createFullRefinementPanel($("full-refinement-panel"));
+let simulationCase = "", simulationRun = "";
+const simulation = createSimulationPanel($("simulation-panel"), {onCaseChange: context => {
+  if (context.run !== state.run) return;
+  simulationCase = context.caseId;
+  verificationTools.setContext({run: state.run, stage: state.drawer ? state.stage : null, caseId: simulationCase})
+    .catch(error => message(error.message || String(error)));
+}});
+function syncStagePanels() {
+  const active = state.drawer && isVerificationStage(state.stage);
+  verification.setContext({run: state.run, stage: active ? state.stage : null,
+    container: active ? $("stage-content") : null});
+  $("downstream-review").hidden = !active;
+  if (simulationRun !== state.run) { simulationRun = state.run; simulationCase = ""; }
+  simulation.setContext({run: state.run, stage: state.drawer ? state.stage : null});
+  fullRefinement.setContext({run: state.run, stage: state.drawer ? state.stage : null});
+  verificationTools.setContext({run: state.run, stage: state.drawer ? state.stage : null, ...(simulationCase ? {caseId: simulationCase} : {})})
+    .catch(error => message(error.message || String(error)));
+  engineeringReview.setContext({run: state.run, stage: active ? state.stage : null,
+    container: active ? $("review-settings-panel") : null})
+    .catch(error => message(error.message || String(error)));
+}
 function pressed(key, value) {
   document.querySelectorAll("[data-"+key+"]").forEach(button =>
     button.setAttribute("aria-pressed", button.dataset[key] === value));
@@ -948,6 +989,7 @@ function stageStatus(id) {
   if (!data) return ["", ""];
   if (data.gate === id) return ["Waiting for your review", "warn"];
   if (id === "audit") return [plural(data.files.length, "file"), ""];
+  if (isVerificationStage(id)) return verification.status(id);
   if (lastReview(id)?.decision === "needs_changes") return ["Changes requested", "bad"];
   if (stageAudit(id)?.deterministic_checks_passed === false) return ["Checks flagged", "bad"];
   if (id === "M8" && solveActive(data)) return ["Solving", "warn"];
@@ -973,7 +1015,7 @@ function stageStatus(id) {
 }
 const unfinished = data => ["running", "awaiting_review"].includes(data?.status);
 function renderNav() {
-  const tab = (id, title, status, tone, current) => '<button data-stage="' + id + '"' + (current ? ' aria-current="page"' : "") + "><strong>" +
+  const tab = (id, title, status, tone, current) => '<button data-stage="' + id + '" title="' + escapeHtml(title + (status ? ": " + status : "")) + '"' + (current ? ' aria-current="page"' : "") + "><strong>" +
     escapeHtml(title) + '</strong><small class="' + tone + '">' + escapeHtml(status) + "</small></button>";
   const html = tab("overview", "Overview", state.data?.concepts.length ? "Shape and results" : "", "", !state.drawer) +
     Object.entries(STAGES).map(([id, [, label]]) => tab(id, (id === "audit" ? "" : id + " ") + label, ...stageStatus(id), state.drawer && state.stage === id)).join("");
@@ -990,11 +1032,14 @@ function saveAddress() {
   const address = "/?" + query;
   if (state.run && address !== location.pathname + location.search) history.replaceState(null, "", address);
   $("basis-link").href = "/basis" + (state.run ? "?run=" + enc(state.run) : "");
+  $("workbench-home").href = "/" + (state.run ? "?run=" + enc(state.run) : "");
   document.title = (state.drawer ? STAGES[state.stage][0] + " · " : "") + "VAIPER Workbench";
 }
 function renderDrawer(background = false) {
   const {stage,data} = state;
   const key = state.run + "/" + stage;
+  const downstream = state.drawer && isVerificationStage(stage);
+  syncStagePanels();
   if (background && drawerKey === key && document.activeElement.closest?.("#stage-body")) {
     const queueDisplay = $("solve-queue-display");
     if (stage === "M8" && data?.solve_queue?.id && queueDisplay) {
@@ -1023,6 +1068,12 @@ function renderDrawer(background = false) {
   $("stage-intro").textContent = STAGES[stage][2];
   const ids = Object.keys(STAGES), next = ids[ids.indexOf(stage) + 1];
   $("stage-next").innerHTML = next ? '<button data-stage="' + next + '">Next: ' + escapeHtml((next === "audit" ? "" : next + " ") + STAGES[next][1]) + "</button>" : "";
+  if (downstream) {
+    $("stage-review").innerHTML = "";
+    if (drawerKey !== key) $("main").scrollTop = 0;
+    drawerKey = key;
+    return;
+  }
   const showStage = {M4:renderM4,M5:renderM5,M6:renderM6,M7:renderM7,M8:renderM8,audit:renderAudit}[stage];
   const content = $("stage-content");
   content.innerHTML = (data && showStage(data)) || card(unfinished(data) ? "Not ready yet" : "No output for this stage",
@@ -1050,7 +1101,7 @@ function renderDrawer(background = false) {
 function render(background = false) {
   controls();
   const status=state.data?.status||"ready", node=$("run-status");
-  const label = {complete:"Run finished",running:"Running",failed:"Run failed",interrupted:"Run interrupted",
+  const label = {complete:"M4–M8 complete",running:"Running",failed:"Run failed",interrupted:"Run interrupted",
     stopped:"Stopped",awaiting_review:"Awaiting review"}[status]||"Ready";
   const statusText = state.data?.gate ? state.data.gate + " · " + label : label;
   if (node.textContent !== statusText) node.textContent = statusText;
@@ -1069,7 +1120,8 @@ async function selectRun(id, explicit=true) {
     selectedEvidenceRequirement = "";
     selectedDfmeaMode = "";
     rtmQuery = rtmStatus = "";
-      state.run=id;
+    state.run=id;
+    syncStagePanels();
     state.data=null;
     state.concept="";
     message();
@@ -1111,6 +1163,8 @@ async function sync() {
     }
     else if (state.run) await selectRun(state.run,false);
     else render();
+    if (state.run) await verification.refresh();
+    if (state.run) await engineeringReview.refresh();
     controls();
     if (noticeSource === "connection") message();
     nextPoll = Date.now() + (locked() || solveActive(state.data) ? 1500 : 5000);

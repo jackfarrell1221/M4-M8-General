@@ -74,11 +74,11 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; accent-
 #run-status { color: var(--muted) }
 #run-status.warn { color: var(--warn); font-weight: 600 }
 #run-status.bad { color: var(--bad); font-weight: 600 }
-#stage-nav { display: flex; gap: 4px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto }
-#stage-nav button { flex: 1 0 auto; text-align: left; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 7px 10px 5px; line-height: 1.35 }
+#stage-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 4px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line) }
+#stage-nav button { min-width: 0; text-align: left; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 7px 10px 5px; line-height: 1.35 }
 #stage-nav button:hover { background: var(--soft) }
 #stage-nav button[aria-current] { border-bottom-color: var(--primary); background: var(--info-soft) }
-#stage-nav :is(strong, small) { display: block; white-space: nowrap }
+#stage-nav :is(strong, small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #stage-nav strong { font-weight: 600 }
 #stage-nav small { color: var(--muted); min-height: 1.35em }
 #stage-nav small.warn { color: var(--warn); font-weight: 600 }
@@ -160,6 +160,7 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; accent-
 .stage-head h2 { font-size: 20px; margin: 0 }
 .stage-head p { color: var(--muted); max-width: 120ch; margin: 2px 0 14px }
 #stage-next { margin-top: 16px }
+#downstream-review { margin-top: 16px }
 .card { padding: 14px 16px; margin-bottom: 12px; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px }
 .card > :last-child { margin-bottom: 0 }
 .card > p, .card > ul { max-width: 90ch }
@@ -305,3 +306,4 @@ dialog h2 { font-size: 18px }
   #help-dialog dl div, .facts div { grid-template-columns: minmax(0, 1fr); gap: 2px }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+#verify h3 { font-size: 14px; margin: 14px 0 4px }

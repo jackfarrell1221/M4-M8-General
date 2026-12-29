@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
+import math
 import gmsh
 import numpy as np
 
 from core.project import Project, load_project
-from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes, surfaces_in
+from modules.m8_cae_prep.couplings import check_clamp_areas, coupled_nodes, surfaces_in, face_normal
 from modules.m8_cae_prep.deck_builder import check_sop_compliance, explain_sop_deviations
 from schemas.pipeline import MeshQualityReport, TaggedRegion
 
@@ -104,6 +106,42 @@ def _short_bends(skip: set[int], radii: list[float], tolerance: float, size: flo
     return found
 
 
+def _partition_clamp_faces(interfaces, regions):
+    """Imprint the existing clamp radii so rigid/free edges do not move with the mesh."""
+    volumes = gmsh.model.getEntities(3)
+    before = sum(gmsh.model.occ.getMass(dim, tag) for dim, tag in volumes)
+    disks = []
+    for interface in interfaces:
+        if not interface.clamp_radius_mm:
+            continue
+        face = regions[interface.clamp_face]
+        axis = face_normal(face)
+        centre = np.asarray(regions[interface.region_tag].centroid_mm, dtype=float)
+        centre -= axis * float((centre - np.asarray(face.centroid_mm)) @ axis)
+        radius = float(interface.clamp_radius_mm)
+        disk = gmsh.model.occ.addDisk(*centre, radius, radius)
+        rotation = np.cross([0., 0., 1.], axis)
+        length = float(np.linalg.norm(rotation))
+        if length > 1e-10:
+            rotation /= length
+            gmsh.model.occ.rotate([(2, disk)], *centre, *rotation,
+                                 math.acos(float(np.clip(axis[2], -1, 1))))
+        disks.append((2, disk))
+    if disks:
+        gmsh.model.occ.fragment(volumes, disks)
+        gmsh.model.occ.synchronize()
+        # Portions inside holes have no volume owner and must not become shell mesh.
+        orphaned = [(2, tag) for _, tag in gmsh.model.getEntities(2)
+                    if len(gmsh.model.getAdjacencies(2, tag)[0]) == 0]
+        if orphaned:
+            gmsh.model.occ.remove(orphaned, recursive=True)
+            gmsh.model.occ.synchronize()
+        after = sum(gmsh.model.occ.getMass(dim, tag) for dim, tag in gmsh.model.getEntities(3))
+        if not math.isclose(before, after, rel_tol=1e-9, abs_tol=1e-6):
+            raise ValueError('Clamp partition changed the CAD solid volume.')
+    return len(disks)
+
+
 def mesh_step_for_calculix(
     concept_id: str,
     step_path: Path,
@@ -113,6 +151,7 @@ def mesh_step_for_calculix(
     inside_bend_radius_mm: float | None = None,
     project: Project | None = None,
     holes: dict[str, str] | None = None,
+    conforming_clamps: bool = False,
 ) -> tuple[Path, Path, MeshQualityReport]:
     """Mesh a STEP solid into C3D10 elements and extract NSETs from TaggedRegions.
 
@@ -135,12 +174,14 @@ def mesh_step_for_calculix(
     mesh_inp_path = out_dir / f"{concept_id}_mesh.inp"
     sets_inp_path = out_dir / f"{concept_id}_sets.inp"
 
-    gmsh.initialize()
+    gmsh.initialize(interruptible=threading.current_thread() is threading.main_thread())
     try:
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add(concept_id)
         gmsh.model.occ.importShapes(str(step_path))
         gmsh.model.occ.synchronize()
+
+        clamp_partitions = _partition_clamp_faces(couplings, regions) if conforming_clamps else 0
 
         gmsh.option.setNumber("Mesh.CharacteristicLengthMin", global_size * 0.35)
         gmsh.option.setNumber("Mesh.CharacteristicLengthMax", global_size)
@@ -193,6 +234,9 @@ def mesh_step_for_calculix(
         gmsh.model.mesh.generate(3)
 
         local_evidence: dict[str, float | str] = {}
+        if conforming_clamps:
+            local_evidence['clamp_partition_method'] = 'CAD-imprinted existing clamp radius'
+            local_evidence['clamp_partition_count'] = float(clamp_partitions)
         hole_curve_counts: list[int] = []
         for reg in tagged_regions:
             if holes.get(reg.tag, "slot") == "slot":

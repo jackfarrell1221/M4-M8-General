@@ -17,7 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, RLock
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from core.project import APPROVED_LINES, PROJECTS, load_project, offered_projects, run_project
 from modules.basis_report import run_checks
@@ -40,7 +40,9 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).with_name("static")
 RUNS = ROOT / "runs"
 STAGES = ("M4", "M5", "M6", "M7", "M8")
-STAGE_DIRS = ("m4_concepts", "m5_screening", "m6_dfmea", "m7_dvp", "m8_cae", "verification_evidence")
+STAGE_DIRS = ("m4_concepts", "m5_screening", "m6_dfmea", "m7_dvp", "m8_cae", "verification_evidence",
+              "m9_downstream", "m10_downstream", "m11_downstream", "m12_downstream", "m13_downstream", "m9_results",
+              "m10_optimisation", "m11_dfm", "m12_dfa", "m13_tolerancing")
 SAFE_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 
 def read_json(path: Path, fallback=None):
@@ -132,7 +134,8 @@ def mesh_sensitivity_reports(run: Path) -> list[dict]:
 
 def workbench_artifacts(path: Path) -> list[str]:
     exports = [
-        name for name in ("ai_log.jsonl", "gate_approvals.json", "engineer_reviews.json", "pipeline.log", "run_manifest.json")
+        name for name in ("ai_log.jsonl", "gate_approvals.json", "engineer_reviews.json", "pipeline.log", "run_manifest.json",
+                          "requirement_status.md", "requirement_status.json", "ai_summary.md", "ai_summary.json")
         if (path / name).is_file()
     ]
     exports += [
@@ -140,6 +143,24 @@ def workbench_artifacts(path: Path) -> list[str]:
         for folder in STAGE_DIRS
         for file in sorted((path / folder).glob("*")) if file.is_file() and not file.is_symlink()
     ]
+    # Downstream contracts name nested CAD, DOE and surrogate deliverables explicitly.
+    from modules.downstream.common import FOLDERS
+    for directory in FOLDERS.values():
+        downstream = read_json(path / directory / "report.json", {})
+        for name in downstream.get("artifacts", {}):
+            candidate = (path / name).resolve()
+            if candidate.is_relative_to(path.resolve()) and candidate.is_file():
+                exports.append(name)
+    for directory in ("m10_optimisation", "m11_dfm", "m12_dfa", "m13_tolerancing"):
+        for candidate in (path / directory).rglob("*"):
+            if candidate.is_file() and not candidate.is_symlink() and candidate.resolve().is_relative_to(path.resolve()):
+                exports.append(candidate.relative_to(path).as_posix())
+    for directory in ("solver_exchange", "numerical_verification"):
+        for candidate in (path / directory).rglob("*"):
+            if (candidate.suffix.lower() in {".zip", ".json", ".csv", ".md", ".log"}
+                    and candidate.is_file() and not candidate.is_symlink()
+                    and candidate.resolve().is_relative_to(path.resolve())):
+                exports.append(candidate.relative_to(path).as_posix())
     assembly_folder = path / ASSEMBLY_DIR
     if not assembly_folder.is_symlink():
         exports += [
@@ -450,6 +471,9 @@ class WorkbenchServer(ThreadingHTTPServer):
         return result
 
     def launch_pipeline(self, body: dict) -> dict:
+        from modules.downstream.web import active_jobs
+        if active_jobs(RUNS):
+            raise ValueError("Wait for the active M9–M13 job before starting another pipeline run.")
         if self.active_run():
             raise ValueError("A pipeline run is already in progress.")
         request = {"created_at": now(), "gated": body.get("gated") is True}
@@ -548,6 +572,11 @@ class WorkbenchServer(ThreadingHTTPServer):
         return reviews
 
 
+def _verification_jobs():
+    from workbench import numerical_verification, full_refinement
+    return numerical_verification.active_jobs() + full_refinement.active_jobs()
+
+
 class Handler(BaseHTTPRequestHandler):
     server: WorkbenchServer
 
@@ -595,11 +624,68 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Send an application/json request.")
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 65536:
+                limit = 262144 if len(parts) >= 4 and parts[:2] == ["api", "runs"] and parts[3] == "solver-exchange" else 65536
+                if not 0 < size <= limit:
                     raise ValueError("Invalid request size.")
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body, dict):
                     raise ValueError("Expected a JSON object.")
+                from workbench import numerical_verification
+                cancelling_verification = (len(parts) == 5 and parts[:2] == ["api", "runs"]
+                    and parts[3] == "numerical-verification" and body.get("action") == "cancel")
+                if _verification_jobs() and not cancelling_verification and parts != ["api", "chat"]:
+                    raise ValueError("Wait for the numerical verification study to finish, or cancel it before changing this app's engineering inputs.")
+                if len(parts) == 5 and parts[:2] == ["api", "runs"] and parts[3] in {"numerical-verification", "solver-exchange"}:
+                    path = run_path(parts[2])
+                    if cancelling_verification:
+                        self.send_json(numerical_verification.cancel(path, parts[4]))
+                        return
+                    from modules.downstream.web import active_jobs, ensure_workbench_idle
+                    with self.server.lock:
+                        ensure_workbench_idle(self.server, path)
+                        if active_jobs(RUNS) or _verification_jobs():
+                            raise ValueError("Wait for the active engineering study before starting another operation.")
+                        if run_summary(path, active=False)["status"] != "complete":
+                            raise ValueError("Choose a completed source run.")
+                        action = body.get("action")
+                        if parts[3] == "numerical-verification":
+                            if action != "convergence":
+                                raise ValueError("Choose convergence or cancel.")
+                            options = {key: value for key, value in body.items() if key != "action"}
+                            self.send_json(numerical_verification.start(path, parts[4], options), HTTPStatus.ACCEPTED)
+                        else:
+                            from workbench import solver_exchange
+                            if action == "export":
+                                result = solver_exchange.export_case(path, parts[4])
+                            elif action == "import":
+                                result = solver_exchange.import_result(path, parts[4], body.get("payload"))
+                            elif action == "benchmark":
+                                result = solver_exchange.run_benchmark(path, parts[4])
+                            else:
+                                raise ValueError("Choose export, import or benchmark.")
+                            self.send_json(result)
+                    return
+                if len(parts)==4 and parts[:2]==["api","reported"] and parts[3]=="run":
+                    from workbench import downstream_view
+                    from modules.downstream.web import active_jobs, ensure_workbench_idle
+                    path=run_path(parts[2])
+                    with self.server.lock:
+                        if _verification_jobs():
+                            raise ValueError("Wait for the numerical verification study before starting another study.")
+                        ensure_workbench_idle(self.server,path)
+                        if active_jobs(RUNS):
+                            raise ValueError("Wait for the active M9–M13 job before starting another study.")
+                        if run_summary(path,active=False)["status"]!="complete":
+                            raise ValueError("Choose a completed source run.")
+                        self.send_json(downstream_view.start(path,str(body.get("module","")),body),HTTPStatus.ACCEPTED)
+                    return
+                if parts[:2] == ["api", "downstream"]:
+                    from modules.downstream.web import dispatch
+                    with self.server.lock:
+                        if _verification_jobs():
+                            raise ValueError("Wait for the numerical verification study before changing engineering inputs.")
+                        dispatch(self, method, parts, body)
+                    return
                 if parts == ["api", "chat"]:
                     self.send_json(self.server.chat(body))
                     return
@@ -612,10 +698,20 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Wait for this pipeline run to complete before adding verification evidence.")
                     if parts[3] == "evidence":
                         with self.server.lock:
+                            if _verification_jobs():
+                                raise ValueError("Wait for the numerical verification study before recording evidence.")
+                            from modules.downstream.web import active_jobs
+                            if active_jobs(RUNS):
+                                raise ValueError("Wait for the active M9–M13 job before changing verification evidence.")
                             record = record_report(path, EvidenceSubmission.model_validate(body))
                             refresh_manifest_artifact(path, path / record["file"])
                     else:
                         with self.server.lock:
+                            if _verification_jobs():
+                                raise ValueError("Wait for the numerical verification study before starting CalculiX.")
+                            from modules.downstream.web import active_jobs
+                            if active_jobs(RUNS):
+                                raise ValueError("Wait for the active M9–M13 job before starting CalculiX.")
                             if self.server.solves.active() or self.server.legacy_solving or (
                                 read_json(path / "m8_cae" / "solve_batch.json", {}).get("status") == "RUNNING"
                             ):
@@ -634,6 +730,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(record, HTTPStatus.CREATED)
                     return
                 with self.server.lock:
+                    if _verification_jobs():
+                        raise ValueError("Wait for the numerical verification study before changing engineering inputs.")
+                    if len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] != "solve-queue":
+                        from modules.downstream.web import active_jobs
+                        if active_jobs(RUNS):
+                            raise ValueError("Wait for the active M9–M13 job before changing source-run inputs or reviews.")
                     if parts == ["api", "runs"]:
                         self.send_json(self.server.launch_pipeline(body), HTTPStatus.ACCEPTED)
                     elif len(parts) == 4 and parts[:2] == ["api", "runs"] and parts[3] == "solve-queue":
@@ -644,6 +746,9 @@ class Handler(BaseHTTPRequestHandler):
                         if action == "cancel":
                             report = self.server.solves.request_cancel(path)
                         elif action in ("start", "resume"):
+                            from modules.downstream.web import active_jobs
+                            if active_jobs(RUNS):
+                                raise ValueError("Wait for the active M9–M13 job before starting a CalculiX queue.")
                             if self.server.legacy_solving or (
                                 read_json(path / "m8_cae" / "solve_batch.json", {}).get("status") == "RUNNING"
                             ):
@@ -737,6 +842,16 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_json(review_view(folder, draft_project(folder)), HTTPStatus.CREATED)
                     else:
                         raise FileNotFoundError("Route not found.")
+            elif route == "/verify":
+                self.send_file(STATIC / "verify.html")
+            elif len(parts)==3 and parts[:2]==["api","reported"]:
+                from workbench import downstream_view
+                self.send_json(downstream_view.view(run_path(parts[2])))
+            elif parts[:2] == ["api", "downstream"]:
+                from modules.downstream.web import dispatch
+                dispatch(self, method, parts)
+            elif route == "/downstream":
+                self.send_file(STATIC / "downstream.html")
             elif route == "/basis":
                 self.send_file(STATIC / "basis.html")
             elif parts == ["api", "basis"]:
@@ -787,6 +902,23 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(detail)
                 elif len(parts) == 4 and parts[3] == "requirements":
                     self.send_json(project_of(path, read_json(path / "workbench_request.json", {})).requirements)
+                elif len(parts) in (4, 5) and parts[3] == "simulation":
+                    from workbench import simulation_view
+                    if len(parts) == 4:
+                        self.send_json(simulation_view.cases(path))
+                    else:
+                        query = parse_qs(urlsplit(self.path).query)
+                        frame = int(query["frame"][0]) if query.get("frame") else None
+                        self.send_json(simulation_view.view(path, parts[4], frame))
+                elif len(parts) == 5 and parts[3] == "numerical-verification":
+                    from workbench import numerical_verification
+                    self.send_json(numerical_verification.inspect(path, parts[4]))
+                elif len(parts) == 4 and parts[3] == "full-refinement":
+                    from workbench import full_refinement
+                    self.send_json(full_refinement.status(path))
+                elif len(parts) == 5 and parts[3] == "solver-exchange":
+                    from workbench import solver_exchange
+                    self.send_json(solver_exchange.status(path, parts[4]))
                 elif len(parts) == 4 and parts[3] == "working-load-test-sheet":
                     plan, _ = read_plan(path)
                     self.send_bytes(working_load_test_sheet(path.name, plan, run_project(path)).encode(), "text/markdown; charset=utf-8",

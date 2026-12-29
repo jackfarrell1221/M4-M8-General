@@ -17,10 +17,16 @@ def query_ollama(
     """Query local Ollama server; returns (response_text, True) or (None, False) if unavailable.
 
     Without a project the address must be on this computer."""
+    if os.environ.get('VAIPER_DISABLE_LOCAL_AI','0') != '0':
+        return None, False
     url = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/generate")
     chosen_model = model or os.environ.get("OLLAMA_MODEL", "llama3.1:8b")
     try:
-        data = post_json(url, {"model": chosen_model, "prompt": prompt, "stream": False}, project, timeout=timeout_s)
+        # Keep the local narrator small enough for the workstation GPU. These
+        # options affect text inference only; engineering solvers are unchanged.
+        data = post_json(url, {"model": chosen_model, "prompt": prompt, "stream": False,
+                              "options": {"num_ctx": 2048, "num_predict": 256,
+                                          "num_gpu": 99, "temperature": 0}}, project, timeout=timeout_s)
         text = data.get("response", "").strip()
         return (text, True) if text else (None, False)
     except Exception:

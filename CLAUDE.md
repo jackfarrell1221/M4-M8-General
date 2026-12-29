@@ -4,7 +4,7 @@ General version of the M4 to M8 bracket pipeline. Part data lives in `projects/<
 
 ## Rules
 - This folder started as a copy of `M4-M8-Pipeline-Revised` at `d461c45` (tag `starting-point`). Never change that repository or the `M4-M8` folder.
-- Scope is M4 to M8. Another team owns M9 to M13. Change M9 only to read results by probe name.
+- Scope is M4 to M8. The M9 to M13 team wrote M9 to M13, which came in through their combined repository (HANDOFF section 28). Ask Jack before changing how M9 works.
 - Phase 1 (`docs/general/PHASE1_BUILD_PLAN.md`) is built on branch `phase1-build-plan`. Phase 2 (`docs/general/PHASE2_BUILD_PLAN.md`) is approved and built on branch `phase2-ai-drafts`, but no local model has passed its trial. Later phases are not approved.
 - Only a person approves a drafted line or accepts a recall record. Do not lower the trial marks in `scripts/try_models.py` or tune its answer key.
 - C10, folded from one sheet, is the main seat concept (HANDOFF section 24). Its bolt holes are an open deviation from the hole-to-bend rule until the toolmaker agrees, so never call it a plain pass. C8, a bent strip with two welded plates, is the fallback (section 17), but welded plates are assumed not allowed. C7b was the main concept before (section 16). Check at 2.85 mm as well as 3.2 mm. C5 stays only for the saved checks.

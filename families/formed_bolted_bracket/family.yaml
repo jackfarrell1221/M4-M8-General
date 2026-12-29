@@ -43,6 +43,7 @@ parameters:
   bolt_from_web_mm: {label: Bolt distance from web centre, unit: mm, above: 0.0, control: {min: 15, max: 50, step: 0.5}}
   locator_from_web_mm: {label: Locator distance from web centre, unit: mm, above: 0.0, control: {min: 15, max: 80, step: 0.5}}
   locator_offset_mm: {label: Locator offset from centreline, unit: mm, above: 0.0, control: {min: 5, max: 40, step: 0.5}}
+  locator_slot_x_offset_mm: {label: Slot X offset from round locator, unit: mm, default: 0.0, min: -10.0, max: 10.0, control: {min: -10, max: 10, step: 0.5}}
   locator_spacing_mm: {label: Distance between the two locators, unit: mm, above: 0.0, control: {min: 12, max: 60, step: 0.5}}
   top_wall_height_mm: {label: Height of the walls under the top, unit: mm, above: 0.0, control: {min: 15, max: 55, step: 0.5}}
   web_wall_length_mm: {label: Length of the walls on the web, unit: mm, above: 0.0, control: {min: 15, max: 70, step: 0.5}}
@@ -81,9 +82,9 @@ templates:
     draft_layout: true
     parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
                  side_flange_height_mm, inside_bend_radius_mm, bolt_from_web_mm, locator_from_web_mm,
-                 locator_offset_mm, floor_hole_dia_mm, track_hole_dia_mm]
+                 locator_offset_mm, locator_slot_x_offset_mm, floor_hole_dia_mm, track_hole_dia_mm]
     editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm,
-               side_flange_height_mm, bolt_from_web_mm, locator_from_web_mm, locator_offset_mm]
+               side_flange_height_mm, bolt_from_web_mm, locator_from_web_mm, locator_offset_mm, locator_slot_x_offset_mm]
   # As gusseted_L_located, with side walls that slope down to their free ends. The far corners carry little load.
   gusseted_L_sloped:
     label: Gusseted L with sloped side walls
@@ -91,9 +92,9 @@ templates:
     draft_layout: true
     parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm,
                  side_flange_height_mm, side_flange_end_height_mm, inside_bend_radius_mm, bolt_from_web_mm,
-                 locator_from_web_mm, locator_offset_mm, floor_hole_dia_mm, track_hole_dia_mm]
+                 locator_from_web_mm, locator_offset_mm, locator_slot_x_offset_mm, floor_hole_dia_mm, track_hole_dia_mm]
     editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm,
-               side_flange_height_mm, side_flange_end_height_mm, bolt_from_web_mm, locator_from_web_mm, locator_offset_mm]
+               side_flange_height_mm, side_flange_end_height_mm, bolt_from_web_mm, locator_from_web_mm, locator_offset_mm, locator_slot_x_offset_mm]
   u_channel:
     label: U-channel
     builder: build_u_channel

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import math
 import os
 import re
 import shutil
@@ -351,6 +352,11 @@ def run_calculix_deck(
     elif completed and not reviewed_working_load and has_unload and step_two:
         for vector in _reference_displacements(data[step_two.end():], UNLOAD_REF):
             residual = sum(value * value for value in vector) ** 0.5
+    failure = invalid_solver_response(deck_text, output_tail, displacement, max_vm, freqs,
+                                      force_vector_N=force_vector_N) if completed else None
+    if failure:
+        completed = False
+        output_tail += '\n' + failure[1]
     acceptance_status, acceptance_results = evaluate_acceptance(
         acceptance_checks or [],
         completed=completed,
@@ -374,6 +380,7 @@ def run_calculix_deck(
         material_status=material_status,
         engineering_validity=engineering_validity,
         completed=completed,
+        execution_status=failure[0] if failure else ('COMPLETED' if completed else 'FAILED'),
         eigenvalues_hz=freqs,
         max_displacement_mm=(
             round(sum(v * v for v in displacement) ** 0.5, 6) if displacement else None
@@ -386,4 +393,33 @@ def run_calculix_deck(
         acceptance_results=acceptance_results,
         message=output_tail,
     )
+
+
+def invalid_solver_response(deck_text, log_text, displacement, stress, frequencies, *, force_vector_N=None):
+    """Reject unusable responses even when a solver exits zero and leaves a fresh FRD.
+
+    Modal cases, preload-only steps and genuinely unloaded decks must not be
+    rejected merely because their reported static response is zero.
+    """
+    lower=log_text.lower()
+    if any(token in lower for token in ('out of memory','not enough memory','memory allocation failed','cannot allocate memory')):
+        return ('MEMORY_EXHAUSTED','Solver output reports a memory failure; the apparent result is not usable.')
+    values=[*(displacement or ()),*frequencies, *([stress] if stress is not None else [])]
+    if any(not math.isfinite(float(value)) for value in values):
+        return ('INVALID_OUTPUT','Solver output contains non-finite response values.')
+    if re.search(r'(?im)^\s*\*FREQUENCY\b',deck_text):
+        return None
+    loaded=bool(force_vector_N and any(abs(value)>0 for value in force_vector_N))
+    section=''
+    for line in deck_text.splitlines():
+        line=line.strip()
+        if line.startswith('**') or not line:continue
+        if line.startswith('*'):
+            section=line.split(',')[0].upper()
+        elif section in {'*CLOAD','*DLOAD'}:
+            try:loaded |= abs(float(line.split(',')[2].replace('D','E')))>0
+            except (ValueError,IndexError):pass
+    if loaded and displacement is not None and stress is not None and all(value==0 for value in displacement) and stress==0:
+        return ('INVALID_ZERO_RESULT','Nonzero static load produced zero displacement and zero stress. Check solver memory, constraints and load application; this result cannot pass.')
+    return None
 

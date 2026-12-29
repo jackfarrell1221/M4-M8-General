@@ -78,6 +78,20 @@ def assess_dat(dat_path: Path, activity: dict) -> M9CaseReport:
                  notes=["Assessed from a raw .dat file without a saved evidence record."])
 
 
+def _no_response(activity: dict, solver: dict) -> bool:
+    """A loaded static case whose displacement and stress are all zero did not really solve."""
+    if activity.get("analysis_type") == "modal":
+        return False
+    load = [abs(float(v)) for v in (activity.get("force_vector_N") or []) + (activity.get("moment_vector_Nm") or [])]
+    if not any(load):
+        return False
+    moved = [abs(float(v)) for v in (solver.get("displacement_vector_mm") or [])]
+    if solver.get("max_displacement_mm") is not None:
+        moved.append(abs(float(solver["max_displacement_mm"])))
+    stress = solver.get("max_von_mises_MPa")
+    return bool(moved) and not any(moved) and (stress is None or float(stress) == 0.0)
+
+
 def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
           evidence_id: str | None = None, notes: list[str] | None = None) -> M9CaseReport:
     notes = list(notes or [])
@@ -88,10 +102,16 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
         apply_working_load_acceptance(record, activity)
     captured = {item["metric"]: item for item in record["solver_result"].get("acceptance_results", [])}
     completed = solver_status == "COMPLETED"
+    empty = completed and _no_response(activity, solver)
+    if empty:
+        notes.append("The solver finished but reported no displacement or stress under a non-zero load, so the result is "
+                     "not used. This happens when the equation solver runs out of memory. Solve the case again.")
     criteria = []
     for check in checks:
         result = captured.get(check["metric"])
-        if not completed:
+        if empty:
+            status, value, reason = "NOT_EVALUATED", None, "The solver reported no response to the applied load."
+        elif not completed:
             status, value, reason = "NOT_EVALUATED", None, "The solver did not produce a completed result."
         elif result is None:
             status, value, reason = "NOT_AVAILABLE", None, "The solver output did not contain this value."
