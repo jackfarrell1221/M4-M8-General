@@ -29,6 +29,7 @@ class ProductionCheckTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.project = load_project("seat_riser")
+        cls.c7b = next(item for item in cls.project.concepts() if item.concept_id == "C7b_sloped_L_3p2")
 
     def checks(self, concept):
         with tempfile.TemporaryDirectory() as directory:
@@ -52,7 +53,7 @@ class ProductionCheckTests(unittest.TestCase):
             self.assertEqual(statuses, ["PASS", "FAIL" if name == "Z_web_walls_each_way" else "PASS"], name)
 
     def test_a_rule_met_with_no_room_is_named(self):
-        dfm, _ = self.checks(self.project.reference_concept())
+        dfm, _ = self.checks(self.c7b)
         self.assertTrue(any("Inside bend radius is met with only 0.00 mm to spare" in item for item in dfm.warnings))
         roomy = self.project.concept({**SIZES, "base_length_mm": 110.0, "inside_bend_radius_mm": 3.5, "bolt_from_web_mm": 23.0,
                                       "concept_id": "roomy", "template_name": "Z_strip"})
@@ -86,16 +87,16 @@ class ProductionCheckTests(unittest.TestCase):
             with patch("modules.m5_screening.screener.run_coarse_c3d10_fea", return_value=values), \
                     patch("orchestrator.generate_dfmea", side_effect=Stop):
                 with self.assertRaises(Stop):
-                    run_m4_to_m8_pipeline(run_dir=run, concept_parameters=[self.project.reference_concept()], project=self.project)
+                    run_m4_to_m8_pipeline(run_dir=run, concept_parameters=[self.c7b], project=self.project)
                 result = json.loads((run / "m5_screening/screening_result.json").read_text(encoding="utf-8"))
                 self.assertEqual((result["recommended_concept_id"], result["selected_concept_id"]), (None, "C7b_sloped_L_3p2"))
                 self.assertIn("EXPLORATORY", result["selection_rationale"])
                 with self.assertRaisesRegex(ValueError, "no eligible concept"):      # with a reviewer, a person has to choose
-                    run_m4_to_m8_pipeline(run_dir=Path(directory) / "gated", concept_parameters=[self.project.reference_concept()],
+                    run_m4_to_m8_pipeline(run_dir=Path(directory) / "gated", concept_parameters=[self.c7b],
                                           project=self.project, review_stage=lambda stage: {})
             with patch("modules.m5_screening.screener.run_coarse_c3d10_fea", return_value=(30.0, 12.0, 10.0, 6.0, "fixture")):
                 with self.assertRaisesRegex(ValueError, "no eligible concept"):      # a failed M5 limit still stops the run
-                    run_m4_to_m8_pipeline(run_dir=Path(directory) / "soft", concept_parameters=[self.project.reference_concept()],
+                    run_m4_to_m8_pipeline(run_dir=Path(directory) / "soft", concept_parameters=[self.c7b],
                                           project=self.project)
 
 

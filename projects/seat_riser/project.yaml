@@ -2,7 +2,7 @@
 id: seat_riser
 name: Driver-seat riser foot
 family: formed_bolted_bracket
-family_version: 0.4.0
+family_version: 0.5.0
 requirements: inputs/srb_req_001.json
 requirement_wording: projects/seat_riser/requirement_wording.json   # text only, no value is read from it
 cae_sop: inputs/cae_sop.yaml
@@ -83,6 +83,16 @@ dfm:
       requirement: KOZ-07 / SRB-ASM-003
       limit: assumptions.A22.tool_access_cyl_dia_mm
       message: "Bolt tool radial clearance {value} mm < {limit} mm"
+  # Shown as an open deviation in M4 and M5, never as a plain pass. The locating holes stay under the rule.
+  deviations:
+    - rule: hole_to_bend
+      concept: C10_folded_box_3p2
+      features: [track_mount_hole, floor_mount_hole, floor_tab_hole]
+      least_mm: 7.3
+      reason: >-
+        ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: this hole is pierced after bending, so
+        the bend does not pull it out of shape. SRB-MFG-004 asks for holes near bends to be pierced before.
+      needs: SRB-MFG-003 accepts this only as a documented deviation agreed with the toolmaker, who has not agreed yet.
 
 cad_review:
   locating_features: [locating_hole_B, locating_slot_C]
@@ -96,7 +106,9 @@ cad_review:
 
 # Checks of the whole foot, added on 23 December 2026 after M11 to M13 found what M4 had missed.
 production:
-  one_sheet: SRB-MFG-001            # progressive die, and only the nuts are welded
+  # Progressive die, and only the nuts are welded. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December
+  # 2026: welded side plates are not allowed, so C8 and C9 stay flagged. C8 is the fallback if the customer allows them.
+  one_sheet: SRB-MFG-001
   wrong_part:
     requirement: SRB-ASM-002
     common_part: SRB-PKG-007        # one part for left and right, if achievable
@@ -109,7 +121,7 @@ production:
     zone_dia_mm: interfaces.tolerances.hole_position_dia_mm
     bend_tolerance_deg: 1.0         # SRB-MFG-005, marked assumed there
     cpk: 1.33                       # SRB-QUA-004
-    note: "SRB-MFG-004 asks for holes near bends to be pierced before forming, so the order needs a decision."
+    note: "SRB-MFG-004 asks for holes near bends to be pierced before forming. Only C10 is assumed to be pierced after, as an open deviation."
   little_room_mm: 0.25              # half of the 0.5 mm hole position zone. A choice, not a requirement
   open_items:
     - "SRB-ASM-002: Front and rear feet are not compared, because the project has no front foot."
@@ -165,24 +177,27 @@ workbench:
     label: SRB-INT-008 locating features
     draft_note: Ø8 mm locator and 8 × 10 mm slot. Confirm layout against the mating drawing.
   case_notes:
-    DVP-06-MODAL: "Single-foot first-mode screen · {load_cases.PER_MODAL.min_first_mode_Hz:g} Hz target. See DVP-06-SEAT for installed lateral and fore-aft modes."
+    DVP-06-MODAL: "Our own single-foot screen · {load_cases.PER_MODAL.min_first_mode_Hz:g} Hz. A pass does not close SRB-PER-006, which applies to the seat on its four feet. DVP-06-SEAT stays open."
   joint_labels: {floor: Floor bolt, track: Track bolt and weld nut}
   assembly_confirmation: I reviewed the lower-gauge geometry, coupon material, bolt and weld-nut joints, fixture, retained clamp and seated measurement reference.
   assistant_facts: [assumptions.A4, assumptions.A17, assumptions.A19, assumptions.A23]
 
-reference_concept: C7b_sloped_L_3p2   # C7, stiffened on 23 December 2026 when Jack Farrell asked to settle it for thin sheet
+reference_concept: C10_folded_box_3p2   # Jack Farrell chose it on 29 December 2026, in place of C7b. C8 is the fallback
 # baseline/c5, baseline/c6 and baseline/general were saved on 22 December 2026 with these inputs.
 # A rebuild with them checks the software. It is not a result for the present design.
 saved_reference:
   reference_concept: C5_gusseted_L_2p8
   clamp_radius_mm: {track: 12.0, floor: 12.0}
   leave_out_rules: [weld_nut_to_edge, relief_width, relief_depth]
-  leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14]
+  leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14, DFMEA-15]
   leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2, C8_side_plates_3p2, C9_side_plates_roomy_3p2,
                        C10_folded_box_3p2]
   load_cases:
     PER_STIFF_Z: {modeling_limitations: []}
     PER_STIFF_X: {modeling_limitations: []}
+    PER_MODAL:
+      acceptance_criterion: Screen the first single-foot mode against {load_cases.PER_MODAL.min_first_mode_Hz} Hz. Verify
+        both installed seat-system directional modes separately in DVP-06-SEAT.
     LC4:
       force: load_cases.LC4.force_vector_N
       modeling_limitations:
@@ -322,9 +337,9 @@ concepts:
     locator_from_web_mm: 37.0
     locator_spacing_mm: 14.0
     slot_length_mm: 10.0
-  # One sheet folded into a box, with no structural weld. Two layers of the sheet lie under the floor bolt. Its bolt holes
-  # are too close to the side bends to be pierced before forming, so it fails M4. With the assumption that they are pierced
-  # last (--assume-pierced-after-forming), it passes M4 and M5. At the width that the rule asks for, it misses the limits.
+  # The main concept. One sheet folded into a box, with no structural weld. Two layers of the sheet lie under the floor bolt.
+  # Its bolt holes are too close to the side bends to be pierced before forming, so they are an open deviation (dfm.deviations).
+  # At the width that the rule asks for, it misses the limits.
   - concept_id: C10_folded_box_3p2
     template_name: folded_box
     thickness_mm: 3.2

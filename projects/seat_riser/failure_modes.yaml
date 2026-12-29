@@ -235,3 +235,12 @@ modes:
     detection: 4
     occurrence_reason: Weld shrinkage is expected in thin sheet. The fixture and weld sequence are not yet proven.
     detection_reason: Measuring the track face after welding finds the error directly in the parts that are measured.
+
+# Only for a concept with two layers of sheet under one bolt, such as C10. Jack Farrell sets the ratings, so there are none.
+- from: lap_slip
+  item_id: DFMEA-15
+  function_and_req_ids: [SRB-INT-006, SRB-PER-006]
+  failure_effect: The foot is no longer a closed box and flexes. In the coarse model at 2.85 mm, the first mode falls from
+    21.4 Hz to 4.5 Hz when the bolt does not hold the tab
+  detection_control: Check for slip and for a gap between the layers under working and misuse loads (DVP-11)
+  linked_dvp_id: DVP-11-JOINT

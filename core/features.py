@@ -69,10 +69,20 @@ class RuleUse(Strict):
     not_checked: dict[str, str] = {}
 
 
+class Deviation(Strict):
+    """Holes or bends of one concept that miss a rule on purpose, until the person named in ``needs`` agrees."""
+    rule: str
+    concept: str
+    features: tuple[str, ...] = Field(min_length=1)
+    least_mm: float = Field(gt=0.0)       # below this distance the rule fails again
+    reason: str
+    needs: str
+
+
 class RuleResult(Strict):
     rule: str
     label: str
-    status: Literal["PASS", "FAIL", "NOT_APPLICABLE", "NOT_EVALUATED"]
+    status: Literal["PASS", "FAIL", "DEVIATION", "NOT_APPLICABLE", "NOT_EVALUATED"]
     requirement: str
     feature: str | None = None
     value_mm: float | None = None
@@ -95,15 +105,20 @@ def rule_limit(rule: Rule, source, sizes: dict[str, float]) -> float:
 
 
 def run_rule(name: str, rule: Rule, use: RuleUse, source, features: list[Feature] | None,
-             thickness: float, radius: float) -> RuleResult:
-    """Apply one rule to every matching feature and report the one with the least margin."""
+             thickness: float, radius: float, deviation: Deviation | None = None) -> RuleResult:
+    """Apply one rule to every matching feature and report the one with the least margin.
+
+    A feature that misses the limit under a stated deviation gives DEVIATION instead of FAIL, never PASS. Any other
+    feature that misses it still fails the rule.
+    """
     def result(status, **fields):
         return RuleResult(rule=name, label=rule.label, status=status, requirement=use.requirement, **fields)
 
     if features is None:
         return result("NOT_EVALUATED")
     matching = [item for item in features if item.kind in rule.kinds]
-    skipped = {item.tag: use.not_checked[item.tag] for item in matching if item.tag in use.not_checked}
+    named = deviation.features if deviation else ()
+    skipped = {item.tag: use.not_checked[item.tag] for item in matching if item.tag in use.not_checked and item.tag not in named}
     if rule.only_if_measured:
         skipped.update({item.tag: "Nothing to measure to on this panel." for item in matching
                         if item.tag not in skipped and item.value(rule.measure) is None})
@@ -115,21 +130,35 @@ def run_rule(name: str, rule: Rule, use: RuleUse, source, features: list[Feature
     rows = [(item.value(rule.measure), rule_limit(rule, source, {"t": thickness, "R": radius, "d": item.size_mm}), item.tag)
             for item in checked]
     sign = 1.0 if rule.bound == "at_least" else -1.0
-    value, limit, tag = min(rows, key=lambda row: sign * (row[0] - row[1]))
+    allowed = [row for row in rows if row[2] in named and sign * (row[0] - row[1]) < -1e-6 and row[0] >= deviation.least_mm - 1e-6]
+    open_ones = {tag: f"OPEN DEVIATION: {value:.2f} mm against {limit:.2f} mm. {deviation.reason} {deviation.needs}"
+                 for value, limit, tag in allowed}
+    # Anything the deviation does not cover decides first, so a real failure is never hidden behind it.
+    others = [row for row in rows if row not in allowed]
+    broken = any(sign * (row[0] - row[1]) < -1e-6 for row in others)
+    value, limit, tag = min(others if broken or not allowed else allowed, key=lambda row: sign * (row[0] - row[1]))
     message = None
-    if sign * (value - limit) < -1e-6:
+    if broken:
         message = use.message or rule.message
         for key, text in {"feature": tag, "value": f"{value:.2f}", "limit": f"{limit:.{rule.limit_decimals}f}"}.items():
             message = message.replace("{" + key + "}", text)
         message = f"{use.requirement}: {message}"
-    return result("FAIL" if message else "PASS", feature=tag, value_mm=round(value, 4), limit_mm=round(limit, 4),
-                  checked=tuple(item.tag for item in checked), not_checked=skipped, message=message)
+    status = "FAIL" if message else "DEVIATION" if allowed else "PASS"
+    return result(status, feature=tag, value_mm=round(value, 4), limit_mm=round(limit, 4),
+                  checked=tuple(item.tag for item in checked if item.tag not in open_ones), not_checked={**skipped, **open_ones},
+                  message=message)
+
+
+def kinds_of(features: list[Feature]) -> set[str]:
+    """Kinds of feature on a part. A rib across a bend is pressed too, and two layers of sheet under one bolt are a lap."""
+    kinds = {item.kind for item in features}
+    return kinds | ({"pressed"} if "bend_rib" in kinds else set()) | (
+        {"lap"} if any(item.value("sheet_layers") for item in features) else set())
 
 
 def read_kinds(path: Path) -> set[str]:
-    """Kinds of feature that a concept reported. A rib across a bend is pressed too, so it counts as both."""
-    kinds = {item["kind"] for item in json.loads(path.read_text(encoding="utf-8"))["features"]}
-    return kinds | {"pressed"} if "bend_rib" in kinds else kinds
+    """Kinds of feature that a concept reported."""
+    return kinds_of([Feature.model_validate(item) for item in json.loads(path.read_text(encoding="utf-8"))["features"]])
 
 
 def read_holes(path: Path) -> dict[str, str]:

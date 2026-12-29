@@ -74,7 +74,7 @@ def screen_concepts(
             ScreeningCheck(name="DFM", status=dfm_status),
             limit_check("CAD mass", artifact.mass_g, "<=", max_mass_g, "g"),
         ]
-        notes = list(dfm.violations) + [f"DFM not checked: {item}" for item in dfm.unevaluated_checks]
+        notes = list(dfm.violations) + [f"DFM not checked: {item}" for item in dfm.unevaluated_checks] + dfm.deviations
         values = dict.fromkeys(groups)
         solver_mode = "skipped_preliminary_gate"
         if all(check.status == "PASS" for check in checks):
@@ -124,7 +124,8 @@ def screen_concepts(
             coarse_analysis_method=solver_mode, coarse_stress_statistic="99.5th percentile von Mises",
             weighted_score=weighted, gate_status=gate_status, gate_checks=checks, gate_notes=notes,
             mesh_sensitivity=sensitivity,
-            ai_rationale="; ".join(f"{check.name}: {check.status.replace('_', ' ').lower()}" for check in checks),
+            ai_rationale="; ".join(f"{check.name}: {check.status.replace('_', ' ').lower()}" + (
+                " with an open deviation" if check.name == "DFM" and dfm.deviations else "") for check in checks),
         ))
 
     tier = {"ELIGIBLE": 0, "FLAGGED": 1, "NOT_EVALUATED": 2}

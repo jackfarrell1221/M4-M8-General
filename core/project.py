@@ -14,7 +14,7 @@ import yaml
 from pydantic import Field, model_validator
 
 from core.content import FILES, ForceRule, LoadCaseFile, VerificationFile, fill, force_vector, pull_vector, read_content
-from core.features import RuleUse
+from core.features import Deviation, RuleUse
 from core.family import (
     FAMILIES, IDENTITY, ROOT, ConfigError, Control, Family, Limits, Strict, load_family, parse, read_yaml,
 )
@@ -106,6 +106,16 @@ class Dfm(Strict):
     mass_basis: str = ""
     weld_nuts: dict[str, WeldNut] = {}   # by the tag of the hole
     rules: dict[str, RuleUse]
+    deviations: tuple[Deviation, ...] = ()
+
+    @model_validator(mode="after")
+    def deviations_name_a_used_rule(self):
+        keys = [(item.concept, item.rule) for item in self.deviations]
+        if len(set(keys)) != len(keys):
+            raise ValueError("a concept has two deviations from one rule")
+        if unknown := sorted({item.rule for item in self.deviations} - self.rules.keys()):
+            raise ValueError(f"a deviation names the rule '{unknown[0]}', which the project does not use")
+        return self
 
 
 class WrongPart(Strict):
@@ -298,6 +308,8 @@ class ProjectFile(Strict):
         ids = [item.get("concept_id") for item in self.concepts]
         if len(set(ids)) != len(ids):
             raise ValueError("two concepts have the same concept_id")
+        if unknown := [item.concept for item in self.dfm.deviations if item.concept not in ids]:
+            raise ValueError(f"a deviation names the concept '{unknown[0]}', which is not in the concept list")
         if self.reference_concept not in ids:
             raise ValueError(f"reference_concept '{self.reference_concept}' is not in the concept list")
         return self
@@ -521,6 +533,11 @@ class Project:
 
     def reference_concept(self) -> ConceptParameters:
         return next(item for item in self.concepts() if item.concept_id == self.spec.reference_concept)
+
+    def deviation(self, concept_id: str, rule: str) -> Deviation | None:
+        """The stated deviation of this concept from one rule. A copy in another sheet thickness keeps it."""
+        return next((item for item in self.spec.dfm.deviations
+                     if item.rule == rule and concept_id.split("_at_")[0] == item.concept), None)
 
     def without_locator_gate(self) -> Project:
         """This project with missing locating features as a warning. Only for rebuilding results saved before the gate."""

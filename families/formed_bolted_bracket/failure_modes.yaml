@@ -94,3 +94,9 @@ library:
     failure_cause: Metal drawn in unevenly around the shape
     prevention_control: Distance rules, and the panel held flat while it is pressed
     detection_control: First-article measurement of the mounting and loaded faces
+  lap_slip:                    # two layers of sheet under one bolt
+    needs: lap
+    failure_mode: The two layers of sheet under one bolt slip or open
+    failure_cause: Low clamp load, layers that do not lie flat, or a burr, dirt or thick coating between them
+    prevention_control: Joint calculation with both layers, and flatness of the lap and the burr side on the drawing
+    detection_control: Torque check, and a check for a gap between the layers on the first parts

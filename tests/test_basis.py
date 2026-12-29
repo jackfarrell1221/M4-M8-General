@@ -231,7 +231,7 @@ class PriorityTests(unittest.TestCase):
         rows = {row["item_id"]: row["priority"] for row in found["rows"]}
         self.assertEqual((rows["DFMEA-04"], rows["DFMEA-06"], rows["DFMEA-08"]), ("L", "M", "M"))
         self.assertEqual([rows[f"DFMEA-{number}"] for number in (11, 12, 13, 14)], ["H", "M", "H", "L"])
-        self.assertEqual(found["unrated"], [])
+        self.assertEqual(found["unrated"], ["DFMEA-15"])      # Jack Farrell has not rated the lap yet
         other = starting_priorities(load_project("equipment_bracket"))
         self.assertEqual(other["rows"], [])
         self.assertIn("EQB-FM-10", other["unrated"])

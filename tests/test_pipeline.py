@@ -102,13 +102,16 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertTrue(by_id["C7_located_L_3p2"][1].passed)
             self.assertTrue(by_id["C7b_sloped_L_3p2"][1].passed)
 
-            # C7b leads on strength, stiffness and mass, but M5 recommends nothing that the stated route cannot make.
+            # Only C10 can be made by the stated route, and M5 says that it rests on an open deviation.
             scr = screen_concepts(results, out_dir=tmp_dir / "m5")
-            self.assertIsNone(scr.recommended_concept_id)
-            for _, dfm in results:
-                dfm.production = None
-            scr = screen_concepts(results, out_dir=tmp_dir / "m5")
-            self.assertEqual(scr.recommended_concept_id, "C7b_sloped_L_3p2")
+            self.assertEqual([item.concept_id for item in scr.scores if item.gate_status == "ELIGIBLE"], ["C10_folded_box_3p2"])
+            self.assertEqual(scr.recommended_concept_id, "C10_folded_box_3p2")
+            c10 = next(item for item in scr.scores if item.concept_id == "C10_folded_box_3p2")
+            self.assertEqual(len(c10.gate_notes), 3)
+            self.assertTrue(all(note.startswith("OPEN DEVIATION from SRB-MFG-003") for note in c10.gate_notes))
+            self.assertIn("DFM: pass with an open deviation", c10.ai_rationale)
+            others = [item for item in results if item[0].parameters.concept_id != "C10_folded_box_3p2"]
+            self.assertIsNone(screen_concepts(others, out_dir=tmp_dir / "m5").recommended_concept_id)
 
     def test_nl_parameter_editor(self) -> None:
         base = load_project().concepts()[0]

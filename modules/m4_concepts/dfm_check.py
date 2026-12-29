@@ -16,7 +16,8 @@ class DfmCheckResult(BaseModel):
     warnings: list[str]
     unevaluated_checks: list[str] = Field(default_factory=list)
     metrics: dict[str, float]
-    # Kept in <concept>_production.json, so the shared M4 summary keeps its shape.
+    # These two are kept in <concept>_features.json and <concept>_production.json, so the shared M4 summary keeps its shape.
+    deviations: list[str] = Field(default_factory=list, exclude=True)
     production: dict | None = Field(default=None, exclude=True)
 
 
@@ -28,7 +29,7 @@ def run_rules(params: ConceptParameters, features: list[Feature] | None, project
                                              item.measures["edge_mm"] + item.size_mm / 2 - nuts[item.tag].corner_radius_mm}})
         if item.tag in nuts and "edge_mm" in item.measures else item for item in features]
     return [run_rule(name, rule, used[name], project.rule_source(name), features,
-                     params.thickness_mm, params.inside_bend_radius_mm)
+                     params.thickness_mm, params.inside_bend_radius_mm, project.deviation(params.concept_id, name))
             for name, rule in project.family.rules.items() if name in used]
 
 
@@ -62,6 +63,9 @@ def check_concept_dfm(
 
     results = run_rules(params, features, project)
     violations += [item.message for item in results if item.message]
+    deviations = [f"OPEN DEVIATION from {item.requirement}, {item.label}, at {tag}: {text.removeprefix('OPEN DEVIATION: ')}"
+                  for item in results for tag, text in item.not_checked.items() if text.startswith("OPEN DEVIATION: ")]
+    warnings += deviations
     unevaluated = [item.label for item in results if item.status == "NOT_EVALUATED"]
     covered = {tag for item in results for tag in (*item.checked, *item.not_checked)}
     unevaluated += [f"No rule covers {item.tag}" for item in features or [] if item.tag not in covered]
@@ -80,5 +84,6 @@ def check_concept_dfm(
         violations=violations,
         warnings=warnings,
         unevaluated_checks=unevaluated,
+        deviations=deviations,
         metrics=metrics,
     )

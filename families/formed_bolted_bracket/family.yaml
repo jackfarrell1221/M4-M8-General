@@ -1,7 +1,7 @@
 # Family pack: formed, bolted sheet brackets.
 id: formed_bolted_bracket
 name: Formed bolted bracket
-version: 0.4.0
+version: 0.5.0
 status: DRAFT
 approved_by: null   # An engineer approves the pack. Nothing in this repository can.
 scope: >-

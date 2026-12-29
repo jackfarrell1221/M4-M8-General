@@ -4,7 +4,7 @@ VAIPER takes a stamped or sheet-metal bracket from its requirements to 3D concep
 
 The worked example is the rear-inboard foot of a driver-seat riser, from the requirements document `SRB-REQ-001` Rev B. A second project, a plain L-bracket with made-up values, shows that the same code runs another part.
 
-![C7b, the main concept, beside C7](docs/general/c7-before-after.png)
+![C10, the main concept, folded from one sheet](docs/general/c10-folded-box.png)
 
 ## Set up
 
@@ -26,7 +26,7 @@ Choose a run in the list at the top of the page. **Guide**, at the top right, ex
 
 | Run | What it shows |
 |---|---|
-| `c7b-full` | C7b, the main concept, with all 8 load cases solved |
+| `c7b-full` | C7b, the main concept before C10, with all 8 load cases solved |
 | `c8-nominal` | C8, the same foot as a bent strip with two welded side plates, solved |
 | `all-concepts` | All 9 concepts compared in **M5 Screening**, not solved |
 
@@ -34,17 +34,19 @@ The bar under the header opens each stage from M4 to M8, and **Sources** lists w
 
 ## Where the project stands
 
-| Check | C7b, 2.85 mm sheet | C7b, 3.2 mm sheet | C8, 2.85 mm sheet | C8, 3.2 mm sheet | Limit |
-|---|---|---|---|---|---|
-| First mode (screening) | 20.6 Hz | 24.1 Hz | 20.6 Hz | 23.7 Hz | at least 20 |
-| Vertical stiffness | 7.9 kN/mm | 10.7 kN/mm | 7.8 kN/mm | 10.3 kN/mm | at least 5 |
-| Fore-aft stiffness | 5.1 kN/mm | 7.0 kN/mm | 5.0 kN/mm | 6.7 kN/mm | at least 2 |
-| Mass | 231 g | 257 g | 231 g | 258 g | at most 300 |
+**The main concept is C10, a foot folded from one sheet, since 29 December 2026.** Its stiffness, first mode and working load are solved in CalculiX and are inside the limits. Its crash screening cases are not run. Two things are open: its bolt holes have to be pierced after bending, which the toolmaker has not agreed to, and the floor bolt has to clamp two layers of sheet. If it does not, the first mode falls to 4.5 Hz.
+
+| Check | C10, 2.85 mm sheet | C10, 3.2 mm sheet | C7b, 2.85 mm | C7b, 3.2 mm | C8, 2.85 mm | C8, 3.2 mm | Limit |
+|---|---|---|---|---|---|---|---|
+| First mode (single-foot screen) | 21.1 Hz | 24.3 Hz | 20.6 Hz | 24.1 Hz | 20.6 Hz | 23.7 Hz | at least 20 |
+| Vertical stiffness | 6.9 kN/mm | 9.1 kN/mm | 7.9 kN/mm | 10.7 kN/mm | 7.8 kN/mm | 10.3 kN/mm | at least 5 |
+| Fore-aft stiffness | 4.0 kN/mm | 5.4 kN/mm | 5.1 kN/mm | 7.0 kN/mm | 5.0 kN/mm | 6.7 kN/mm | at least 2 |
+| Mass | 233 g | 261 g | 231 g | 257 g | 231 g | 258 g | at most 300 |
 
 - **This is a demonstrator, not a released design.** Many inputs are assumptions. The 2.85 mm sheet is one of them, taken from a standard's tolerance.
 - **Crash strength and permanent bending are not proven.** The crash cases are screening only until there is a measured stress-strain curve for the steel.
-- **C7b cannot be bent from one sheet as drawn, and a left foot fits on the right.** M4 now fails both, so M5 recommends no seat concept. A search of six one-sheet shapes found none near the limits: section 21 of the [handoff](docs/general/HANDOFF.md).
-- **C8 can be made and has one part for both sides, but it departs from `SRB-MFG-001`,** which asks for a progressive die with only the nuts welded.
+- **C7b cannot be bent from one sheet as drawn, and a left foot fits on the right.** M4 fails both. A search of six one-sheet shapes found none near the limits: section 21 of the [handoff](docs/general/HANDOFF.md).
+- **C8 is the fallback.** It has one part for both sides, but it departs from `SRB-MFG-001`, which asks for a progressive die with only the nuts welded. Welded side plates are assumed not to be allowed.
 - **The failure-mode ratings are starting points.** The priority table needs a check against the licensed handbook: [DFMEA priority table](docs/general/DFMEA_PRIORITY_TABLE.md).
 - **No local AI model has passed its trial,** so there are no AI drafts in the results.
 
@@ -260,7 +262,7 @@ Minimum SICN and inverse gamma are the mesh quality measures used here. The repo
 
 ## Read a baseline run
 
-1. **M4** generates the concepts for the same rear-inboard foot. A default run uses only the main concept, C7b. Add `--all-concepts` to `scripts.run_project` to compare all eleven.
+1. **M4** generates the concepts for the same rear-inboard foot. A default run uses only the main concept, C10. Add `--all-concepts` to `scripts.run_project` to compare all eleven.
 2. **M5** ranks the concepts using DFM, mass and structural estimates.
 3. **M6 → M7** produces the selected bracket’s risk draft and traces the verification plan back to requirements such as `SRB-SAF-003`.
 4. **M8** produces eight solver decks. The workbench displays the mesh report and provides the two include files used by the decks.

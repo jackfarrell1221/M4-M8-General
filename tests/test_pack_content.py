@@ -83,6 +83,17 @@ class TestPackContent(unittest.TestCase):
             self.assertTrue(all(row.action_priority == "PENDING_REVIEW" for row in rows[11:]))
             self.assertEqual(any(test.dvp_id == "DVP-20-WELD" for test in plan.physical_tests), bool(extra))
 
+    def test_a_pass_on_one_foot_never_closes_the_seat_mode_requirement(self):
+        project = load_project("seat_riser")
+        plan = generate_dvp_from_spec(project)
+        screen = next(case for case in plan.cae_load_cases if case.dvp_id == "DVP-06-MODAL")
+        self.assertEqual((screen.acceptance_status, screen.acceptance_checks[0].limit), ("PARTIAL", 20.0))
+        self.assertIn("a pass here never closes it", screen.acceptance_criterion)
+        self.assertIn("DVP-06-SEAT", plan.rtm_links["SRB-PER-006"])
+        saved = generate_dvp_from_spec(project.with_saved_inputs())
+        self.assertTrue(next(case for case in saved.cae_load_cases if case.dvp_id == "DVP-06-MODAL").acceptance_criterion
+                        .startswith("Screen the first single-foot mode against 20.0 Hz. Verify both installed"))
+
     def test_a_missing_required_case_is_refused(self):
         def drop(data):
             data["must_be_planned"].append("PER_WORK")

@@ -177,8 +177,10 @@ cases:
   req_ids: load_cases.PER_MODAL.req_ids
   probes:
   - {name: first_frequency_Hz, kind: first_frequency, unit: Hz}
-  acceptance_criterion: Screen the first single-foot mode against {load_cases.PER_MODAL.min_first_mode_Hz} Hz. Verify
-    both installed seat-system directional modes separately in DVP-06-SEAT.
+  # ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the limit is for the seat on its four feet.
+  acceptance_criterion: Our own screen of the first single-foot mode against {load_cases.PER_MODAL.min_first_mode_Hz} Hz.
+    SRB-PER-006 applies to the seat on its four feet, so a pass here never closes it. It stays open until DVP-06-SEAT
+    verifies both installed seat modes.
   acceptance_status: PARTIAL
   modeling_limitations:
   - Single-foot model with one-quarter of A5 seat mass. Both directional modes require the complete installed seat.

@@ -36,6 +36,8 @@ sources:
 items:
   # M4: a forming rule of the pack, with this project's approval
   rule.hole_to_bend: {fit: direct, sources: [epocrafter, atlas_holes, hlh_bending], says: "Guides give 2t + R as the minimum and 2.5t + R as preferred. Most measure from the bend tangent line.", approved: {value: "2.5t + R, measured from the start of the bend, which is the strict reading.", by: Jack Farrell, date: 29 December 2026}, gap: "The owner of the rule must still confirm where it is measured from."}
+  deviation.hole_to_bend.C10_folded_box_3p2: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the two bolt positions of C10 are pierced after bending. It departs from SRB-MFG-004, and SRB-MFG-003 accepts it only when the toolmaker agrees. Nobody has asked the toolmaker yet."}
+  production.one_sheet: {gap: "The RFQ names only the welding of nuts. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: welded side plates are not allowed, so C8 and C9 stay flagged. The customer must confirm it."}
   # M4 and M5: limits
   limit.thickness: {fit: similar, sources: [song_2021], says: "Real seat frame brackets were 2.3 to 3.0 mm thick. Our range is 2.0 to 3.2 mm.", assumptions: [A19]}
   limit.envelope: {gap: "Taken from catalogue sizes of similar parts. The vehicle maker must confirm it.", assumptions: [A17]}
@@ -43,12 +45,13 @@ items:
   limit.stress: {fit: direct, sources: [ssab_355mc], says: "355 MPa is the least yield strength the steel maker guarantees.", assumptions: [A19]}
   limit.stiffness_z: {gap: "No published stiffness limit for one foot was found. The customer must confirm 5 kN/mm."}
   limit.stiffness_x: {gap: "No published stiffness limit for one foot was found. The customer must confirm 2 kN/mm."}
-  limit.first_mode: {fit: direct, sources: [seat_modes, wheel_hop_patent], says: "One study reports a carmaker limit above 20 Hz, and measured one seat at 18.99 Hz.", gap: "It applies to the whole seat, not to one foot.", assumptions: [A15]}
+  limit.first_mode: {fit: direct, sources: [seat_modes, wheel_hop_patent], says: "One study reports a carmaker limit above 20 Hz, and measured one seat at 18.99 Hz.", gap: "It applies to the whole seat, not to one foot. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: SRB-PER-006 means the seat on its four feet. The check on one foot is our own screen, and passing it never closes SRB-PER-006.", assumptions: [A15]}
   # M6: failure modes
   mode.DFMEA-01: {fit: similar, sources: [recall_23v469, recall_16v172], says: "A belt bracket failed its strength test. Seat legs could leave the floor in a crash."}
   mode.wrong_part: {fit: direct, sources: [recall_14v804, recall_12v323], says: "Seats were built with the wrong bracket, and a wrong driver seat riser was fitted.", approved: {value: "Starting ratings severity 10, occurrence 6, detection 5, which give High.", by: Jack Farrell, date: 29 December 2026}, gap: "Judgement. No published ratings fit this part. An engineer still reviews them."}
   mode.weld_crack: {fit: direct, sources: [kth_fatigue], says: "The guideline treats weld ends and toes as the usual start of fatigue cracks.", approved: {value: "Starting ratings severity 8, occurrence 4, detection 6, which give Medium.", by: Jack Farrell, date: 29 December 2026}, gap: "Judgement. Only for a concept with structural welds, which SRB-MFG-001 flags."}
   mode.weld_fusion: {fit: direct, sources: [recall_16v250, recall_17v599], says: "Two seat recalls were for a bad weld and for too little penetration.", approved: {value: "Starting ratings severity 10, occurrence 4, detection 6, which give High.", by: Jack Farrell, date: 29 December 2026}, gap: "Judgement. Only for a concept with structural welds, which SRB-MFG-001 flags."}
+  mode.lap_slip: {fit: similar, sources: [recall_18v123], says: "Seats were recalled for a leg bracket that was not tightened.", gap: "No case of two layers of one foot under a bolt was looked up. Jack Farrell has not rated it yet."}
   mode.weld_distortion: {approved: {value: "Starting ratings severity 6, occurrence 5, detection 4, which give Low.", by: Jack Farrell, date: 29 December 2026}, gap: "Judgement. No published case was found. Only for a concept with structural welds, which SRB-MFG-001 flags."}
   mode.DFMEA-02: {fit: similar, sources: [recall_16v250, recall_17v599, dfmpro_weld], says: "A seat riser was badly welded to its rail in 39 cars. A buckle weld had too little penetration.", gap: "A welding guide asks for more than 3 mm from the nut to an edge. The weld-nut-to-edge rule now checks it."}
   mode.DFMEA-03: {fit: similar, sources: [seat_frame_fmea, m1_riser_paper], says: "A seat frame FMEA lists bending. A riser study reports 32 to 36 mm of movement under belt load."}
@@ -70,7 +73,7 @@ items:
   load.PER_WORK: {gap: "The seat and a 75 kg person on four feet give 221 N. The customer's request says 250 N.", assumptions: [A12]}
   load.PER_MISUSE: {fit: similar, sources: [seat_loads_thesis, qct740], says: "Carmaker specifications ask for 1,600 N anywhere on the seat. Ours is 1,500 N at the front edge.", approved: {value: "On one rear foot, 750 N down from the 1,500 N cushion load, and 675 N down with 150 N rearward from the 600 N seat-back load.", by: Jack Farrell, date: 29 December 2026}, gap: "Judgement. One pair of feet is taken to carry the whole cushion load, and the seat-back force is taken to act 900 mm above the floor. No deck applies these shares.", assumptions: [A14]}
   load.PER_STIFF: {gap: "The test force is 1 kN. No published method for one foot was found."}
-  load.PER_MODAL: {fit: direct, sources: [seat_modes, wheel_hop_patent], says: "One study reports a carmaker limit above 20 Hz.", gap: "It applies to the whole seat, not to one foot.", assumptions: [A15]}
+  load.PER_MODAL: {fit: direct, sources: [seat_modes, wheel_hop_patent], says: "One study reports a carmaker limit above 20 Hz.", gap: "It applies to the whole seat, not to one foot. A pass on one foot never closes SRB-PER-006.", assumptions: [A15]}
   load.PER_FATIGUE: {fit: similar, sources: [ntc3638, qct740], says: "Seat tests run 140,000 cycles at the front edge and 100,000 on the cushion. Our 100,000 cycles is the same size.", gap: "The 500 N and 250 N forces have no source. A road-load measurement would give one.", assumptions: [A13]}
   # M7: physical tests
   test.DVP-05-LC3: {fit: direct, sources: [is15546], says: "The standard describes this test in clause 5.2."}

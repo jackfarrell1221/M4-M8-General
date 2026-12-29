@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from core.content import applies
 from core.family import ROOT, read_yaml
-from core.features import Feature
+from core.features import Feature, kinds_of
 from core.project import Project
 from modules.m7_dvp.dvp_generator import generate_dvp_from_spec
 from schemas.pipeline import ConceptParameters
@@ -89,8 +89,7 @@ class SourceBook:
         for key, item in project.wording.assumptions.items():
             found.append(Source("requirement", key, f"{item.topic}: {item.value}. Basis: {item.basis}.", assumed=True))
 
-        kinds = {item.kind for item in features}
-        kinds |= {"pressed"} if "bend_rib" in kinds else set()
+        kinds = kinds_of(features)
         library = read_yaml(project.family.folder / "failure_modes.yaml").get("library") or {}
         for key, item in library.items():
             if item.get("needs") is None or item["needs"] in kinds:

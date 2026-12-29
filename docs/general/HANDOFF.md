@@ -567,7 +567,7 @@ Jack asked for new shapes that can pass M4 and M5. No CalculiX solve was run.
 
 **C10 (`C10_folded_box_3p2`, shape `folded_box`)** has no upright. Two walls bend down from the top. One carries the floor pad, and the other a tab that lies on the pad. The floor bolt clamps both layers, which closes the box without a weld. It replaces nothing, and C7b stays the main concept. Picture: `docs/general/c10-folded-box.png`.
 
-**It fails M4 on one rule.** Its bolt and locating holes are 6.7 to 7.6 mm from the side bends, and `SRB-MFG-003` asks for 2.5t + R = 11.45 mm. It passes every other M4 check, including one sheet and wrong side. `--assume-pierced-after-forming` sets that rule aside as a recorded assumption, and the project file keeps the rule. **Open:** whether the holes can be pierced last. `SRB-MFG-004` asks for holes near bends to be pierced before forming.
+**It fails M4 on one rule.** (Section 24 corrects the locating holes.) Its bolt and locating holes are 6.7 to 7.6 mm from the side bends, and `SRB-MFG-003` asks for 2.5t + R = 11.45 mm. It passes every other M4 check, including one sheet and wrong side. `--assume-pierced-after-forming` sets that rule aside as a recorded assumption, and the project file keeps the rule. **Open:** whether the holes can be pierced last. `SRB-MFG-004` asks for holes near bends to be pierced before forming.
 
 | Coarse M5 result, with that assumption | C10, 3.2 mm | C10, 2.85 mm | Limit |
 |---|---|---|---|
@@ -627,3 +627,48 @@ Jack approved a list of values for what `SRB-REQ-001` leaves out. Each one is an
 - `ENGINEERING_BASIS_SEAT_RISER.md` is still the older copy.
 
 **Not run:** any CalculiX solve, and C7b and C8 at 2.85 mm.
+
+## 24. C10 is the main concept, 29 December 2026 (branch `assumed-values`)
+
+Jack chose C10, the one-sheet folded foot, on 29 December 2026. It replaces C7b as `reference_concept`. **C8 is the fallback.** C5 stays only for the saved checks. The branches `assumed-values` and `m4-fixes-and-search` are merged (`bfbf8fa`). Nothing is pushed.
+
+**Three open design questions now have assumed answers.** They were chosen from research at Jack's request. No customer, professor or toolmaker has confirmed them.
+
+| Question | Assumed answer | What it does |
+|---|---|---|
+| Can holes be pierced after bending? | Yes, for the two bolt positions of C10 only (three holes) | An **open deviation** in M4 and M5, never a plain pass. It departs from `SRB-MFG-004`, a "should". `SRB-MFG-003` accepts a deviation only when the toolmaker agrees, and nobody has asked yet |
+| Are welded side plates allowed? | No | C8 and C9 stay flagged under `SRB-MFG-001` |
+| Is 20 Hz for one foot or the seat? | The seat on its four feet | The check on one foot stays as our own screen, with the same limit. Passing it never closes `SRB-PER-006`. DVP-06-SEAT stays open |
+
+**How the deviation works.** `dfm.deviations` in `project.yaml` names the rule, the concept, the holes and the shortest distance it covers, 7.3 mm. A hole closer than that fails again. Every other hole and concept keeps the rule. The rule reports `DEVIATION` in `<concept>_features.json`, and the text is in the M4 warnings and the M5 notes. The shared M4 and M5 files keep their shape, so `dfm.passed` is true for C10: read the warnings with it.
+
+**Hole-to-bend measurement fixed for described sheets.** M4 measured to the line of a bend as if it never ended. A hole beside the end of a bend is now measured to that end. In C10 the locating hole goes from 10.9 to 15.3 mm and the slot from 6.7 to 23.4 mm, so both meet the rule. No value of C8, C9 or the equipment bracket moved, at the drawn thickness or at 2.85 mm. C1 to C7b have their own code and did not change. So section 22 overstates the problem: only the bolt holes miss the rule. The bolt tool check still measures to the full line, which is the strict side.
+
+**New failure mode DFMEA-15:** the two layers under the floor bolt slip or open. It appears only for a concept with a lap, and has no ratings. Jack sets them. It points to the joint test DVP-11.
+
+**The model.** `runs/c10-main` (3.2 mm) and `runs/c10-main-thin` (2.85 mm) hold all 8 decks each, and all pass preflight. Each deck fixes the floor bolt to both layers: the wall of both holes, the underside of the pad and the top of the tab, within 10 mm of the axis. The layers are 0.1 mm apart with no contact between them, so the bolt is the only thing that holds the tab. If the real joint does not hold it, the first mode falls to 4.5 Hz (section 22).
+
+**Results.** The four linear cases completed in CalculiX at each thickness, on the current model and the standard mesh (150,339 and 178,344 nodes). M5 values are in brackets.
+
+| Check | 2.85 mm | 3.2 mm | Limit | Outcome |
+|---|---|---|---|---|
+| Mass, CAD | 233.1 g | 260.8 g | 300 g or less | Pass. About 289 g at 3.55 mm, before the nut and the coating |
+| Vertical stiffness | 6.89 kN/mm (7.07) | 9.06 kN/mm (9.27) | 5 or more | Pass |
+| Fore-aft stiffness | 4.04 kN/mm (4.14) | 5.42 kN/mm (5.56) | 2 or more | Pass |
+| First mode | 21.12 Hz (21.41) | 24.28 Hz (24.73) | 20 or more | Pass, our own single-foot screen. `SRB-PER-006` stays open |
+| Working-load peak stress | 101.9 MPa (24.7) | 95.2 MPa (20.7) | below 355 | Pass, but the peak is at the edge of the rigid clamp and depends on the mesh |
+| Permanent set | Not evaluated | Not evaluated | 0.1 mm or less | **Open**, needs a plastic curve |
+| LC1, LC2, LC4, LC7 | Not run | Not run | None | Screening only |
+
+- The first two modes are close together, 21.12 and 21.61 Hz at 2.85 mm, and 24.28 and 24.82 Hz at 3.2 mm. Each mixes sideways and fore-aft movement.
+- M5 gives the 99.5th percentile of the stress and CalculiX the single highest value, so they are not the same measure. The highest value is on top of the tab, 10 mm from the floor bolt axis. Outside 12 mm of both bolts it is 59 MPa at 2.85 mm and 48 MPa at 3.2 mm. It is about twice the peak of C7b (50.8 and 37.4 MPa).
+- No mesh check was run on C10. On C7b a finer mesh moved the first mode by 0.02 Hz and raised the peak stress by 7%.
+
+The pack is now version 0.5.0. No shared schema changed.
+
+**Open**
+- The toolmaker's agreement to pierce the bolt holes last, and whether the die can do it.
+- Jack's ratings for DFMEA-15.
+- The Sources page lists the one-sheet check, but not the wrong-side or hole-position checks.
+
+**Not run:** LC1, LC2, LC4 and LC7 on C10, and a finer mesh.

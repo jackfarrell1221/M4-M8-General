@@ -113,6 +113,11 @@ def project_items(project: Project) -> list[Item]:
         limit = project.rule_source(name)
         unit = {"factor_t": " x t", "mm": " mm", "diameter_mm": " mm"}.get(rule.limit_is or "", "")
         add("M4", f"rule.{name}", rule.label, f"{_number(limit)}{unit}" if limit is not None else str(rule.default))
+    for item in spec.dfm.deviations:
+        add("M4", f"deviation.{item.rule}.{item.concept}", f"Open deviation of {item.concept}: {project.family.rules[item.rule].label}",
+            f"{', '.join(item.features)}, down to {item.least_mm:g} mm")
+    if spec.production:
+        add("M4", "production.one_sheet", "One sheet, no structural welds", spec.production.one_sheet)
     low, high = project.material["thickness_range_mm"]
     add("M4", "limit.thickness", "Sheet thickness range", f"{low:g} to {high:g} mm")
     add("M4", "limit.envelope", "Largest size", " x ".join(_number(value) for value in project.lookup(spec.dfm.envelope.limit)) + " mm")

@@ -23,7 +23,7 @@ class StartingRatings(Strict):
     detection_reason: str
 
 
-FeatureKind = Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld", "pressed"]
+FeatureKind = Literal["bolt_hole", "locating_hole", "slot", "bend", "flange", "relief", "weld", "pressed", "lap"]
 
 
 def applies(entry, kinds: set[str] | None) -> bool:

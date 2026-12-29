@@ -108,6 +108,7 @@ items:
   mode.pressed_split: {gap: "Engineering judgement. No published case was found."}
   mode.pressed_shallow: {gap: "Engineering judgement. No published case was found."}
   mode.pressed_warp: {gap: "Engineering judgement. No published case was found."}
+  mode.lap_slip: {gap: "Engineering judgement. No published case was looked up."}
   # M7: common tests and sample sizes
   test.random_vibration: {fit: direct, sources: [iso16750_3], says: "Test IV, 8 hours per axis.", gap: "The 2023 edition was not available."}
   test.mechanical_shock: {fit: direct, sources: [vw80000, iso16750_3], says: "Both give 500 m/s2 for 6 ms, 10 times in each direction."}

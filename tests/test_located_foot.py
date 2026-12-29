@@ -93,7 +93,7 @@ class LocatedFootTests(unittest.TestCase):
 
     def test_c7b_holds_its_limits_across_the_sheet_tolerance(self):
         # IS 1852 allows 0.35 mm either way on 3.2 mm sheet from the widest coils.
-        c7b = self.project.reference_concept()
+        c7b = next(item for item in self.project.concepts() if item.concept_id == "C7b_sloped_L_3p2")
         with tempfile.TemporaryDirectory() as directory:
             thin = generate_concept(at_thickness(self.project, c7b, 2.85), Path(directory), project=self.project)
             nominal, _ = generate_concept(c7b, Path(directory), project=self.project)
@@ -103,8 +103,8 @@ class LocatedFootTests(unittest.TestCase):
         # 3.55 mm is above the allowed nominal range, so its mass is the same step up from nominal.
         self.assertLess(2 * nominal.mass_g - thin[0].mass_g, 300.0)
 
-    def test_c7b_is_the_main_concept_and_the_saved_checks_keep_c5(self):
-        self.assertEqual(self.project.reference_concept().concept_id, "C7b_sloped_L_3p2")
+    def test_c10_is_the_main_concept_and_the_saved_checks_keep_c5(self):
+        self.assertEqual(self.project.reference_concept().concept_id, "C10_folded_box_3p2")
         self.assertEqual(self.project.with_saved_inputs().reference_concept().concept_id, "C5_gusseted_L_2p8")
 
     def test_the_welded_plate_foot_is_three_pieces_inside_the_limits(self):

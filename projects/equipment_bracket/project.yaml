@@ -4,7 +4,7 @@
 id: equipment_bracket
 name: Control-unit bracket (ASSUMPTION)
 family: formed_bolted_bracket
-family_version: 0.4.0
+family_version: 0.5.0
 requirements: projects/equipment_bracket/requirements.json
 cae_sop: projects/equipment_bracket/cae_sop.yaml
 concept_group: control-unit

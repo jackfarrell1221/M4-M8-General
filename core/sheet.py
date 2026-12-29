@@ -861,7 +861,18 @@ class SheetPart:
                 gap = math.hypot(max(a - cut.along - core[0], cut.along - core[0] - c, 0.0),
                                  max(b - cut.across - core[1], cut.across - core[1] - d, 0.0))
                 free.append((gap, gap - cut.width / 2.0))
-        return free, [distances[edge] - reach[edge] for edge in distances if edge in panel.bends]
+        return free, [self._to_bend(cut, core, edge) for edge in distances if edge in panel.bends]
+
+    @staticmethod
+    def _to_bend(cut: _Cut, core: list[float], edge: str) -> float:
+        """Distance from the rim to the start of a bend. Beside the end of the bend it runs to that end, not to its line."""
+        panel, (x, y) = cut.panel, OUTWARD[edge]
+        low, high, _ = panel.bends[edge]
+        # Both are measured from the straight part of a slot. Sideways runs along the edge from its middle, as in at_edge.
+        inward = panel.distances(cut.along, cut.across)[edge] - (core[0] if x else core[1])
+        sideways, half = (x * cut.across, core[1]) if x else (y * (panel.length / 2.0 - cut.along), core[0])
+        beside = max(low - sideways - half, sideways - half - high, 0.0)
+        return (math.hypot(beside, max(inward, 0.0)) if beside else inward) - cut.width / 2.0
 
     def _plates_beside(self, panel: _Placed, centre, core) -> list[float]:
         """Distance from a bolt, anywhere along its slot, to the near face of each separate plate welded to its panel."""
@@ -899,6 +910,8 @@ class SheetPart:
                                                *self._plates_beside(panel, centre, core)])
             if others:
                 measures["spacing_mm"] = min(others)
+            if any(cut.tag == lap.onto for lap in self.sheet.laps):
+                measures["sheet_layers"] = 1.0 + sum(cut.tag == lap.onto for lap in self.sheet.laps)
             if cut.half[0] != cut.half[1]:
                 measures["slot_length_mm"] = 2.0 * max(cut.half)
             found.append(Feature(tag=cut.tag, kind=cut.kind, position_mm=panel.point(*centre, self.t / 2.0), axis=panel.n,

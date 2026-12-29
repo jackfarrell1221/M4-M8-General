@@ -53,7 +53,9 @@ class MarginScoringTests(unittest.TestCase):
         project.spec = project.spec.model_copy(update={"screening": project.spec.screening.model_copy(update={"scoring": self.equal})})
         with tempfile.TemporaryDirectory() as directory, patch(
                 "modules.m5_screening.screener.run_coarse_c3d10_fea", return_value=(177.5, 25.0, 10.0, 4.0, "fixture")):
-            built = generate_concept(project.reference_concept(), Path(directory), project=project)
+            # The two methods happen to give C10 the same score with these made-up values, so this uses C7b.
+            foot = next(item for item in project.concepts() if item.concept_id == "C7b_sloped_L_3p2")
+            built = generate_concept(foot, Path(directory), project=project)
             result = screen_concepts([built], Path(directory) / "new", project=project)
             old = screen_concepts([built], Path(directory) / "old", project=project.with_saved_inputs())
         mass = (1 - built[0].mass_g / 300) / 0.5 * 100
