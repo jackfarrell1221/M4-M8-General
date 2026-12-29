@@ -475,7 +475,7 @@ Jack approved removing old results to free space. The C6 and C7 solver runs (`c6
 
 - The workbench side panels were blank for C7b and C8, because some of their dimensions had no slider range. Both are fixed, and a test checks every shape.
 - `DFMEA_PRIORITY_TABLE.md` shows the priority table for review (`python -m scripts.export_priority_table`). A third copy, on fmearatings.com, differs in 14 of 100 cells and would make DFMEA-05 to 10 High instead of Medium. **Open:** check the table against the licensed handbook.
-- `ENGINEERING_BASIS_SEAT_RISER.md` is a copy of the 91 inputs and their sources, from the run `all-concepts` (no solves). It shows the M5 scoring from before section 21.
+- `ENGINEERING_BASIS_SEAT_RISER.md` is a copy of the 91 inputs and their sources, from the run `all-concepts` (no solves). Refreshed on 29 December 2026 (section 23).
 - The workbench now names each saved run, shows the CalculiX results beside their limits on the first screen and in **Physics**, and explains the empty Drafts page.
 - `examples/seat_riser/` holds three saved runs without the raw solver output. `python -m scripts.example_runs` unpacks them. The README is the set-up guide.
 
@@ -624,7 +624,7 @@ Jack approved a list of values for what `SRB-REQ-001` leaves out. Each one is an
 - The 60° is the angle between the anchorage and the seat reference point. Using it as the pull direction is a simplification. Cases at 50° and 70° would cover the permitted range.
 - `SRB-INT-004`: the BIS draft of IS 8856 gives M10x1.25 nuts 31.6 to 50.6 kN proof load, below the class 10.9 bolt's breaking load of about 64 kN. A standard nut needs the test route.
 - The sources were read as text extracts. Check the exact clause before quoting one.
-- `ENGINEERING_BASIS_SEAT_RISER.md` is still the older copy.
+- `ENGINEERING_BASIS_SEAT_RISER.md` was refreshed on 29 December 2026 from the run `all-concepts-basis` (no solves). It now lists 94 inputs.
 
 **Not run:** any CalculiX solve, and C7b and C8 at 2.85 mm.
 
