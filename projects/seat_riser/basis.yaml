@@ -32,9 +32,18 @@ sources:
   friction_3m: {title: "3M white paper on friction shims, with joint friction values", kind: guide, read: part, link: "https://multimedia.3m.com/mws/media/2429929O/3m-friction-shims-for-ev-battery-fixation-white-paper.pdf"}
   is8856_draft: {title: "BIS draft revision of IS 8856, weld nuts, 2024. A draft, not a standard", kind: guide, read: part, link: "https://services.bis.gov.in/tmp/WCPGD32025812_11062024_2.pdf"}
   ec3_weld_example: {title: "Eurocode 3 fillet weld worked example", kind: guide, read: part, link: "https://www.ct.upt.ro/studenti/cursuri/neagu/Application6.pdf"}
+  ecss_fem: {title: "ECSS-E-ST-32-03C, structural finite element models, clause 5.5", kind: standard, read: part, link: "https://everyspec.com/ESA/download.php?spec=ECSS-E-ST-32-03C.048199.pdf"}
+  nasa_cr4675: {title: "NASA CR-4675, finite element model checks, section 3.4.3", kind: handbook, read: extract, link: "https://ntrs.nasa.gov/api/citations/19950020950/downloads/19950020950.pdf"}
+
+# Values that the work after M8 uses. They are set in modules/m9_results/checks.py and in studies/, and a test compares them.
+later:
+  - {id: m9.force_balance, module: M9, name: "Largest difference in the force balance", value: "1% of the applied force"}
+  - {id: m9.clamp_edge, module: M9, name: "Zone left out around a bolt for the second stress value", value: "2 mm beyond the clamp"}
 
 # Values that SRB-REQ-001 Rev B, the received RFQ, does not give. Shown as "Not from the RFQ".
 not_from_document:
+  m9.force_balance: "The RFQ sets no check of the solver output."
+  m9.clamp_edge: "The RFQ asks for one stress value and names no zone. The second value is information only."
   rule.weld_nut_to_edge: "The RFQ gives no distance from the weld nut to an edge, and no nut size. 3 mm and 17 mm across flats are ours."
   rule.weld_length: "The RFQ allows welding only for the nuts (SRB-MFG-001). This rule applies only to C8."
   screen.weight_order: "The RFQ sets no weights. They change the ranking, not a pass or fail."
@@ -59,6 +68,8 @@ not_from_document:
   cae.thickness: "The RFQ asks for minimum thickness (SRB-MAT-008) but gives no number. 2.85 mm for 3.2 mm sheet comes from IS 1852."
 
 items:
+  m9.force_balance: {fit: similar, sources: [ecss_fem, nasa_cr4675], says: "ECSS clause 5.5 asks to show that the load resultant equals the constraint load resultant. The NASA report covers the same check, from the search summary only.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 1% is ours. Clause 5.5 gives no percentage. A case that misses it is not evaluated."}
+  m9.clamp_edge: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 2 mm is ours, and no source was found. It leaves out the peak where the rigid clamp ends. No limit judges the value."}
   # M4: a forming rule of the pack, with this project's approval
   rule.hole_to_bend: {fit: direct, sources: [epocrafter, atlas_holes, hlh_bending], says: "Guides give 2t + R as the minimum and 2.5t + R as preferred. Most measure from the bend tangent line.", approved: {value: "2.5t + R, measured from the start of the bend, which is the strict reading.", by: Jack Farrell, date: 29 December 2026}, gap: "The owner of the rule must still confirm where it is measured from."}
   deviation.hole_to_bend.C10_folded_box_3p2: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the two bolt positions of C10 are pierced after bending. It departs from SRB-MFG-004, and SRB-MFG-003 accepts it only when the toolmaker agrees. Nobody has asked the toolmaker yet."}

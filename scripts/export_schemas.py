@@ -11,8 +11,10 @@ import json
 from pathlib import Path
 
 from modules.m7_dvp.dvp_generator import DvpPackage
-from schemas.pipeline import DeckManifest, M9Report, VerificationEvidenceRecord
-from schemas.versions import DECK_MANIFEST, DVP_PACKAGE, M9_CASE_REPORT, SCHEMA_VERSIONS, VERIFICATION_EVIDENCE
+from schemas.pipeline import DeckManifest, M9Report, M9WorstThickness, VerificationEvidenceRecord
+from schemas.versions import (
+    DECK_MANIFEST, DVP_PACKAGE, M9_CASE_REPORT, M9_WORST_THICKNESS, SCHEMA_VERSIONS, VERIFICATION_EVIDENCE,
+)
 
 OUT = Path(__file__).resolve().parents[1] / "schemas" / "json"
 MODELS = {
@@ -20,6 +22,7 @@ MODELS = {
     DECK_MANIFEST: DeckManifest,
     VERIFICATION_EVIDENCE: VerificationEvidenceRecord,
     M9_CASE_REPORT: M9Report,
+    M9_WORST_THICKNESS: M9WorstThickness,
 }
 
 

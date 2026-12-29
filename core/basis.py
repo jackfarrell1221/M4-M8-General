@@ -19,6 +19,8 @@ from core.project import Project
 NAME = "basis.yaml"
 MODULES = {"M4": "Concepts and forming rules", "M5": "Screening and selection", "M6": "DFMEA",
            "M7": "Load cases and tests", "M8": "Simulation set-up"}
+# Listed only for a project whose file names values that the work after M8 uses.
+LATER_MODULES = {"M9": "Reading the results", "M10": "Shape study", "M12": "Assembly", "M13": "Tolerances"}
 Kind = Literal["regulation", "standard", "producer_data", "measured_study", "field_record", "handbook",
                "oem_document", "design_study", "guide"]
 STRONG = {"regulation", "standard", "producer_data", "measured_study", "field_record", "handbook"}
@@ -59,19 +61,21 @@ class Record(Strict):
         return self
 
 
-class BasisFile(Strict):
-    sources: dict[str, Source] = Field(default_factory=dict)
-    items: dict[str, Record] = Field(default_factory=dict)
-    # Items whose value the part's requirements document does not give, and why the pipeline has one. Project file only.
-    not_from_document: dict[str, str] = Field(default_factory=dict)
-
-
 class Item(Strict):
     """Something in the project that needs a reason."""
     id: str
     module: str
     name: str
     value: str = ""
+
+
+class BasisFile(Strict):
+    sources: dict[str, Source] = Field(default_factory=dict)
+    items: dict[str, Record] = Field(default_factory=dict)
+    # Values used after M8. They live in study files and code, so they are named here. Project file only.
+    later: tuple[Item, ...] = ()
+    # Items whose value the part's requirements document does not give, and why the pipeline has one. Project file only.
+    not_from_document: dict[str, str] = Field(default_factory=dict)
 
 
 def read_basis(project: Project) -> BasisFile:
@@ -85,7 +89,10 @@ def read_basis(project: Project) -> BasisFile:
         if repeated := sorted(merged.sources.keys() & file.sources.keys()):
             raise ConfigError(f"{path}: source '{repeated[0]}' is already in the family pack.")
         merged = BasisFile(sources={**merged.sources, **file.sources}, items={**merged.items, **file.items},
-                           not_from_document={**merged.not_from_document, **file.not_from_document})
+                           not_from_document={**merged.not_from_document, **file.not_from_document},
+                           later=(*merged.later, *file.later))
+        if unknown := [item.module for item in file.later if item.module not in LATER_MODULES]:
+            raise ConfigError(f"{path}: later: unknown module '{unknown[0]}'.")
         for item_id, record in file.items.items():
             if unknown := [name for name in record.sources if name not in merged.sources]:
                 raise ConfigError(f"{path}: items.{item_id}: unknown source '{unknown[0]}'.")
@@ -182,6 +189,8 @@ def project_items(project: Project) -> list[Item]:
                if "check_joint_capacity_factor" in part}
     if factors:
         add("M8", "cae.joint_factor", "Joint stronger than the bracket by", ", ".join(map(_number, sorted(factors))))
+    if not project.saved_inputs:  # the saved references stop at M8
+        found += read_basis(project).later
     return found
 
 
@@ -205,6 +214,11 @@ def approved_text(record: Record | None) -> str:
     return f"Not from the RFQ. ASSUMPTION, approved by {item.by} on {item.date}: {item.value}"
 
 
+def modules_of(rows: list[dict]) -> dict[str, str]:
+    """M4 to M8, and each later module that has items."""
+    return {**MODULES, **{module: name for module, name in LATER_MODULES.items() if any(row["module"] == module for row in rows)}}
+
+
 def basis_report(project: Project) -> dict:
     """The items of a project with their level, sources and gaps, in module order."""
     basis = read_basis(project)
@@ -223,5 +237,5 @@ def basis_report(project: Project) -> dict:
             "sources": [{"id": name, **basis.sources[name].model_dump()} for name in record.sources] if record else [],
         })
     counts = {module: {level: sum(row["module"] == module and row["level"] == level for row in rows) for level in LEVELS}
-              for module in MODULES}
+              for module in modules_of(rows)}
     return {"project": project.id, "counts": counts, "items": rows}

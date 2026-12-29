@@ -10,6 +10,11 @@ def facts_of(stage,data):
     if stage=='M9':
         for case in data.get('cases',[]):
             facts.append(f"{case['dvp_id']}: solver {case['solver_status']}; acceptance {case['acceptance_outcome']}; engineering validity {case['engineering_validity']}.")
+            balance=(case.get('force_balance') or {}).get('status')
+            if balance in {'UNBALANCED','NOT_CHECKED'}:facts.append(f"{case['dvp_id']}: force balance {balance}.")
+        for item in (data.get('worst_thickness') or {}).get('criteria',[]):
+            if item['status']!='PASS':facts.append(f"Worst thickness, {item['dvp_id']} {item['metric']}: {item['status']}.")
+        if data.get('mesh_check'):facts.append(data['mesh_check']['message'])
     elif stage=='M10':
         selected=data.get('suggested_trial')
         facts.append(f"Study: {len(data.get('trials',[]))} evaluated trials.")

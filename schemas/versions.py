@@ -13,12 +13,14 @@ DVP_PACKAGE = "vaiper.dvp_package"
 DECK_MANIFEST = "vaiper.deck_manifest"
 VERIFICATION_EVIDENCE = "vaiper.verification_evidence"
 M9_CASE_REPORT = "vaiper.m9_case_report"
+M9_WORST_THICKNESS = "vaiper.m9_worst_thickness"
 
 SCHEMA_VERSIONS: dict[str, str] = {
     DVP_PACKAGE: "1.1.0",
     DECK_MANIFEST: "1.0.0",
     VERIFICATION_EVIDENCE: "1.0.0",
-    M9_CASE_REPORT: "1.0.0",
+    M9_CASE_REPORT: "1.1.0",
+    M9_WORST_THICKNESS: "1.0.0",
 }
 
 LEGACY_VERSION = "0.0.0"

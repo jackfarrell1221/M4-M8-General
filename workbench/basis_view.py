@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from core.basis import LEVELS, MODULES, basis_report
+from core.basis import LEVELS, basis_report, modules_of
 from core.project import Project, available_projects, load_project, offered_projects, run_project
 from modules.basis_report import CHECKS, JSON_NAME, run_checks
 
@@ -20,7 +20,7 @@ def basis_choices(runs: Path) -> list[dict]:
 
 
 def _view(project: Project, report: dict) -> dict:
-    return {**report, "project_name": project.spec.name, "levels": LEVELS, "modules": MODULES, "check_titles": CHECKS}
+    return {**report, "project_name": project.spec.name, "levels": LEVELS, "modules": modules_of(report["items"]), "check_titles": CHECKS}
 
 
 def project_basis(project_id: str) -> dict:

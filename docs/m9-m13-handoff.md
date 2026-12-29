@@ -38,6 +38,15 @@ Version 1.1.0 adds two lists. Nothing was removed or renamed, so a 1.0.0 reader 
 
 `modules/m9_results` produces `m9_results/m9_report.json` from the M7 activity definitions, the M8 deck manifest and the saved solver evidence. Each case lists its solver status, model currency, measured values with units, limits and criterion outcomes. Keep solver completion, numerical checks, and engineering verification distinct. Missing output remains unevaluated. For working load, an elastic-only unload reading is visible but cannot establish permanent set. A single-foot modal or crash-sizing result is screening evidence.
 
+Since version 1.1.0, M9 also reads the saved solver output itself (`modules/m9_results/checks.py`):
+
+- **Force balance.** For each linear static case, it adds up the internal forces from the saved stresses. The loaded clamp, the supports and the nodes between them must each agree with the applied force within 1%. A case that does not is `NOT_EVALUATED`. A large-movement case, or one without its `.dat` file, is `NOT_CHECKED` and keeps its outcome.
+- **Highest stress**, anywhere and away from the bolts. For information only.
+- **Mesh check.** It shows the change of each value on another mesh when `mesh_check/*.json` exists.
+- **Worst thickness.** `python -m modules.m9_results.thickness runs/<run> runs/<other thickness>` takes the worse value of two runs. It solves nothing.
+
+An M9 approval covers all four. A changed file in either run, or a new mesh check, voids it.
+
 ## M10 · Parameter studies and optimisation
 
 Use the C5 parameter set, M5 screening gates, M8 rebuild path and M9 case reports. Start with a small, repeatable sweep through supported geometry parameters. Give each variant a separate run and retain the parameter vector, mesh and outcome hashes. Report failed geometry, failed checks and missing evidence for each trial. Use approved requirements as optimisation constraints and identify exploratory metrics in the comparison.

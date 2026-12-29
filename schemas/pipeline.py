@@ -306,6 +306,62 @@ class M9CriterionResult(BaseModel):
     reason: str = ""
 
 
+class M9ForceBalance(BaseModel):
+    """Do the forces in the loaded clamp, the supports and the free nodes agree with the applied force? Vectors are x, y, z."""
+    status: Literal["BALANCED", "UNBALANCED", "NOT_CHECKED", "NOT_APPLICABLE"]
+    reason: str = ""
+    applied_N: list[float] | None = None
+    loaded_N: list[float] | None = None
+    fixed_N: list[float] | None = None
+    free_N: list[float] | None = None
+    largest_free_node_N: float | None = None
+    error_percent: dict[str, float] = Field(default_factory=dict)
+    worst_error_percent: float | None = None
+    limit_percent: float | None = None
+    output_sha256: str | None = None
+
+
+class M9StressPoint(BaseModel):
+    von_mises_MPa: float
+    element: int
+    position_mm: list[float]
+
+
+class M9PeakStress(BaseModel):
+    """Highest stress anywhere and clear of the bolt clamps. Reported only: no limit judges these two values."""
+    status: Literal["LOCATED", "NOT_AVAILABLE"]
+    reason: str = ""
+    anywhere: M9StressPoint | None = None
+    away_from_bolts: M9StressPoint | None = None
+    left_out_radius_mm: dict[str, float] = Field(default_factory=dict)
+
+
+class M9MeshChange(BaseModel):
+    dvp_id: str
+    metric: str
+    unit: str
+    normal_mesh: float
+    other_mesh: float
+    change_percent: float
+
+
+class M9MeshSize(BaseModel):
+    file: str
+    sha256: str
+    size_mm: float | None = None
+    nodes: int | None = None
+    finer: bool = False
+    changes: list[M9MeshChange] = Field(default_factory=list)
+    note: str = ""
+
+
+class M9MeshCheck(BaseModel):
+    """Repeats of the cases on another mesh. They never change a pass or a fail."""
+    status: Literal["RUN", "NOT_RUN"]
+    message: str
+    sizes: list[M9MeshSize] = Field(default_factory=list)
+
+
 class M9CaseReport(BaseModel):
     """Assessment of one planned CAE case, keeping its four statuses separate."""
     dvp_id: str
@@ -322,12 +378,14 @@ class M9CaseReport(BaseModel):
     acceptance_outcome: Literal["PASS", "FAIL", "INCOMPLETE", "NOT_EVALUATED", "NOT_CONFIGURED"]
     engineering_validity: str = "NOT_ASSESSED"
     notes: list[str] = Field(default_factory=list)
+    force_balance: M9ForceBalance | None = None          # added in 1.1.0
+    peak_stress: M9PeakStress | None = None              # added in 1.1.0
 
 
 class M9Report(BaseModel):
     """M9 output contract: criterion-level status for every planned CAE case."""
     schema_name: Literal["vaiper.m9_case_report"] = "vaiper.m9_case_report"
-    schema_version: str = "1.0.0"
+    schema_version: str = "1.1.0"
     run_id: str
     concept_id: str | None
     created_at: datetime
@@ -335,6 +393,42 @@ class M9Report(BaseModel):
     deck_manifest_sha256: str | None = None
     summary: dict[str, int]
     cases: list[M9CaseReport]
+    mesh_check: M9MeshCheck | None = None                # added in 1.1.0
+
+
+class M9ThicknessRun(BaseModel):
+    """One of the two runs, with the hash of every file its values came from."""
+    run_id: str
+    concept_id: str
+    thickness_mm: float
+    mass_g: float
+    m9_report_sha256: str
+    files: dict[str, str]
+
+
+class M9WorstValue(BaseModel):
+    """The worse of two thicknesses for one criterion. It passes only when both do."""
+    dvp_id: str
+    metric: str
+    operator: str
+    limit: float
+    unit: str
+    status: Literal["PASS", "FAIL", "NOT_EVALUATED"]
+    value: float | None = None
+    thickness_mm: float | None = None
+    values: dict[str, float | None] = Field(default_factory=dict)
+    screening_only: bool = False
+    reason: str = ""
+
+
+class M9WorstThickness(BaseModel):
+    """Two solved runs of one concept at two sheet thicknesses, read together."""
+    schema_name: Literal["vaiper.m9_worst_thickness"] = "vaiper.m9_worst_thickness"
+    schema_version: str = "1.0.0"
+    concept_id: str
+    created_at: datetime
+    runs: list[M9ThicknessRun]
+    criteria: list[M9WorstValue]
 
 
 # --- Shared Gate & AI Audit Backbone ---

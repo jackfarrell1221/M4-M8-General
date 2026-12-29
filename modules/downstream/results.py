@@ -5,7 +5,8 @@ from html import escape
 from pathlib import Path
 
 from modules.m7_dvp.evidence import read_plan, solve_and_record
-from modules.m9_results.assess import assess_run
+from modules.m9_results.assess import assess_run, balance_text, peak_text
+from modules.m9_results.thickness import refresh
 from .common import folder, read, save_report
 
 
@@ -16,6 +17,7 @@ def generate(run, settings, solve=False):
             print('Solving ' + activity['dvp_id'], flush=True)
             solve_and_record(run, activity['dvp_id'], allow_exploratory=True, timeout_s=3600, fast=True)
     assessment = assess_run(run)
+    worst = refresh(run)
     target = folder(run, 'M9')
     target.mkdir(parents=True, exist_ok=True)
     cases = [case.model_dump(mode='json') for case in assessment.cases]
@@ -59,17 +61,61 @@ def generate(run, settings, solve=False):
         '<style>body{font:15px system-ui;margin:40px}td,th{padding:10px;border:1px solid #ccc}table{border-collapse:collapse}</style>'
         '<h1>M9 CAE assessment — ' + escape(run.name) + '</h1><p>Numerical acceptance and engineering validity are separate. '
         'Screening and missing evidence cannot close a requirement.</p><table><tr><th>Case</th><th>Solver</th><th>Currency</th>'
-        '<th>Acceptance</th><th>Validity</th></tr>' + table + '</table><h2>Hotspots</h2><pre>' +
+        '<th>Acceptance</th><th>Validity</th></tr>' + table + '</table>' + _extra_html(assessment, worst) + '<h2>Hotspots</h2><pre>' +
         escape('\n'.join(str(item) for item in hotspots)) + '</pre>', encoding='utf-8')
     open_items = [case['dvp_id'] + ': ' + case['acceptance_outcome'] + ', ' + case['engineering_validity']
                   for case in cases if case['acceptance_outcome'] != 'PASS' or case['model_currency'] != 'CURRENT'
                   or case['screening_only'] or case['engineering_validity'] != 'RELEASE_VALIDATED']
+    open_items += [case.dvp_id + ': force balance not checked. ' + case.force_balance.reason
+                   for case in assessment.cases if case.force_balance and case.force_balance.status == 'NOT_CHECKED']
+    open_items += ['Worst thickness, ' + item['dvp_id'] + ' ' + item['metric'] + ': ' + item['status']
+                   for item in worst.get('criteria', []) if item['status'] != 'PASS']
     complete = bool(cases) and all(c['solver_status']=='COMPLETED' and c['model_currency']=='CURRENT' for c in cases)
     return save_report(run, 'M9', settings, {'status': 'REVIEW_REQUIRED', 'review_ready': complete,
         'release_ready': not open_items and bool(cases),
         'review_scope': 'Approval records review of the assessment, including failed or screening cases. It does not approve the design or close physical/system verification.',
-        'open_items': open_items, 'cases': cases, 'summary': assessment.summary, 'rtm': rows, 'hotspots': hotspots},
+        'open_items': open_items, 'cases': cases, 'summary': assessment.summary, 'rtm': rows, 'hotspots': hotspots,
+        'mesh_check': assessment.mesh_check.model_dump(mode='json') if assessment.mesh_check else None,
+        'worst_thickness': worst},
         [target / 'cae_report.html', target / 'rtm_m9.csv', run / 'm9_results/m9_report.json'],raw_inputs)
+
+
+def _rows(titles, rows):
+    def line(tag, values):
+        return '<tr>' + ''.join(f'<{tag}>{escape(str(value))}</{tag}>' for value in values) + '</tr>'
+    return '<table>' + line('th', titles) + ''.join(line('td', row) for row in rows) + '</table>'
+
+
+def _extra_html(assessment, worst):
+    """Force balance, highest stress, worst thickness and mesh check for the saved page."""
+    solved = [case for case in assessment.cases if case.force_balance]
+    html = '<h2>Force balance</h2>'
+    html += _rows(('Case', 'Result'), [(case.dvp_id, balance_text(case.force_balance)) for case in solved]) if solved \
+        else '<p>No completed case to check.</p>'
+    peaks = [case for case in solved if case.peak_stress]
+    if peaks:
+        html += '<h2>Highest stress</h2><p>For information. No limit judges these two values.</p>' + _rows(
+            ('Case', 'Highest stress', 'Note'),
+            [(case.dvp_id, peak_text(case.peak_stress), case.peak_stress.reason) for case in peaks])
+    html += '<h2>Worst thickness</h2>'
+    if worst['status'] == 'COMPARED':
+        names = [f"{part['run_id']} ({part['thickness_mm']:g} mm)" for part in worst['runs']]
+        html += '<p>From ' + escape(' and '.join(names)) + '</p>'
+        html += _rows(('Case', 'Value', 'Worst', 'Sheet, mm', 'Limit', 'Result', 'Note'), [
+            (item['dvp_id'], item['metric'], 'no value' if item['value'] is None else f"{item['value']:.4g} {item['unit']}",
+             item['thickness_mm'] or '', f"{item['operator']} {item['limit']:g} {item['unit']}",
+             item['status'] + (' (screening only)' if item['screening_only'] else ''), item['reason'])
+            for item in worst['criteria']])
+    else:
+        html += '<p>' + escape(worst['reason']) + '</p>'
+    if assessment.mesh_check:
+        html += '<h2>Mesh check</h2><p>' + escape(assessment.mesh_check.message) + '</p>'
+        rows = [(f'{size.size_mm:g} mm' if size.size_mm else size.file, item.dvp_id, item.metric, f'{item.normal_mesh:.4g}',
+                 f'{item.other_mesh:.4g} {item.unit}', f'{item.change_percent:+.2f}%')
+                for size in assessment.mesh_check.sizes for item in size.changes]
+        if rows:
+            html += _rows(('Mesh', 'Case', 'Value', 'Normal mesh', 'This mesh', 'Change'), rows)
+    return html
 
 
 def stress_hotspot(path: Path, activity):

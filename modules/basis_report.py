@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from core.basis import LEVELS, MODULES, basis_report
+from core.basis import LEVELS, basis_report, modules_of
 from core.project import Project
 from modules.m5_screening.scoring import check_ranking
 from modules.m6_dfmea.priority_table import starting_priorities
@@ -35,15 +35,15 @@ def run_checks(run_dir: Path, project: Project) -> dict:
 
 def format_basis(report: dict) -> str:
     """The report as text, with the weakest items of each module first."""
-    order = list(LEVELS)
+    order, modules = list(LEVELS), modules_of(report["items"])
     lines = [f"# Engineering basis: {report['project']}", "",
              "This lists where each input comes from. It is not an approval, and it changes no result.", "",
              *([f"**Not from the RFQ** marks a value that the received requirements document does not give ({marked} items).", ""]
                if (marked := sum(bool(row.get("not_from_document")) for row in report["items"])) else []),
              "| Module | " + " | ".join(LEVELS.values()) + " |", "|---|" + "---|" * len(LEVELS)]
     lines += [f"| {module} {name} | " + " | ".join(str(report["counts"][module][level]) for level in LEVELS) + " |"
-              for module, name in MODULES.items()]
-    for module, name in MODULES.items():
+              for module, name in modules.items()]
+    for module, name in modules.items():
         lines += ["", f"## {module} {name}", ""]
         if findings := report.get("checks", {}).get(module, {}).get("findings"):
             lines += [f"**{CHECKS[module]}**", "", *[f"- {finding}" for finding in findings], ""]

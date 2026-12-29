@@ -46,6 +46,17 @@
           "default": null,
           "title": "Evidence Id"
         },
+        "force_balance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/M9ForceBalance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "load_case_id": {
           "title": "Load Case Id",
           "type": "string"
@@ -87,6 +98,17 @@
           },
           "title": "Numeric Units",
           "type": "object"
+        },
+        "peak_stress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/M9PeakStress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "req_ids": {
           "items": {
@@ -181,9 +203,354 @@
       ],
       "title": "M9CriterionResult",
       "type": "object"
+    },
+    "M9ForceBalance": {
+      "description": "Do the forces in the loaded clamp, the supports and the free nodes agree with the applied force? Vectors are x, y, z.",
+      "properties": {
+        "applied_N": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applied N"
+        },
+        "error_percent": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Error Percent",
+          "type": "object"
+        },
+        "fixed_N": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fixed N"
+        },
+        "free_N": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Free N"
+        },
+        "largest_free_node_N": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Largest Free Node N"
+        },
+        "limit_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit Percent"
+        },
+        "loaded_N": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Loaded N"
+        },
+        "output_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Sha256"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "BALANCED",
+            "UNBALANCED",
+            "NOT_CHECKED",
+            "NOT_APPLICABLE"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "worst_error_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Worst Error Percent"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "M9ForceBalance",
+      "type": "object"
+    },
+    "M9MeshChange": {
+      "properties": {
+        "change_percent": {
+          "title": "Change Percent",
+          "type": "number"
+        },
+        "dvp_id": {
+          "title": "Dvp Id",
+          "type": "string"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "normal_mesh": {
+          "title": "Normal Mesh",
+          "type": "number"
+        },
+        "other_mesh": {
+          "title": "Other Mesh",
+          "type": "number"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dvp_id",
+        "metric",
+        "unit",
+        "normal_mesh",
+        "other_mesh",
+        "change_percent"
+      ],
+      "title": "M9MeshChange",
+      "type": "object"
+    },
+    "M9MeshCheck": {
+      "description": "Repeats of the cases on another mesh. They never change a pass or a fail.",
+      "properties": {
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "sizes": {
+          "items": {
+            "$ref": "#/$defs/M9MeshSize"
+          },
+          "title": "Sizes",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "RUN",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "message"
+      ],
+      "title": "M9MeshCheck",
+      "type": "object"
+    },
+    "M9MeshSize": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/M9MeshChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "finer": {
+          "default": false,
+          "title": "Finer",
+          "type": "boolean"
+        },
+        "nodes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nodes"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size Mm"
+        }
+      },
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "title": "M9MeshSize",
+      "type": "object"
+    },
+    "M9PeakStress": {
+      "description": "Highest stress anywhere and clear of the bolt clamps. Reported only: no limit judges these two values.",
+      "properties": {
+        "anywhere": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/M9StressPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "away_from_bolts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/M9StressPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "left_out_radius_mm": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Left Out Radius Mm",
+          "type": "object"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "LOCATED",
+            "NOT_AVAILABLE"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "M9PeakStress",
+      "type": "object"
+    },
+    "M9StressPoint": {
+      "properties": {
+        "element": {
+          "title": "Element",
+          "type": "integer"
+        },
+        "position_mm": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Position Mm",
+          "type": "array"
+        },
+        "von_mises_MPa": {
+          "title": "Von Mises Mpa",
+          "type": "number"
+        }
+      },
+      "required": [
+        "von_mises_MPa",
+        "element",
+        "position_mm"
+      ],
+      "title": "M9StressPoint",
+      "type": "object"
     }
   },
-  "$id": "vaiper.m9_case_report/1.0.0",
+  "$id": "vaiper.m9_case_report/1.1.0",
   "description": "M9 output contract: criterion-level status for every planned CAE case.",
   "properties": {
     "cases": {
@@ -221,6 +588,17 @@
       "default": null,
       "title": "Deck Manifest Sha256"
     },
+    "mesh_check": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/M9MeshCheck"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "plan_sha256": {
       "title": "Plan Sha256",
       "type": "string"
@@ -236,7 +614,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.0.0",
+      "default": "1.1.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -256,6 +634,6 @@
     "summary",
     "cases"
   ],
-  "title": "vaiper.m9_case_report 1.0.0",
+  "title": "vaiper.m9_case_report 1.1.0",
   "type": "object"
 }

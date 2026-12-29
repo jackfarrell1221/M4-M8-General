@@ -231,6 +231,31 @@
     $('stage-title').textContent=stages[stage].title;
     $('stage-description').textContent=stages[stage].description;
   }
+  const signed=value=>(value>0?'+':'')+Number(value).toFixed(2)+'%';
+  const megapascal=point=>point?esc(Number(point.von_mises_MPa).toFixed(1))+' MPa':'no value';
+  // Force balance, highest stress, the worse of two sheet thicknesses, and mesh repeats.
+  function m9Extra(report,cases) {
+    const checked=cases.filter(c=>c.force_balance),peaks=checked.filter(c=>c.peak_stress);
+    let html='<h4>Force balance</h4><p class="small-note">The forces inside the part must add up to the applied force, in the loaded clamp, at the supports and between them. A case that does not balance is not evaluated.</p>';
+    html+=table([{label:'Activity',key:'dvp_id'},{label:'Balance',render:r=>pill(r.force_balance.status)},{label:'Largest difference',render:r=>r.force_balance.worst_error_percent==null?'':esc(Number(r.force_balance.worst_error_percent).toFixed(4))+'% of the applied force (limit '+esc(r.force_balance.limit_percent)+'%)'},{label:'Note',render:r=>esc(r.force_balance.reason||''),long:true}],checked,'No completed case to check.');
+    if(peaks.length) {
+      html+='<h4>Highest stress</h4><p class="small-note">For information. No limit judges these two values. The peak at a bolt sits where the rigid clamp ends and depends on the mesh.</p>';
+      html+=table([{label:'Activity',key:'dvp_id'},{label:'Anywhere',render:r=>megapascal(r.peak_stress.anywhere)},{label:'Away from the bolts',render:r=>megapascal(r.peak_stress.away_from_bolts)},{label:'Left out around each bolt',render:r=>esc(Object.entries(r.peak_stress.left_out_radius_mm||{}).map(([name,radius])=>name+' '+radius+' mm').join(', '))},{label:'Note',render:r=>esc(r.peak_stress.status!=='LOCATED'?r.peak_stress.reason:(r.criteria||[]).some(c=>c.unit==='MPa')?'':'No stress limit here, so not a strength result.'),long:true}],peaks);
+    }
+    const worst=report.worst_thickness;
+    if(worst) {
+      html+='<h4>Worst sheet thickness</h4>';
+      if(worst.status!=='COMPARED') html+=pill(worst.status)+'<p class="small-note">'+esc(worst.reason||'')+'</p>';
+      else html+='<p class="small-note">The worse value of '+worst.runs.map(r=>esc(r.run_id)+' ('+esc(r.thickness_mm)+' mm)').join(' and ')+'.</p>'+table([{label:'Activity',key:'dvp_id'},{label:'Value',key:'metric'},{label:'Worst',render:r=>r.value==null?'no value':esc(formatNumber(r.value))+' '+esc(r.unit)},{label:'At sheet',render:r=>r.thickness_mm==null?'':esc(r.thickness_mm)+' mm'},{label:'Limit',render:r=>esc(r.operator)+' '+esc(formatNumber(r.limit))+' '+esc(r.unit)},{label:'Outcome',render:r=>pill(r.status)+(r.screening_only?' <span class="muted">screening only</span>':'')},{label:'Note',render:r=>esc(r.reason||''),long:true}],worst.criteria||[]);
+    }
+    const mesh=report.mesh_check;
+    if(mesh) {
+      const changes=(mesh.sizes||[]).flatMap(size=>(size.changes||[]).map(item=>({...item,size:size.size_mm==null?size.file:size.size_mm+' mm'})));
+      html+='<h4>Mesh check</h4><p class="small-note">'+esc(mesh.message)+'</p>';
+      if(changes.length) html+=table([{label:'Mesh',key:'size'},{label:'Activity',key:'dvp_id'},{label:'Value',key:'metric'},{label:'Normal mesh',render:r=>esc(formatNumber(r.normal_mesh))+' '+esc(r.unit)},{label:'This mesh',render:r=>esc(formatNumber(r.other_mesh))+' '+esc(r.unit)},{label:'Change',render:r=>esc(signed(r.change_percent))}],changes);
+    }
+    return html;
+  }
   function reportBody(report) {
     if(stage==='M9') {
       const cases=report.cases||[];
@@ -240,6 +265,7 @@
       html+='<h4>Criterion measurements</h4>';
       const criteria=cases.flatMap(c=>(c.criteria||[]).map(item=>({...item,activity:c.dvp_id})));
       html+=table([{label:'Activity',key:'activity'},{label:'Metric',key:'metric'},{label:'Value',render:r=>esc(formatNumber(r.value))+' '+esc(r.unit||'')},{label:'Limit',render:r=>esc(r.operator)+' '+esc(formatNumber(r.limit))+' '+esc(r.unit||'')},{label:'Outcome',render:r=>pill(r.status)}],criteria);
+      html+=m9Extra(report,cases);
       html+=details('Requirement traceability ('+(report.rtm?.length||0)+' requirements)',report.rtm||[]);
       html+=details('Hotspot inspection',report.hotspots||[]);
       return html;

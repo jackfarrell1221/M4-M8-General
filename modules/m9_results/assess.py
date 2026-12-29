@@ -7,7 +7,8 @@ Four statuses stay separate:
 * ``acceptance_outcome``: do the captured values meet the configured checks?
 * ``engineering_validity``: is the model fit for sign-off (copied from the solver record)?
 
-A missing result is never a pass. Screening cases are reported, but flagged.
+A missing result is never a pass. Screening cases are reported, but flagged. Neither is a result whose forces do not
+balance: ``checks.py`` works that out from the saved stresses.
 """
 
 from __future__ import annotations
@@ -19,14 +20,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.probes import loaded_set, probes_of, read_probe
+from core.project import run_project
 from modules.m7_dvp.evidence import apply_working_load_acceptance, case_model_inputs, read_plan
 from modules.m8_cae_prep.ccx_runner import (
     LOADED_REF, UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance,
 )
 from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, is_screening_case, read_deck_manifest
 from modules.m8_cae_prep.working_load import reviewed_assembly
-from schemas.pipeline import AcceptanceCheck, M9CaseReport, M9CriterionResult, M9Report
-from schemas.versions import VERIFICATION_EVIDENCE, check_schema
+from modules.m9_results.checks import CaseOutput, mesh_check, von_mises
+from schemas.pipeline import AcceptanceCheck, M9CaseReport, M9CriterionResult, M9ForceBalance, M9PeakStress, M9Report
+from schemas.versions import M9_CASE_REPORT, VERIFICATION_EVIDENCE, check_schema, schema_tag
 
 REPORT_PATH = Path("m9_results") / "m9_report.json"
 
@@ -75,7 +78,8 @@ def assess_dat(dat_path: Path, activity: dict) -> M9CaseReport:
         "elastic_only": True, "engineering_validity": "NOT_ASSESSED",
     }
     return _case(activity, solver_status="COMPLETED", currency="NO_EVIDENCE", solver=solver,
-                 notes=["Assessed from a raw .dat file without a saved evidence record."])
+                 notes=["Assessed from a raw .dat file without a saved evidence record."],
+                 balance=M9ForceBalance(status="NOT_CHECKED", reason="A raw .dat file has no saved deck and mesh to check it with."))
 
 
 def _no_response(activity: dict, solver: dict) -> bool:
@@ -93,7 +97,8 @@ def _no_response(activity: dict, solver: dict) -> bool:
 
 
 def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
-          evidence_id: str | None = None, notes: list[str] | None = None) -> M9CaseReport:
+          evidence_id: str | None = None, notes: list[str] | None = None,
+          balance: M9ForceBalance | None = None, peak_stress: M9PeakStress | None = None) -> M9CaseReport:
     notes = list(notes or [])
     checks = activity.get("acceptance_checks", [])
     screening = is_screening_case(activity)
@@ -106,10 +111,15 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
     if empty:
         notes.append("The solver finished but reported no displacement or stress under a non-zero load, so the result is "
                      "not used. This happens when the equation solver runs out of memory. Solve the case again.")
+    unbalanced = completed and balance is not None and balance.status == "UNBALANCED"
+    if unbalanced:
+        notes.append("Forces do not balance. " + balance.reason)
     criteria = []
     for check in checks:
         result = captured.get(check["metric"])
-        if empty:
+        if unbalanced:
+            status, value, reason = "NOT_EVALUATED", None, balance.reason
+        elif empty:
             status, value, reason = "NOT_EVALUATED", None, "The solver reported no response to the applied load."
         elif not completed:
             status, value, reason = "NOT_EVALUATED", None, "The solver did not produce a completed result."
@@ -125,7 +135,7 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
     if not checks:
         outcome = "NOT_CONFIGURED"
         notes.append("No numeric acceptance checks are configured for this case.")
-    elif not completed:
+    elif not completed or unbalanced:
         outcome = "NOT_EVALUATED"
     elif currency in {"STALE_MODEL", "STALE_PLAN"}:
         outcome = "NOT_EVALUATED"
@@ -141,7 +151,7 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
 
     # Every number is read by its probe name. The value a check was judged on wins over the rounded summary.
     numeric, units = {}, {}
-    for probe in probes_of(activity):
+    for probe in [] if unbalanced else probes_of(activity):
         if probe.name in captured:
             value = captured[probe.name].get("value")
         elif probe.kind == "displacement" and probe.direction == "magnitude":
@@ -160,6 +170,7 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
         solver_status=solver_status, model_currency=currency, numeric_results=numeric,
         numeric_units=units, criteria=criteria, acceptance_outcome=outcome,
         engineering_validity=solver.get("engineering_validity", "NOT_ASSESSED"), notes=notes,
+        force_balance=balance, peak_stress=peak_stress,
     )
 
 
@@ -187,8 +198,44 @@ def _solver_status(record: dict) -> str:
     return "BLOCKED" if record.get("outcome") == "BLOCKED" else "FAILED"
 
 
-def assess_run(run: Path, *, write: bool = True) -> M9Report:
-    """Build the M9 report for a run from its DVP, deck manifest and solver evidence."""
+def output_file(run: Path, record: dict) -> Path | None:
+    """The saved CalculiX .dat file of one evidence record, if it is still in the run."""
+    for name in record.get("output_files", []):
+        path = (run / str(name).replace("\\", "/")).resolve()
+        if path.suffix == ".dat" and path.is_file() and path.is_relative_to(run.resolve()):
+            return path
+    return None
+
+
+def _output_checks(run: Path, concept: str, activity: dict, record: dict, currency: str, screening: bool,
+                   interfaces: list, meshes: dict) -> tuple[M9ForceBalance, M9PeakStress | None]:
+    """Force balance and peak stress of one completed case, from its saved output."""
+    if activity["analysis_type"] == "modal":
+        return M9ForceBalance(status="NOT_APPLICABLE", reason="A vibration case has no applied force."), None
+    if currency != "CURRENT":
+        return M9ForceBalance(status="NOT_CHECKED", reason="The deck or mesh changed after this case was solved."), None
+    if record.get("working_load_assembly"):
+        return M9ForceBalance(status="NOT_CHECKED", reason="The reviewed bolted assembly has contact and preload, which this "
+                                                           "check does not cover."), None
+    output = CaseOutput(run / "m8_cae" / f"{concept}_{activity['load_case_id']}.inp", output_file(run, record), activity, meshes)
+    balance = output.balance()
+    # The file is not tied to its record by hash, so it must at least hold the peak stress that the record reports.
+    recorded = (record.get("solver_result") or {}).get("max_von_mises_MPa")
+    if balance.status in {"BALANCED", "UNBALANCED"} and recorded is not None:
+        found = float(von_mises(output.stresses).max())
+        if abs(found - recorded) > max(0.01, 1e-3 * abs(recorded)):
+            return M9ForceBalance(status="NOT_CHECKED", reason=f"The saved output file peaks at {found:.3f} MPa and the record at "
+                                                               f"{recorded:.3f} MPa, so they are not from the same solve."), None
+    return balance, None if screening else output.peak_stress(interfaces)
+
+
+def assess_run(run: Path, *, write: bool = True, check_output: bool = True) -> M9Report:
+    """Build the M9 report for a run from its DVP, deck manifest and solver evidence.
+
+    ``check_output=False`` skips the checks that read the big output files. Such a report is never saved.
+    """
+    if write and not check_output:
+        raise ValueError("A saved M9 report needs the checks of the solver output.")
     plan, digest = read_plan(run)
     if not plan:
         raise ValueError(f"{run} has no M7 verification plan.")
@@ -202,6 +249,11 @@ def assess_run(run: Path, *, write: bool = True) -> M9Report:
     for record in _load_records(run):
         by_activity.setdefault(record["activity_id"], []).append(record)
 
+    try:
+        interfaces = run_project(run).coupled if check_output else []
+    except (OSError, ValueError, KeyError):
+        interfaces = []
+    meshes: dict = {}
     cases = []
     for activity in plan.get("cae_load_cases", []):
         records = sorted(by_activity.get(activity["dvp_id"], []), key=lambda item: (item["recorded_at"], item["id"]))
@@ -226,23 +278,55 @@ def assess_run(run: Path, *, write: bool = True) -> M9Report:
         notes = []
         if record["outcome"] == "BLOCKED" and not (record.get("solver_result") or {}).get("completed"):
             notes.append(record.get("observed_result", "")[:500])
+        balance = peak = None
+        if check_output and concept and _solver_status(record) == "COMPLETED":
+            balance, peak = _output_checks(run, concept, activity, record, currency, is_screening_case(activity), interfaces, meshes)
         cases.append(_case(activity, solver_status=_solver_status(record), currency=currency,
-                           solver=record.get("solver_result") or {}, evidence_id=record["id"], notes=notes))
+                           solver=record.get("solver_result") or {}, evidence_id=record["id"], notes=notes,
+                           balance=balance, peak_stress=peak))
 
     summary: dict[str, int] = {"cases": len(cases)}
     for case in cases:
         for key in (f"solver_{case.solver_status.lower()}", f"acceptance_{case.acceptance_outcome.lower()}"):
             summary[key] = summary.get(key, 0) + 1
+        if case.force_balance:
+            key = f"balance_{case.force_balance.status.lower()}"
+            summary[key] = summary.get(key, 0) + 1
+    nodes = json.loads(mesh_report.read_text(encoding="utf-8")).get("node_count") if concept else None
     report = M9Report(
+        **schema_tag(M9_CASE_REPORT),
         run_id=run.name, concept_id=concept, created_at=datetime.now(timezone.utc), plan_sha256=digest,
         deck_manifest_sha256=(hashlib.sha256(manifest_path.read_bytes()).hexdigest() if manifest else None),
         summary=summary, cases=cases,
+        mesh_check=mesh_check(run, plan, [(case.dvp_id, case.numeric_results) for case in cases], nodes),
     )
     if write:
         path = run / REPORT_PATH
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return report
+
+
+def balance_text(balance: M9ForceBalance | None) -> str:
+    """The force balance of one case in a few words."""
+    if balance is None or balance.status == "NOT_APPLICABLE":
+        return "not applicable" if balance else ""
+    if balance.status == "NOT_CHECKED":
+        return "NOT CHECKED: " + balance.reason
+    size = sum(value * value for value in balance.applied_N) ** 0.5
+    return (f"{balance.status}: {size:g} N applied, largest difference {balance.worst_error_percent:.4f}% "
+            f"(limit {balance.limit_percent:g}%)")
+
+
+def peak_text(peak: M9PeakStress | None) -> str:
+    """Both stress values of one case, or why there are none."""
+    if peak is None:
+        return ""
+    if peak.status != "LOCATED":
+        return "not available: " + peak.reason
+    away = f"{peak.away_from_bolts.von_mises_MPa:.1f} MPa" if peak.away_from_bolts else "no value"
+    apart = ", ".join(f"{name} {radius:g} mm" for name, radius in peak.left_out_radius_mm.items())
+    return f"{peak.anywhere.von_mises_MPa:.1f} MPa anywhere, {away} away from the bolts (outside {apart} of the bolt axis)"
 
 
 def format_report(report: M9Report) -> str:
@@ -254,4 +338,13 @@ def format_report(report: M9Report) -> str:
         flag = " [screening]" if case.screening_only else ""
         lines.append(f"  {case.dvp_id:<15} solver={case.solver_status:<9} model={case.model_currency:<11} "
                      f"acceptance={case.acceptance_outcome:<14}{flag} | {checks}")
+        if case.force_balance:
+            lines.append(f"  {'':<15} force balance {balance_text(case.force_balance)}")
+        if case.peak_stress:
+            lines.append(f"  {'':<15} highest stress {peak_text(case.peak_stress)}")
+    if report.mesh_check:
+        lines.append(f"  Mesh check: {report.mesh_check.message}")
+        for size in report.mesh_check.sizes:
+            lines += [f"    {size.size_mm:g} mm mesh, {item.dvp_id} {item.metric}: {item.normal_mesh:.4g} to "
+                      f"{item.other_mesh:.4g} {item.unit} ({item.change_percent:+.2f}%)" for item in size.changes]
     return "\n".join(lines)

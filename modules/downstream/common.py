@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.project import ROOT, run_project
+from modules.m9_results.thickness import evidence
 from schemas.pipeline import ConceptArtifact
 
 STAGES = ('M9', 'M10', 'M11', 'M12', 'M13')
@@ -84,6 +85,9 @@ def current(run, value, inputs=None):
     settings = read(run / 'downstream_settings.json')
     if settings is not None and settings != value.get('settings'):
         return False
+    # The M9 page also shows mesh repeats and a second thickness. A new or changed one needs a new report and approval.
+    if value.get('stage') == 'M9' and value.get('m9_evidence') != evidence(run):
+        return False
     for name, expected in value.get('dependencies', {}).items():
         path = run / name
         if not path.is_file() or digest(path) != expected:
@@ -110,6 +114,8 @@ def save_report(run, stage, settings, data, files=(), dependencies=()):
              'dependencies': {p.relative_to(run).as_posix(): digest(p) for p in dependencies if p.is_file()},
              'artifacts': {p.relative_to(run).as_posix(): digest(p) for p in files if p.is_file()},
              'narration':explanation, **data}
+    if stage == 'M9':
+        value['m9_evidence'] = evidence(run)
     write(target / 'report.json', value)
     with (run / 'downstream_audit.jsonl').open('a', encoding='utf-8') as stream:
         stream.write(json.dumps({'at': now(), 'stage': stage, 'event': 'generated', 'sha256': digest(target / 'report.json')}) + '\n')

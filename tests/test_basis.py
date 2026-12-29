@@ -14,10 +14,11 @@ from unittest.mock import patch
 
 import yaml
 
-from core.basis import NAME, Record, Source, basis_report, level_of, project_items, read_basis
+from core.basis import MODULES, NAME, Record, Source, basis_report, level_of, project_items, read_basis
 from core.family import ConfigError
 from core.project import PROJECTS, available_projects, load_project
 from modules.basis_report import JSON_NAME, format_basis, run_checks, write_run_basis
+from modules.m9_results.checks import CLAMP_EDGE_MM, FORCE_BALANCE_PERCENT
 from modules.m5_screening.scoring import check_ranking, criterion_weights, smallest_flip
 from modules.m6_dfmea.dfmea_generator import calculate_action_priority
 from modules.m6_dfmea.priority_table import published_priority, starting_priorities
@@ -300,7 +301,21 @@ class ReportTests(unittest.TestCase):
     def test_the_text_lists_every_item(self):
         report = basis_report(load_project("seat_riser"))
         text = format_basis(report)
-        self.assertEqual(sum(line.startswith("| ") for line in text.splitlines()), len(report["items"]) + 5 + 6)
+        modules = len(report["counts"])
+        self.assertEqual(sum(line.startswith("| ") for line in text.splitlines()), len(report["items"]) + 2 * modules + 1)
+
+    def test_values_used_after_m8_match_the_code_and_are_labelled(self):
+        rows = {row["id"]: row for row in basis_report(load_project("seat_riser"))["items"]}
+        self.assertEqual(rows["m9.force_balance"]["value"], f"{FORCE_BALANCE_PERCENT:g}% of the applied force")
+        self.assertEqual(rows["m9.clamp_edge"]["value"], f"{CLAMP_EDGE_MM:g} mm beyond the clamp")
+        for item_id in (name for name in rows if rows[name]["module"] not in MODULES):
+            self.assertTrue(rows[item_id]["not_from_document"], item_id)
+            self.assertIn("ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026", rows[item_id]["gap"], item_id)
+            self.assertNotEqual(rows[item_id]["level"], "BACKED")
+
+    def test_later_values_stay_out_of_the_saved_references_and_of_other_projects(self):
+        self.assertEqual(set(basis_report(load_project("seat_riser").with_saved_inputs())["counts"]), set(MODULES))
+        self.assertEqual(set(basis_report(load_project("equipment_bracket"))["counts"]), set(MODULES))
 
 
 class PageTests(unittest.TestCase):
