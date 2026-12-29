@@ -710,3 +710,14 @@ Agreed by Jack Farrell. They are judgement, not measured rates. Only these two w
 | DFMEA-15, the two layers under the floor bolt slip or open | 10/4/7 | High | The tab carries about half the load. The lowest hand-calculated slip factor in normal use and misuse is 3.5. No real joint has been tested |
 
 All concepts share one set of ratings. The occurrence of 4 for DFMEA-11 holds for C10. A concept whose mirror image fits the same pins, such as C7b, keeps 6. No code does this, so check it by hand for any other concept.
+
+## 27. Seat-only version, 23 December 2026 (merged from `main` on 29 December 2026)
+
+Jack asked for the work to rest only on the RFQ they received, and confirmed that it is `SRB-REQ-001` Rev B. Jack checked this version and approved it for `main` the same day. No input value, limit or saved result changed, and nothing was solved.
+
+- **Checked:** `inputs/srb_req_001.json` is the same file as at the starting point, and the wording file matches the document. The replacement RFQ drafted on 22 December 2026 was never used.
+- **Test bracket:** `projects/equipment_bracket` has `test_only: true`. The workbench does not offer it. The software tests and the command line still use it.
+- **Sources:** `not_from_document` in the seat's `basis.yaml` lists each item whose value the RFQ does not give. Sources, `engineering_basis.md` and `ENGINEERING_BASIS_SEAT_RISER.md` show it as "Not from the RFQ".
+- **Example:** `c7b-thin`, the run at 2.85 mm, is now in `examples/seat_riser/`.
+- **Open:** SRB-CST-002 and SRB-CST-003 are not in the pipeline. The document says it was written from a 2-page customer RFQ, and tags 13 of its 96 requirements to it. Those 2 pages are not on file.
+- **Run:** all 303 tests pass. The C5 rebuild reports MATCH in both comparisons, without solving.

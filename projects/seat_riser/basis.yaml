@@ -33,6 +33,31 @@ sources:
   is8856_draft: {title: "BIS draft revision of IS 8856, weld nuts, 2024. A draft, not a standard", kind: guide, read: part, link: "https://services.bis.gov.in/tmp/WCPGD32025812_11062024_2.pdf"}
   ec3_weld_example: {title: "Eurocode 3 fillet weld worked example", kind: guide, read: part, link: "https://www.ct.upt.ro/studenti/cursuri/neagu/Application6.pdf"}
 
+# Values that SRB-REQ-001 Rev B, the received RFQ, does not give. Shown as "Not from the RFQ".
+not_from_document:
+  rule.weld_nut_to_edge: "The RFQ gives no distance from the weld nut to an edge, and no nut size. 3 mm and 17 mm across flats are ours."
+  rule.weld_length: "The RFQ allows welding only for the nuts (SRB-MFG-001). This rule applies only to C8."
+  screen.weight_order: "The RFQ sets no weights. They change the ranking, not a pass or fail."
+  screen.margin_points: "The RFQ sets no scoring. It changes the ranking, not a pass or fail."
+  screen.mesh_sensitivity: "The RFQ sets no mesh."
+  screen.coarse_model: "The RFQ sets no screening method."
+  screen.ranking_check: "The RFQ sets no ranking. The 4% band is ours."
+  dfmea.failure_mode_search: "The RFQ lists no failure modes. Ours were written against its requirements."
+  dfmea.rating_scales: "The RFQ names the AIAG and VDA handbook (SRB-QUA-006) but gives no ratings. Every severity number and starting rating is ours."
+  load.LC4: "The RFQ gives 13 kN along the belt line plus the seat's share, without an angle. The 60 degree direction is ours."
+  load.PER_STIFF: "The RFQ gives the stiffness limits but no test force. The 1 kN force is ours."
+  test.DVP-M18-CORRELATION: "This test is not in the RFQ's list of 19 activities."
+  test.weld_inspection: "The RFQ has no structural welds, so no test for them. It applies only to C8."
+  cae.element: "The RFQ sets no element type."
+  cae.mesh_size: "The RFQ sets no mesh."
+  cae.hole_elements: "The RFQ sets no mesh."
+  cae.bend_elements: "The RFQ sets no mesh."
+  cae.thickness_elements: "The RFQ sets no mesh."
+  cae.quality: "The RFQ sets no mesh limits."
+  cae.bolt_clamp: "The RFQ names the M10 bolt but no head or washer. The 10 mm radius is ours."
+  cae.material: "The RFQ gives the yield strength, E and Poisson's ratio. The density, 7,850 kg/m3, is ours."
+  cae.thickness: "The RFQ asks for minimum thickness (SRB-MAT-008) but gives no number. 2.85 mm for 3.2 mm sheet comes from IS 1852."
+
 items:
   # M4: a forming rule of the pack, with this project's approval
   rule.hole_to_bend: {fit: direct, sources: [epocrafter, atlas_holes, hlh_bending], says: "Guides give 2t + R as the minimum and 2.5t + R as preferred. Most measure from the bend tangent line.", approved: {value: "2.5t + R, measured from the start of the bend, which is the strict reading.", by: Jack Farrell, date: 29 December 2026}, gap: "The owner of the rule must still confirm where it is measured from."}

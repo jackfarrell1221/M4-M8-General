@@ -3,7 +3,7 @@
     uv run --no-sync python -m scripts.example_runs          # unpack them into runs/
     uv run --no-sync python -m scripts.example_runs --pack runs/<name>
 
-A packed run keeps every file except the raw .dat and .frd solver output. Folder paths of the computer that made
+A packed run keeps every file except the raw .dat and .frd solver output and the models of a mesh check. Folder paths of the computer that made
 the run are shortened to paths inside this repository, and the manifest hash of each file changed that way is updated. The run keeps its name, because its solver records are tied to it.
 """
 
@@ -36,7 +36,7 @@ def _local_prefixes() -> list[bytes]:
 
 def pack(run: Path, target: Path) -> Path:
     files = {path.relative_to(run).as_posix(): path.read_bytes() for path in sorted(run.rglob("*"))
-             if path.is_file() and path.suffix not in LEFT_OUT}
+             if path.is_file() and path.suffix not in LEFT_OUT and path.parent.parent.name != "mesh_check"}
     changed = {}
     for name, data in files.items():
         if name.endswith(".json"):
