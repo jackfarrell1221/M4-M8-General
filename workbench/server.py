@@ -32,6 +32,7 @@ from modules.m8_cae_prep.working_load import (
 )
 from workbench.assistant import answer, bracket_context, dimensions_for, proposed_dimensions, provider_info
 from workbench.basis_view import basis_choices, project_basis, run_basis
+from workbench.concept_view import rule_outcome, saved_concepts
 from workbench.project_view import project_of, project_view
 from workbench.solve_queue import QUEUE_FILE, SolveQueue
 
@@ -196,7 +197,7 @@ def run_detail(path: Path, *, active: bool) -> dict:
     return {
         **summary,
         "project_view": project_view(project),
-        "concepts": read_json(path / "m4_concepts" / "m4_summary.json", []),
+        "concepts": saved_concepts(path),
         "screening": screening,
         "m5_mesh_comparisons": mesh_sensitivity_reports(path),
         "screening_notice": "Saved screening predates the current model. Rerun the pipeline to refresh the ranking." if scores and not screening_is_current else "",
@@ -389,8 +390,7 @@ class WorkbenchServer(ThreadingHTTPServer):
 
         path = run_path(str(body.get("run", "")))
         project = run_project(path)
-        items = read_json(path / "m4_concepts" / "m4_summary.json", [])
-        item = concept_from(items, body.get("concept"))
+        item = concept_from(saved_concepts(path), body.get("concept"))
         params, changes = proposed_dimensions(item["artifact"]["parameters"], body.get("parameters", {}), project)
         with self.geometry_lock:
             if changes:
@@ -399,7 +399,9 @@ class WorkbenchServer(ThreadingHTTPServer):
                 except Exception as exc:
                     raise ValueError("CAD could not rebuild with these dimensions.") from exc
                 file = Path(artifact.step_path)
+                checks = [check.model_dump() for check in dfm.production["checks"]] if dfm.production else None
                 item = {"artifact": artifact.model_dump(mode="json"), "dfm": dfm.model_dump(mode="json")}
+                item["outcome"] = rule_outcome(item["dfm"], checks)
             else:
                 file = path / "m4_concepts" / (params.concept_id + ".step")
             geometry = json.loads(tessellate(file, file.stat().st_mtime_ns))

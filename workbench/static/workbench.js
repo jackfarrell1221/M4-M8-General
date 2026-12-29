@@ -233,8 +233,8 @@ function hudRow(label, value, note = "", mark = "") {
   return '<div class="wb-hud-row"><span>'+escapeHtml(label)+(note ? "<small>"+escapeHtml(note)+"</small>" : "")+
     '</span><strong>'+escapeHtml(value)+mark+'</strong></div>';
 }
-function finding(text, kind) {
-  return "<li>" + badge(kind === "bad" ? "Breaks a rule" : "To check", kind) + " " + escapeHtml(text) + "</li>";
+function finding(text, kind, label = kind === "bad" ? "Breaks a rule" : "To check") {
+  return "<li>" + badge(label, kind) + " " + escapeHtml(text) + "</li>";
 }
 
 // The latest current CalculiX result of each case. Limits and outcomes come from the saved record, never from here.
@@ -295,27 +295,27 @@ function renderMetrics() {
     $("open-items").hidden = true;
     return;
   }
-  const {artifact: art, dfm} = shown;
+  const {artifact: art, dfm, outcome} = shown;
   const status = pending ? "Rebuilding…" : previewError ? "Not a valid shape" : preview ? "Changed, not saved" : SAVED;
   const solved = solverPanel(state.data), open = openItems(state.data);
-  const key = JSON.stringify([state.run, state.concept, status, art, dfm, solved, open]);
+  const key = JSON.stringify([state.run, state.concept, status, art, dfm, outcome, solved, open]);
   if (key === metricsKey) return;
   metricsKey = key;
-  const toCheck = [...dfm.warnings, ...(dfm.unevaluated_checks || []).map(text => "Not evaluated: " + text)];
+  const toCheck = [...dfm.warnings.filter(text => !outcome.failed.includes(text)), ...(dfm.unevaluated_checks || []).map(text => "Not evaluated: " + text)];
   $("concept-metrics").innerHTML = [
     status === SAVED ? "" : hudRow("Shape", status),
     hudRow(view().mass_label.split(" / ")[0], fmt(art.mass_g) + " g", "Limit: at most " + fmt(view().mass_limit_g) + " g"),
     hudRow("Size, X × Y × Z", art.bbox_mm.map(v => fmt(v)).join(" × ") + " mm"),
     hudRow("Forming rules", "", toCheck.length ? plural(toCheck.length, "point") + " still to check by hand" : "",
-      dfm.passed ? badge("No rule broken", "good") : badge(plural(dfm.violations.length, "rule") + " broken", "bad")),
+      badge(dfm.violations.length ? plural(dfm.violations.length, "rule") + " broken" : outcome.label, outcome.tone)),
     view().locating ? hudRow(view().locating.label, "", "", locatingFeaturesModeled(shown) ? badge("Modelled, not inspected", "warn") : badge("Open: missing in CAD", "warn")) : "",
   ].join("") + solved;
   $("open-items").hidden = !open.length;
   $("open-items").innerHTML = open.length ? '<h2 id="open-title">Still open in this run</h2><ul class="open-list">' + open.map(([stage, text]) =>
     '<li><button data-stage="' + stage + '"><span>' + escapeHtml(text) + '</span><small>' + stage + "</small></button></li>").join("") + "</ul>" : "";
-  const findings = [...dfm.violations.map(text => finding(text, "bad")), ...toCheck.map(text => finding(text, "warn"))];
+  const findings = [...dfm.violations.map(text => finding(text, "bad")), ...outcome.failed.map(text => finding(text, "bad", "Fails a must-have check")), ...toCheck.map(text => finding(text, "warn"))];
   $("inspector").innerHTML = (findings.length ?
-    '<details class="inspector-part"' + (dfm.passed ? "" : " open") + '><summary>Forming rule notes (' + findings.length + ')</summary><ul class="finding-list">' + findings.join("") + '</ul></details>' : "") +
+    '<details class="inspector-part"' + (outcome.tone === "bad" ? " open" : "") + '><summary>Forming rule notes (' + findings.length + ')</summary><ul class="finding-list">' + findings.join("") + '</ul></details>' : "") +
     '<details class="inspector-part"><summary>Named holes and faces</summary><div class="export-grid">' +
     art.tagged_regions.map(region => '<button data-feature="' + escapeHtml(region.tag) +
       '" aria-pressed="' + (region.tag === feature) + '">' + escapeHtml(sentence(region.tag)) + '</button>').join("") +
@@ -357,11 +357,11 @@ function renderM4(data) {
   if (!data.concepts.length) return "";
   const used = data.screening.selected_concept_id, locating = view().locating;
   return card(plural(data.concepts.length, "concept"), table(["Concept", "Mass (g)", "Forming rules", ...(locating ? [locating.label] : []), ""], data.concepts.map(item => {
-    const cid = conceptId(item), {dfm, artifact} = item, provisional = "m4_concepts/" + cid + "_locator_draft.step";
+    const cid = conceptId(item), {outcome, artifact} = item, provisional = "m4_concepts/" + cid + "_locator_draft.step";
     const cells = row([
       conceptName(cid) + (cid === used ? badge("Used in M6 to M8", "info") : ""),
       '<span class="num">' + fmt(artifact.mass_g) + "</span>",
-      (dfm.passed ? badge("No rule broken", "good") : badge("Breaks a rule", "bad") + list(dfm.violations)),
+      badge(outcome.label, outcome.tone) + (outcome.reasons.length ? list(outcome.reasons) : ""),
       ...(locating ? [locatingFeaturesModeled(item) ? badge("Modelled, not inspected", "warn") : badge("Open: missing in CAD", "warn") +
         (view().templates[artifact.parameters.template_name].draft_locators && data.status === "complete" ?
           "<p>" + escapeHtml(locating.draft_note) + "</p>" + (data.files.includes(provisional) ? link(provisional, "Download provisional STEP") :
@@ -369,7 +369,7 @@ function renderM4(data) {
       '<button data-concept="' + escapeHtml(cid) + '" aria-label="Show ' + escapeHtml(cid) + ' in 3D">Show in 3D</button>',
     ]);
     return cid === used ? cells.replace("<tr>", '<tr class="recommended">') : cells;
-  })));
+  })) + '<p class="muted">M4 checks the forming rules one feature at a time, then the whole part. M5 uses both as must-have checks.</p>');
 }
 
 function renderM5(data) {
@@ -952,8 +952,8 @@ function stageStatus(id) {
   if (stageAudit(id)?.deterministic_checks_passed === false) return ["Checks flagged", "bad"];
   if (id === "M8" && solveActive(data)) return ["Solving", "warn"];
   if (id === "M4" && data.concepts.length) {
-    const broken = data.concepts.filter(item => !item.dfm.passed).length;
-    return [plural(data.concepts.length, "concept") + (broken ? ", " + broken + " break a rule" : ""), ""];
+    const broken = data.concepts.filter(item => item.outcome.tone === "bad").length;
+    return [plural(data.concepts.length, "concept") + (broken ? ", " + broken + " fail a check" : ""), ""];
   }
   if (id === "M5" && data.screening.scores?.length) {
     const eligible = data.screening.scores.filter(score => score.gate_status ? score.gate_status === "ELIGIBLE" : score.dfm_pass).length;
