@@ -15,7 +15,7 @@ from modules.m4_concepts.nl_editor import explicit_parameter_changes
 from schemas.pipeline import ConceptParameters
 
 
-SYSTEM = """You are the VAIPER bracket workbench assistant. Use the provided run evidence. Give exact values and units. Distinguish measured CAD, analytical M5 screening, M8 mesh checks and M8 CalculiX results. Never infer test results. Return one JSON object with a short string reply and updates as a key-to-number object. For a question or comparison return updates {}. For an explicit edit, use exact keys from draft_dimensions_mm and return every requested change, e.g. {"reply":"I can preview both changes.","updates":{"height_mm":58,"thickness_mm":2.7}}. The user starts the pipeline with Run M4–M8. Drafts are geometry previews and leave the saved run unchanged."""
+SYSTEM = """You are the VAIPER bracket workbench assistant. Use the provided run evidence. Give exact values and units. Use saved_M4_outcome and saved_M5_must_have_checks to say whether a concept passed, and name every failure and open deviation. The forming rules alone are never a pass. Distinguish measured CAD, analytical M5 screening, M8 mesh checks and M8 CalculiX results. Never infer test results. Return one JSON object with a short string reply and updates as a key-to-number object. For a question or comparison return updates {}. For an explicit edit, use exact keys from draft_dimensions_mm and return every requested change, e.g. {"reply":"I can preview both changes.","updates":{"height_mm":58,"thickness_mm":2.7}}. The user starts the pipeline with Run M4–M8. Drafts are geometry previews and leave the saved run unchanged."""
 
 EDIT_REQUEST = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:set|raise|lower|increase|decrease|reduce|adjust|change|make)\b",
@@ -137,12 +137,39 @@ def bracket_context(run: dict, concept: dict | None, draft: dict, project: Proje
         params = artifact["parameters"]
         context["active_concept"] = {
             "id": cid, "template": params["template_name"],
-            "saved_dimensions_mm": {k: params[k] for k in sorted(dimensions_for(params["template_name"], project))},
+            "saved_dimensions_mm": {k: params[k] for k in sorted(dimensions_for(params["template_name"], project))
+                                    if k in params},  # an older run can lack a dimension added since
             "draft_dimensions_mm": draft,
             "saved_mass_g": artifact["mass_g"], "saved_envelope_mm": artifact["bbox_mm"],
-            "saved_DFM": concept["dfm"],
+            "saved_forming_rules": concept["dfm"],
+            # What the M4 page says: forming rules and whole-part checks together. None when the run has none.
+            "saved_M4_outcome": concept.get("outcome"),
+            "saved_M5_must_have_checks": next(({k: row.get(k) for k in ("gate_status", "gate_checks")}
+                                               for row in screen.get("scores", []) if row["concept_id"] == cid), None),
         }
     return context
+
+
+def saved_verdict(concept: dict) -> str:
+    """What M4 and M5 saved about a concept, in the words of the M4 page. The forming rules alone are never a pass."""
+    outcome, screen = concept.get("saved_M4_outcome"), concept.get("saved_M5_must_have_checks")
+    if outcome:
+        text = f"M4: {outcome['label']}." + "".join(f" {reason.rstrip('.')}." for reason in outcome["reasons"])
+    else:
+        text = "The run has no saved M4 outcome for it, so I cannot say that it passed."
+    checks = (screen or {}).get("gate_checks")
+    if not checks:
+        return text + " The run has no saved M5 result for it, so its must-have checks are open."
+
+    def named(status: str) -> str:
+        return "; ".join(item["name"] + (f" {item['value']:.4g} {item['unit']}, limit {item['operator']} {item['limit']:g} {item['unit']}"
+                                         if item.get("value") is not None and item.get("limit") is not None else "")
+                         for item in checks if item["status"] == status)
+    parts = [f"{words}: {names}" for words, names in (("failed", named("FAIL")), ("not evaluated", named("NOT_EVALUATED"))) if names]
+    text += " M5 must-have checks: " + (". ".join(parts) if parts else f"all {len(checks)} passed in the coarse screening") + "."
+    if outcome and any(reason.startswith("OPEN DEVIATION") for reason in outcome["reasons"]):
+        text += " The open deviation above still has to be agreed."
+    return text
 
 
 def offline_answer(message: str, context: dict, project: Project) -> tuple[str, dict]:
@@ -178,11 +205,8 @@ def offline_answer(message: str, context: dict, project: Project) -> tuple[str, 
             return (f"M8 produced {mesh['element_count']:,} {mesh['element_type']} elements and "
                     f"{mesh['node_count']:,} nodes for {mesh['concept_id']}. The configured checks {flags}. "
                     + context.get("solver_results", "")), {}
-    if concept and re.search(r"\b(mass|weight|weigh|dfm|manufacturability|concept|bracket)\b", question):
-        dfm = concept["saved_DFM"]
-        summary = (" / ".join(dfm["violations"]) or
-                   ("The saved concept passed the configured DFM checks." if dfm["passed"] else "Some DFM checks are incomplete."))
-        return f"{concept['id']} weighs {concept['saved_mass_g']:.2f} g in the saved run. {summary}", {}
+    if concept and re.search(r"\b(mass|weight|weigh|dfm|manufacturability|concept|bracket|pass|passed|fail|failed|fails|checks?|deviations?)\b", question):
+        return f"{concept['id']} weighs {concept['saved_mass_g']:.2f} g in the saved run. {saved_verdict(concept)}", {}
     return "The local model is unavailable. I can answer questions about the saved concept, verification plan, or mesh, and preview explicit dimension edits.", {}
 
 
