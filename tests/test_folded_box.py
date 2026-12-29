@@ -69,13 +69,14 @@ class FoldedBoxTests(unittest.TestCase):
         self.assertAlmostEqual(features["locating_slot_C"].measures["bend_mm"], math.hypot(25.2, 10.7) - 4.0, 6)
         self.assertAlmostEqual(features["floor_mount_hole"].measures["bend_mm"], 7.3, 6)     # beside the bend, as before
 
-    def test_only_a_lap_brings_the_lap_failure_mode_and_it_has_no_ratings(self):
+    def test_only_a_lap_brings_the_lap_failure_mode_and_a_run_leaves_it_to_the_engineer(self):
         kinds = kinds_of(SheetPart(self.project.family.sheets["folded_box"], self.foot).features())
         self.assertIn("lap", kinds)
         rows = generate_dfmea(SimpleNamespace(parameters=self.foot), project=self.project, feature_kinds=kinds)
         lap = next(row for row in rows if row.item_id == "DFMEA-15")
-        self.assertEqual((lap.severity, lap.occurrence, lap.detection, lap.linked_dvp_id), (None, None, None, "DVP-11-JOINT"))
-        self.assertIsNone(propose_review_ratings(lap.model_dump(), self.project))
+        self.assertEqual((lap.severity, lap.occurrence, lap.detection, lap.linked_dvp_id), (10, None, None, "DVP-11-JOINT"))
+        suggested = propose_review_ratings(lap.model_dump(), self.project)      # agreed by Jack Farrell, 29 December 2026
+        self.assertEqual([suggested[name] for name in ("severity", "occurrence", "detection", "action_priority")], [10, 4, 7, "H"])
         others = generate_dfmea(SimpleNamespace(parameters=self.foot), project=self.project, feature_kinds=kinds - {"lap"})
         self.assertNotIn("DFMEA-15", [row.item_id for row in others])
         self.assertNotIn("DFMEA-15", [mode.item_id for mode in self.project.with_saved_inputs().failure_modes.modes])

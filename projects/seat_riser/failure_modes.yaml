@@ -185,7 +185,8 @@ modes:
       still need review.
 
 # Added on 23 December 2026 from recalls 14V-804 and 12V-323. The ratings of DFMEA-11 to 14 are an ASSUMPTION, approved by
-# Jack Farrell 29 December 2026 as starting ratings. They are judgement, and an engineer still reviews each one.
+# Jack Farrell 29 December 2026 as starting ratings. They are judgement. That day Jack Farrell also agreed the present ratings of
+# DFMEA-11 (occurrence was 6) and DFMEA-15. DFMEA-12 to 14 are not reviewed yet.
 - from: wrong_part
   item_id: DFMEA-11
   function_and_req_ids: [SRB-ASM-002, SRB-REG-001]
@@ -196,10 +197,11 @@ modes:
   detection_control: Try every foot in every position during the fit-up trial (DVP-18)
   linked_dvp_id: DVP-18-FITUP
   starting_ratings:
-    occurrence: 6
+    occurrence: 4
     detection: 5
-    occurrence_reason: M12 found that the mirror-image foot fits the same pins, so nothing in the shape stops the mistake.
-    detection_reason: The fit-up trial tries every foot in every position. It does not check each seat in production.
+    occurrence_reason: This holds for C10, whose mirror image does not fit the same floor pins. A concept whose mirror image fits
+      them, such as C7b, keeps 6. The front feet are not designed yet, so a front and rear mix-up is still possible.
+    detection_reason: A fit-up trial of every foot in every position would catch it, but none has been done.
 
 # Used only for a concept with structural welds. This does not mean that welding is allowed: SRB-MFG-001 still flags it.
 - from: weld_crack
@@ -236,15 +238,23 @@ modes:
     occurrence_reason: Weld shrinkage is expected in thin sheet. The fixture and weld sequence are not yet proven.
     detection_reason: Measuring the track face after welding finds the error directly in the parts that are measured.
 
-# Only for a concept with two layers of sheet under one bolt, such as C10. Jack Farrell sets the ratings, so there are none.
+# Only for a concept with two layers of sheet under one bolt, such as C10.
+# Ratings agreed by Jack Farrell, 29 December 2026. The tab carries about half the load, and this foot takes the belt pull.
 - from: lap_slip
   item_id: DFMEA-15
   function_and_req_ids: [SRB-INT-006, SRB-PER-006]
   failure_effect: The foot is no longer a closed box and flexes. In the coarse model at 2.85 mm, the first mode falls from
-    21.4 Hz to 4.5 Hz when the bolt does not hold the tab
+    21.4 Hz to 4.5 Hz when the bolt does not hold the tab. The tab carries about half the load, and this foot takes the belt pull
+  severity: 10
   prevention_control: >-
     Joint calculation with both layers, and flatness of the lap and the burr side on the drawing. The drawing also calls for a
     floor-bolt seat 20 mm wide nominal: an M10 washer to ISO 7089 or an M10 flange bolt to DIN 6921 (ASSUMPTION, agreed by
     Jack Farrell 29 December 2026. Not from the RFQ)
   detection_control: Check for slip and for a gap between the layers under working and misuse loads (DVP-11)
   linked_dvp_id: DVP-11-JOINT
+  starting_ratings:
+    occurrence: 4
+    detection: 7
+    occurrence_reason: The lowest hand-calculated slip factor in normal use and misuse is 3.5, and the contact simulation kept the
+      first mode at 20.7 Hz or more. Paint creep, flatness and loosening are unknown.
+    detection_reason: There are only calculations so far. No real joint has been tested.

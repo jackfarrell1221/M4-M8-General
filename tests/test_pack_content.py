@@ -51,7 +51,7 @@ class TestPackContent(unittest.TestCase):
         self.assertEqual((added.severity, added.occurrence, added.detection, added.action_priority),
                          (10, None, None, "PENDING_REVIEW"))
         start = propose_review_ratings(added.model_dump())
-        self.assertEqual((start["occurrence"], start["detection"], start["action_priority"]), (6, 5, "H"))
+        self.assertEqual((start["occurrence"], start["detection"], start["action_priority"]), (4, 5, "H"))
         self.assertEqual(generate_dvp_from_spec(dfmea_rows=rows).dfmea_links["DFMEA-11"], ["DVP-18-FITUP"])
 
     def test_weld_and_pressed_modes_and_tests_follow_the_features(self):

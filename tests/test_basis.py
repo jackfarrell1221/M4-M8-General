@@ -116,7 +116,7 @@ class ProjectBasisTests(unittest.TestCase):
         report = basis_report(load_project("seat_riser"))
         labelled = {row["id"]: row for row in report["items"] if row["approved_assumption"]}
         self.assertEqual(set(labelled), {
-            "rule.hole_to_bend", "mode.wrong_part", "mode.weld_crack", "mode.weld_fusion", "mode.weld_distortion", "load.LC3",
+            "rule.hole_to_bend", "mode.wrong_part", "mode.weld_crack", "mode.weld_fusion", "mode.weld_distortion", "mode.lap_slip", "load.LC3",
             "load.LC4", "load.PER_MISUSE", "test.DVP-09-WELDNUT", "test.weld_inspection", "plan.DVP-07-FATIGUE-ANALYSIS",
             "plan.DVP-11-JOINT", "cae.bolt_clamp", "cae.material", "cae.thickness"})
         for row in labelled.values():
@@ -230,8 +230,8 @@ class PriorityTests(unittest.TestCase):
         found = starting_priorities(load_project("seat_riser"))
         rows = {row["item_id"]: row["priority"] for row in found["rows"]}
         self.assertEqual((rows["DFMEA-04"], rows["DFMEA-06"], rows["DFMEA-08"]), ("L", "M", "M"))
-        self.assertEqual([rows[f"DFMEA-{number}"] for number in (11, 12, 13, 14)], ["H", "M", "H", "L"])
-        self.assertEqual(found["unrated"], ["DFMEA-15"])      # Jack Farrell has not rated the lap yet
+        self.assertEqual([rows[f"DFMEA-{number}"] for number in (11, 12, 13, 14, 15)], ["H", "M", "H", "L", "H"])
+        self.assertEqual(found["unrated"], [])
         other = starting_priorities(load_project("equipment_bracket"))
         self.assertEqual(other["rows"], [])
         self.assertIn("EQB-FM-10", other["unrated"])

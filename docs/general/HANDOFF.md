@@ -607,7 +607,7 @@ Jack approved a list of values for what `SRB-REQ-001` leaves out. Each one is an
 | LC4 load on the foot, with the seat's share | 9,928 N forward, 10,296 N up | 7,236 N forward, 12,362 N up | Worked out from the line above |
 | Weld nut limits | "OEM limits, pending" | Push-out at least 6.0 kN, torque-out at least 90 N·m | DVP-09-WELDNUT |
 | Welds, only for C8 and C9 | Open | Throat 2.2 mm, ISO 5817 level C, 5 samples per position | DVP-20-WELD |
-| Starting ratings (S/O/D) | None | DFMEA-11 10/6/5 High, 12 8/4/6 Medium, 13 10/4/6 High, 14 6/5/4 Low | `failure_modes.yaml` |
+| Starting ratings (S/O/D) | None | DFMEA-11 10/6/5 High (now 10/4/5, section 26), 12 8/4/6 Medium, 13 10/4/6 High, 14 6/5/4 Low | `failure_modes.yaml` |
 
 **Recorded only, nothing uses them yet:** the S355MC curve, 2.85 mm as the thinnest sheet, the 10 mm clamp radius, hole-to-bend from the start of the bend, 30 kN preload (24.5 to 40 kN) with joint friction 0.15, the fatigue data and the 1,000,000 cycle target, the loads of LC3 and the misuse cases on one rear foot, and the 220 MPa weld strength. The weld values do not mean that welding is allowed: `SRB-MFG-001` still flags C8 and C9.
 
@@ -644,7 +644,7 @@ Jack chose C10, the one-sheet folded foot, on 29 December 2026. It replaces C7b 
 
 **Hole-to-bend measurement fixed for described sheets.** M4 measured to the line of a bend as if it never ended. A hole beside the end of a bend is now measured to that end. In C10 the locating hole goes from 10.9 to 15.3 mm and the slot from 6.7 to 23.4 mm, so both meet the rule. No value of C8, C9 or the equipment bracket moved, at the drawn thickness or at 2.85 mm. C1 to C7b have their own code and did not change. So section 22 overstates the problem: only the bolt holes miss the rule. The bolt tool check still measures to the full line, which is the strict side.
 
-**New failure mode DFMEA-15:** the two layers under the floor bolt slip or open. It appears only for a concept with a lap, and has no ratings. Jack sets them. It points to the joint test DVP-11.
+**New failure mode DFMEA-15:** the two layers under the floor bolt slip or open. It appears only for a concept with a lap, and had no ratings then (now 10/4/7, section 26). It points to the joint test DVP-11.
 
 **The model.** `runs/c10-main` (3.2 mm) and `runs/c10-main-thin` (2.85 mm) hold all 8 decks each, and all pass preflight. Each deck fixes the floor bolt to both layers: the wall of both holes, the underside of the pad and the top of the tab, within 10 mm of the axis. The layers are 0.1 mm apart with no contact between them, so the bolt is the only thing that holds the tab. If the real joint does not hold it, the first mode falls to 4.5 Hz (section 22).
 
@@ -668,7 +668,6 @@ The pack is now version 0.5.0. No shared schema changed.
 
 **Open**
 - The toolmaker's agreement to pierce the bolt holes last, and whether the die can do it.
-- Jack's ratings for DFMEA-15.
 - The Sources page lists the one-sheet check, but not the wrong-side or hole-position checks.
 
 **Not run:** LC1, LC2, LC4 and LC7 on C10, and a finer mesh.
@@ -699,4 +698,15 @@ The pack is now version 0.5.0. No shared schema changed.
 
 **Added for C10 only.** The floor-bolt seat (washer or flange) is 20 mm wide nominal: an M10 washer to ISO 7089 or an M10 flange bolt to DIN 6921. ASSUMPTION, agreed by Jack Farrell 29 December 2026. Not from the RFQ. It is not a hard minimum, because standard parts can be slightly under 20 mm. It is in the note beside C10 in `project.yaml`, on the Sources page and in the prevention wording of DFMEA-15. No software check enforces it.
 
-**Open:** the unexplained frequency step, real friction and preload, flatness, paint creep, floor stiffness, loosening over many cycles and a finer mesh. Jack's ratings for DFMEA-15 are still missing.
+**Open:** the unexplained frequency step, real friction and preload, flatness, paint creep, floor stiffness, loosening over many cycles and a finer mesh.
+
+## 26. Ratings of DFMEA-11 and DFMEA-15, 29 December 2026 (branch `assumed-values`)
+
+Agreed by Jack Farrell. They are judgement, not measured rates. Only these two were agreed: DFMEA-12 to 14 are not reviewed, and there is no gate approval for M6.
+
+| Failure mode | S/O/D | Priority | Why |
+|---|---|---|---|
+| DFMEA-11, wrong foot or wrong position | 10/4/5 (was 10/6/5) | High | The mirror image of C10 does not fit the same floor pins. The front feet are not designed, so a front and rear mix-up is still possible. No fit-up trial has been done |
+| DFMEA-15, the two layers under the floor bolt slip or open | 10/4/7 | High | The tab carries about half the load. The lowest hand-calculated slip factor in normal use and misuse is 3.5. No real joint has been tested |
+
+All concepts share one set of ratings. The occurrence of 4 for DFMEA-11 holds for C10. A concept whose mirror image fits the same pins, such as C7b, keeps 6. No code does this, so check it by hand for any other concept.
