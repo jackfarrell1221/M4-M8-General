@@ -320,6 +320,9 @@ def run(run_dir: Path, spec_path: Path, *, concept_id: str | None = None, projec
     if not operations and (run_dir/'downstream_settings.json').is_file():
         settings=json.loads((run_dir/'downstream_settings.json').read_text(encoding='utf-8'))
         operations=settings.get('drawing',{}).get('bend_model',{}).get('post_forming_holes',[])
+    # A line that names a concept holds for it alone, at any sheet thickness.
+    operations=[{k:v for k,v in item.items() if k!='concept'} for item in operations
+                if item.get('concept') in (None,cid.split('_at_')[0])]
     if operations:
         from modules.downstream.post_forming import PostFormingHole, evaluate
         proposals=[]
@@ -332,6 +335,10 @@ def run(run_dir: Path, spec_path: Path, *, concept_id: str | None = None, projec
             proposal['predicted_status']=proposal['status'];proposal['status']='PROPOSED'
             proposal['baseline']=next(p for p in positions if p['feature']==operation.tag)
             proposals.append(proposal)
+        for row in requirements:  # shown beside the formed-hole result, which still decides
+            if row['req_id'] in spec.get('requirements',{}).get('hole_position',[]):
+                row['evidence']+=' PROPOSED only: '+'; '.join(
+                    f"{p['tag']}{', '+p['case'] if p['case'] else ''}: {100*p['pass_probability']:.2f}% if made after forming" for p in proposals)+'.'
         report['post_forming_holes']=proposals
         report['post_forming_status']='PROPOSED_UNVALIDATED_PROCESS'
     (out / REPORT).write_text(json.dumps(report, indent=2), encoding="utf-8")

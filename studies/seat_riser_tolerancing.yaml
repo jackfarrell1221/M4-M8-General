@@ -17,6 +17,15 @@ capability:
   source: SRB-QUA-004, Cpk 1.33
 sources: {datums: SRB-INT-009, tolerances: SRB-INT-010}
 positioned_holes: [floor_mount_hole, track_mount_hole]   # SRB-INT-010 bolt holes, to A|B|C
+# C10's bolt holes are pierced after bending (its open deviation in project.yaml), so there is no hole for a bend to move.
+# Bend scatter still counts for the part shape and the coplanarity. ASSUMPTION, chosen from research at Jack Farrell's
+# request, 29 December 2026. Each +/- value is read as 4 standard deviations (SRB-QUA-004, Cpk 1.33). Always PROPOSED.
+# Locating +/-0.10 mm: no source was found. Piercing +/-0.10 to 0.25 mm: https://www.shao-yi.com/auto-stamping-parts-dfm-tolerances-dies-and-press-math-that-pays
+post_forming_holes:
+  - {concept: C10_folded_box_3p2, tag: floor_mount_hole, operation: pierce_after_forming, case: "piercing ±0.10 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.025, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.10 mm (supplier guide)"}
+  - {concept: C10_folded_box_3p2, tag: floor_mount_hole, operation: pierce_after_forming, case: "cautious, piercing ±0.25 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.0625, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.25 mm (supplier guide, upper end)"}
+  - {concept: C10_folded_box_3p2, tag: track_mount_hole, operation: pierce_after_forming, case: "piercing ±0.10 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.025, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.10 mm (supplier guide)"}
+  - {concept: C10_folded_box_3p2, tag: track_mount_hole, operation: pierce_after_forming, case: "cautious, piercing ±0.25 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.0625, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.25 mm (supplier guide, upper end)"}
 feet: 4                                   # SRB-INT-001, one foot at each corner
 floor_fastener:
   hole: floor_mount_hole

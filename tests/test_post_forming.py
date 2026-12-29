@@ -1,5 +1,9 @@
 import math
 import unittest
+
+import yaml
+
+from core.project import ROOT
 from modules.downstream.post_forming import PostFormingHole,evaluate,apply_post_forming
 from modules.downstream.tolerance_chain import BendModel
 
@@ -30,6 +34,32 @@ class PostFormingTests(unittest.TestCase):
         self.assertEqual(report['holes'][0]['before_post_forming']['status'],'FAIL')
         self.assertEqual(report['bend_sigmas_deg']['floor'],.25)
         self.assertFalse(report['review_ready'])
+
+    def test_piercing_after_forming_is_its_own_operation(self):
+        """Known answer: 1 - exp(-r^2 / 2 sigma^2) with r = 0.25 mm."""
+        target=1-math.exp(-8)
+        for piercing,expected,status in ((.025,1-math.exp(-25),'PASS'),(.0625,1-math.exp(-.0625/(2*(.025**2+.0625**2))),'FAIL')):
+            with self.subTest(piercing=piercing):
+                found=evaluate(PostFormingHole(tag='hole',operation='pierce_after_forming',fixture_sigma_mm=.025,
+                    machining_sigma_mm=piercing,process_reference='Assumed',case='one'),.5,200000,11,target)
+                self.assertAlmostEqual(found['analytic_pass_probability'],expected,9)
+                self.assertAlmostEqual(found['pass_probability'],expected,delta=.0004)
+                self.assertEqual(found['status'],status)
+                self.assertFalse(found['process_validated'])
+                self.assertIn('pierce the bolt hole from solid',found['route'])
+                self.assertNotIn('drill',' '.join(found['route'])+found['method'])
+                self.assertTrue(any('toolmaker' in text for text in found['limitations']))
+
+    def test_drilling_still_says_drilling(self):
+        self.assertIn('drill final hole from solid',evaluate(self.spec(),.5,1000,11,.9973)['route'])
+
+    def test_the_study_proposes_piercing_for_one_concept_only(self):
+        study=yaml.safe_load((ROOT/'studies/seat_riser_tolerancing.yaml').read_text(encoding='utf-8'))
+        holes=study['post_forming_holes']
+        self.assertEqual({item['concept'] for item in holes},{'C10_folded_box_3p2'})
+        self.assertEqual({item['operation'] for item in holes},{'pierce_after_forming'})
+        self.assertEqual({(item['tag'],item['machining_sigma_mm']) for item in holes},
+                         {(tag,sigma) for tag in study['positioned_holes'] for sigma in (.025,.0625)})
 
     def test_pre_pierced_operation_rejected(self):
         with self.assertRaises(ValueError):evaluate(self.spec(operation='ream_existing'),.5,1000,11,.9973)

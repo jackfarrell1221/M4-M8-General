@@ -1,7 +1,21 @@
-"""Conditional final-hole position from a proposed datum-located drilling route."""
+"""Conditional final-hole position when the hole is made after forming, by drilling or by piercing."""
 import math
 import numpy as np
 from pydantic import BaseModel,ConfigDict,Field
+
+
+# How each operation makes the hole. In both, there is no hole before forming, so bend scatter cannot move one.
+OPERATIONS={
+    'drill_from_solid_after_forming':{
+        'route':['form', 'locate final A/B/C datums', 'drill final hole from solid',
+                 'deburr and inspect', 'nut welding', 'coating'],
+        'method':'Final hole drilled from solid after forming in a fixture locating on final A/B/C datums. Independent centred normal fixture and machining errors in two transverse directions.',
+        'limitations':[]},
+    'pierce_after_forming':{
+        'route':['blank and pierce the locating holes', 'form', 'locate on the locating holes in a later station',
+                 'pierce the bolt hole from solid', 'deburr and inspect', 'nut welding', 'coating'],
+        'method':'Final hole pierced from solid in a later die station, after forming, with the part located on datums A, B and C. Independent centred normal locating and piercing errors in two transverse directions.',
+        'limitations':['Tool access for the punch and die, and the support under the hole, are not checked. The toolmaker has to agree.']}}
 
 
 class PostFormingHole(BaseModel):
@@ -11,12 +25,14 @@ class PostFormingHole(BaseModel):
     fixture_sigma_mm:float=Field(gt=0)
     machining_sigma_mm:float=Field(gt=0)
     process_reference:str=Field(min_length=1)
+    case:str=''  # names one of several assumptions about the same hole
 
 
 def evaluate(spec,diameter,samples,seed,target):
     from .tolerance_chain import probability_row
-    if spec.operation!='drill_from_solid_after_forming':
-        raise ValueError('Only drilling from solid is modeled; pre-pierced holes need stock/cleanup analysis.')
+    if spec.operation not in OPERATIONS:
+        raise ValueError('Only a hole made from solid after forming is modeled; pre-pierced holes need stock/cleanup analysis.')
+    operation=OPERATIONS[spec.operation]
     sigma=math.hypot(spec.fixture_sigma_mm,spec.machining_sigma_mm)
     rng=np.random.default_rng(seed)
     error=rng.normal(0,spec.fixture_sigma_mm,(samples,2))+rng.normal(0,spec.machining_sigma_mm,(samples,2))
@@ -29,14 +45,13 @@ def evaluate(spec,diameter,samples,seed,target):
                   p99_radial_error_mm=float(np.quantile(diametrical,.99)/2),
                   process_validated=False,process_reference=spec.process_reference,
                   operation=spec.operation,assumed_fixture_sigma_mm=spec.fixture_sigma_mm,
-                  route=['form', 'locate final A/B/C datums', 'drill final hole from solid',
-                         'deburr and inspect', 'nut welding', 'coating'],
+                  route=operation['route'],case=spec.case,
                   assumed_machining_sigma_mm=spec.machining_sigma_mm,
-                  method='Final hole drilled from solid after forming in a fixture locating on final A/B/C datums. Independent centred normal fixture and machining errors in two transverse directions.',
-                  limitations=['Proposed process capability, not measured capability.',
+                  method=operation['method'],
+                  limitations=[*operation['limitations'],'Proposed process capability, not measured capability.',
                     'Final hole position is generated after forming; original bend scatter is retained for part shape and coplanarity.',
                     'Actual A/B/C locating, access, hole-axis alignment, clamp distortion, size tolerance, burr control and capability trials require review.'])
-    result['limitations'].append('Added fixture, drilling and inspection costs require a new costing review; prior optimization cost excludes this route change.')
+    result['limitations'].append('Added fixture, tooling and inspection costs require a new costing review; prior optimization cost excludes this route change.')
     return result
 
 

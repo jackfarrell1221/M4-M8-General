@@ -313,6 +313,13 @@ class ReportTests(unittest.TestCase):
                          [f"{size['diameter_mm']} mm" for size in sizes])
         least = next(item.least_mm for item in load_project("seat_riser").spec.dfm.deviations if item.optimisation_variants)
         self.assertEqual(rows["m10.deviation_variants"]["value"], f"same bolt positions, {least} mm or more")
+        study = yaml.safe_load((ROOT / "studies/seat_riser_tolerancing.yaml").read_text(encoding="utf-8"))
+        cap = study["capability"]["sigmas_per_half_tolerance"]
+        locating, piercing = ({f"{hole[name] * cap:.2f}" for hole in study["post_forming_holes"]}
+                              for name in ("fixture_sigma_mm", "machining_sigma_mm"))
+        self.assertEqual((locating, piercing), ({"0.10"}, {"0.10", "0.25"}))
+        self.assertEqual((rows["m13.locating"]["value"], rows["m13.piercing"]["value"]),
+                         ("0.10 mm each way", "0.10 mm each way, cautious case 0.25 mm"))
         for item_id in (name for name in rows if rows[name]["module"] not in MODULES):
             self.assertTrue(rows[item_id]["not_from_document"], item_id)
             self.assertIn("ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026", rows[item_id]["gap"], item_id)

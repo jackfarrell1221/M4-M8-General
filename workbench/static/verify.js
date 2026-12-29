@@ -167,10 +167,10 @@ function m13() {
   const r = data.modules.M13.report;
   let body = summaryOf("M13") + job("M13", "Run M13");
   if (r) {
-    if(r.post_forming_holes?.length)body += '<h3>Proposed final hole operation</h3><p>Conditional prediction using assumed fixture and drilling capability. Physical capability remains unvalidated. Target '+esc((100*r.post_forming_holes[0].required_probability).toFixed(4))+'%. The original formed-hole results remain below.</p>'+
-      table('Post-forming hole proposal',['Hole','Position tolerance','Predicted within tolerance','95% confidence interval','Status'],r.post_forming_holes.map(p=>
-        '<tr><th>'+esc(p.tag)+'</th><td>Ø'+esc(p.position_diameter_mm)+' mm</td><td>'+esc((100*p.pass_probability).toFixed(4))+'%</td><td>'+esc(p.confidence_95.map(v=>(100*v).toFixed(4)).join('–'))+'%</td><td>'+pill('PROPOSED')+'</td></tr>'))+
-      '<p>Route: form, locate final A/B/C datums, drill from solid, deburr and inspect, weld nut, coat. Added fixture and machining costs require review.</p>';
+    if(r.post_forming_holes?.length)body += '<h3>Proposed final hole operation</h3><p>Conditional prediction using assumed locating and hole-making capability. Physical capability remains unvalidated. Target '+esc((100*r.post_forming_holes[0].required_probability).toFixed(4))+'%. The original formed-hole results remain below.</p>'+
+      table('Post-forming hole proposal',['Hole','Assumption','Position tolerance','Hole made before bending','Hole made after bending','95% confidence interval','Status'],r.post_forming_holes.map(p=>
+        '<tr><th>'+esc(p.tag)+'</th><td>'+esc(p.case||p.process_reference)+'</td><td>Ø'+esc(p.position_diameter_mm)+' mm</td><td>'+esc((100*p.baseline.share_within_tolerance).toFixed(2))+'%</td><td>'+esc((100*p.pass_probability).toFixed(4))+'% ('+(p.predicted_status==='PASS'?'meets':'misses')+' the target)</td><td>'+esc(p.confidence_95.map(v=>(100*v).toFixed(4)).join('–'))+'%</td><td>'+pill('PROPOSED')+'</td></tr>'))+
+      '<p>Route: '+esc(r.post_forming_holes[0].route.join(', '))+'. The added tooling cost needs review.</p><ul class="draft-note">'+r.post_forming_holes[0].limitations.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>';
     body += toleranceVisual(r.hole_positions, r.coplanarity) + "<h3>Hole positions</h3>" + table("Hole positions", ["Hole", "Bends from datum B", "Within tolerance", "99th percentile error", "Bend tolerance needed", "Status"], r.hole_positions.map(p =>
       '<tr><th scope="row">' + esc(p.feature) + "</th><td>" + esc(p.bends_between.join(", ") || "none") + '</td><td class="num">' + esc((100 * p.share_within_tolerance).toFixed(2)) + " % of Ø" + esc(p.position_tolerance_dia_mm) +
       '</td><td class="num">' + esc(p.radial_error_p99_mm) + ' mm</td><td class="num">' + (p.bend_tolerance_needed_deg ? "±" + esc(p.bend_tolerance_needed_deg) + "°" : "–") + "</td><td>" + pill(p.status) + "</td></tr>")) +

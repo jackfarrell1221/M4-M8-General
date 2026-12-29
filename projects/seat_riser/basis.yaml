@@ -38,6 +38,7 @@ sources:
   lawson_socket: {title: "15 mm deep impact socket, 3/8 inch drive, supplier page. It could not be opened again on 30 December 2026", kind: guide, read: extract, link: "https://www.lawsonproducts.com/products/3-8-drive-deep-impact-socket-15mm-19139"}
   ssg_stamping: {title: "SSG Manufacturing, metal stamping design guide", kind: guide, read: full, link: "https://ssgmfg.com/design-guides/metal-stamping"}
   msf_stamping: {title: "Metal Stamp Factory, stamping design guidelines, section 4.2", kind: guide, read: full, link: "https://metalstampfactory.com/blog/metal-stamping-design-guidelines/"}
+  shaoyi_dfm: {title: "Shao-Yi, stamping design rules, tolerance of pierced features", kind: guide, read: full, link: "https://www.shao-yi.com/auto-stamping-parts-dfm-tolerances-dies-and-press-math-that-pays"}
 
 # Values that the work after M8 uses. They are set in modules/m9_results/checks.py and in studies/, and a test compares them.
 later:
@@ -46,6 +47,8 @@ later:
   - {id: m10.deviation_variants, module: M10, name: "Hole-to-bend deviation of C10 also used by its M10 shapes", value: "same bolt positions, 7.3 mm or more"}
   - {id: m12.flange_width, module: M12, name: "Widest M10 flange bolt head, for information", value: "21.8 mm"}
   - {id: m12.socket_width, module: M12, name: "One 15 mm deep impact socket, for information", value: "21.4 mm"}
+  - {id: m13.locating, module: M13, name: "Locating error when C10's holes are pierced after bending", value: "0.10 mm each way"}
+  - {id: m13.piercing, module: M13, name: "Piercing error of C10's holes after bending", value: "0.10 mm each way, cautious case 0.25 mm"}
 
 # Values that SRB-REQ-001 Rev B, the received RFQ, does not give. Shown as "Not from the RFQ".
 not_from_document:
@@ -54,6 +57,8 @@ not_from_document:
   m10.deviation_variants: "The RFQ accepts only a documented deviation agreed with the toolmaker (SRB-MFG-003). It has not been agreed."
   m12.flange_width: "The RFQ gives a 32 mm tool envelope and no socket. This value changes no result."
   m12.socket_width: "The RFQ gives a 32 mm tool envelope and no socket. This value changes no result."
+  m13.locating: "The RFQ gives the hole position tolerance, not how well a die station locates the part."
+  m13.piercing: "The RFQ gives the hole position tolerance, not the piercing error."
   rule.weld_nut_to_edge: "The RFQ gives no distance from the weld nut to an edge, and no nut size. 3 mm and 17 mm across flats are ours."
   rule.weld_length: "The RFQ allows welding only for the nuts (SRB-MFG-001). This rule applies only to C8."
   screen.weight_order: "The RFQ sets no weights. They change the ranking, not a pass or fail."
@@ -83,6 +88,8 @@ items:
   m10.deviation_variants: {fit: similar, sources: [ssg_stamping, msf_stamping], says: "Both suppliers say that a hole close to a bend distorts. One allows it when the hole is pierced after forming, in a later station.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the reason holds for any width of C10, so its M10 shapes may use the same open deviation. These are supplier guides, not standards. The toolmaker still has to agree."}
   m12.flange_width: {fit: direct, sources: [aspen_din6921], says: "The table gives 21.8 mm for M10.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the bolt has a DIN 6921 flange. The columns of the saved table are out of line, so check it against the standard."}
   m12.socket_width: {fit: similar, sources: [lawson_socket], says: "The product page gave 21.4 mm.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: one catalogue socket. It says nothing about the body of the nutrunner. The real tool has to be checked."}
+  m13.locating: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: no source was found for this figure. It is read as 4 standard deviations (SRB-QUA-004, Cpk 1.33). The result is a proposal, never a pass."}
+  m13.piercing: {fit: similar, sources: [shaoyi_dfm], says: "Pierced features hold 0.10 to 0.25 mm each way.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: a supplier guide, for pierced features in general. It is read as 4 standard deviations (SRB-QUA-004, Cpk 1.33). The toolmaker has to confirm it for this part."}
   # M4: a forming rule of the pack, with this project's approval
   rule.hole_to_bend: {fit: direct, sources: [epocrafter, atlas_holes, hlh_bending], says: "Guides give 2t + R as the minimum and 2.5t + R as preferred. Most measure from the bend tangent line.", approved: {value: "2.5t + R, measured from the start of the bend, which is the strict reading.", by: Jack Farrell, date: 29 December 2026}, gap: "The owner of the rule must still confirm where it is measured from."}
   deviation.hole_to_bend.C10_folded_box_3p2: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the two bolt positions of C10 are pierced after bending. It departs from SRB-MFG-004, and SRB-MFG-003 accepts it only when the toolmaker agrees. Nobody has asked the toolmaker yet."}
