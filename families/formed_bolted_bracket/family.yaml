@@ -1,7 +1,7 @@
 # Family pack: formed, bolted sheet brackets.
 id: formed_bolted_bracket
 name: Formed bolted bracket
-version: 0.3.0
+version: 0.4.0
 status: DRAFT
 approved_by: null   # An engineer approves the pack. Nothing in this repository can.
 scope: >-
@@ -46,6 +46,11 @@ parameters:
   locator_spacing_mm: {label: Distance between the two locators, unit: mm, above: 0.0, control: {min: 12, max: 60, step: 0.5}}
   top_wall_height_mm: {label: Height of the walls under the top, unit: mm, above: 0.0, control: {min: 15, max: 55, step: 0.5}}
   web_wall_length_mm: {label: Length of the walls on the web, unit: mm, above: 0.0, control: {min: 15, max: 70, step: 0.5}}
+  bolt_step_mm: {label: Distance between the floor and track bolts, unit: mm, above: 0.0, control: {min: 25, max: 60, step: 0.5}}
+  bolt_to_layer_mm: {label: Bolt axis to the edge of the sheet above or below, unit: mm, above: 0.0, control: {min: 10, max: 30, step: 0.25}}
+  pad_bend_ahead_mm: {label: Bend of the pad ahead of the floor bolt, unit: mm, above: 0.0, control: {min: 12, max: 60, step: 0.5}}
+  wall_edge_flat_mm: {label: Flat edge left at the wall ends, unit: mm, above: 0.0, control: {min: 5, max: 30, step: 0.1}}
+  locator_from_bolt_mm: {label: Locating hole distance from the floor bolt, unit: mm, above: 0.0, control: {min: 12, max: 60, step: 0.5}}
   bolt_from_upright_mm: {label: Bolt distance from upright, unit: mm, above: 0.0, control: {min: 10, max: 80, step: 0.5}}
 
 templates:
@@ -437,6 +442,48 @@ templates:
         base_bottom: {panel: base, side: bottom}
         upright_outer_face: {panel: upright, side: bottom}
 
+  # One sheet and no weld. The walls bend down from the top. The left one carries the pad, and the right one a tab that
+  # lies on the pad, so the floor bolt clamps two layers and closes the box. There is no upright.
+  folded_box:
+    label: Folded box with a lapped floor
+    draft_layout: true
+    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_step_mm,
+                 bolt_to_layer_mm, pad_bend_ahead_mm, wall_edge_flat_mm, locator_from_bolt_mm, locator_spacing_mm, locator_offset_mm,
+                 floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
+    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_step_mm,
+               bolt_to_layer_mm, pad_bend_ahead_mm, wall_edge_flat_mm, locator_from_bolt_mm, locator_spacing_mm, locator_offset_mm,
+               slot_length_mm]
+    # X runs from the floor bolt towards the locators, and the track bolt is behind it. base_width_mm is the width between
+    # the walls. base_length_mm is the overall length. bolt_to_layer_mm keeps the top clear of the floor bolt's tool, and
+    # the pad clear of the track bolt's. The layers are modelled 0.1 mm apart, so that they only meet under the bolt.
+    sheet:
+      thickness: thickness_mm
+      inside_radius: inside_bend_radius_mm
+      at: [0 - bolt_to_layer_mm - top_flange_length_mm, 0, height_mm - t]
+      relief: {width: 1.5 * t + 0.3, depth: t + R + 0.3}
+      panels:
+        top: {length: top_flange_length_mm, width: base_width_mm - 2 * R}
+        left: {joins: top, edge: left, bend: down, length: height_mm - 2 * t - 2 * R, beyond: {right: pad_bend_ahead_mm + bolt_to_layer_mm},
+               cut: {start_right: [height_mm - 2 * t - 2 * R - wall_edge_flat_mm, pad_bend_ahead_mm + bolt_to_layer_mm - 1.5 * t - 0.3],
+                     end_left: [height_mm - 2 * t - 2 * R - wall_edge_flat_mm, 2 * bolt_to_layer_mm + top_flange_length_mm - bolt_step_mm]}}
+        right: {joins: top, edge: right, bend: down, length: height_mm - 3 * t - 2 * R - 0.1, beyond: {left: pad_bend_ahead_mm + bolt_to_layer_mm},
+                cut: {start_left: [height_mm - 3 * t - 2 * R - 0.1 - wall_edge_flat_mm, pad_bend_ahead_mm + bolt_to_layer_mm - 1.5 * t - 0.3],
+                      end_right: [height_mm - 3 * t - 2 * R - 0.1 - wall_edge_flat_mm, 2 * bolt_to_layer_mm + top_flange_length_mm - bolt_step_mm]}}
+        pad: {joins: left, edge: end, bend: down, length: base_width_mm - R,
+              beyond: {right: base_length_mm - bolt_to_layer_mm - top_flange_length_mm - pad_bend_ahead_mm}}
+        tab: {joins: right, edge: end, bend: down, length: base_width_mm / 2 - R + 12.2}
+      holes:
+        - {tag: track_mount_hole, panel: top, at: [top_flange_length_mm + bolt_to_layer_mm - bolt_step_mm, 0], diameter: track_hole_dia_mm}
+        - {tag: floor_mount_hole, panel: pad, at: [base_width_mm / 2 - R, (base_length_mm - top_flange_length_mm - bolt_step_mm) / 2], diameter: floor_hole_dia_mm}
+        - {tag: floor_tab_hole, panel: tab, at: [base_width_mm / 2 - R, 0 - (bolt_to_layer_mm - bolt_step_mm + pad_bend_ahead_mm) / 2], diameter: floor_hole_dia_mm}
+        - {tag: locating_hole_B, kind: locating_hole, panel: pad, at: [base_width_mm / 2 - R + locator_offset_mm, (base_length_mm - top_flange_length_mm - bolt_step_mm) / 2 - locator_from_bolt_mm], diameter: locating_hole_dia_mm}
+        - {tag: locating_slot_C, kind: slot, panel: pad, at: [base_width_mm / 2 - R - locator_offset_mm, (base_length_mm - top_flange_length_mm - bolt_step_mm) / 2 - locator_from_bolt_mm - locator_spacing_mm],
+           diameter: locating_hole_dia_mm, length: slot_length_mm, runs: across}
+      laps:
+        - {hole: floor_tab_hole, onto: floor_mount_hole, side: bottom}
+      faces:
+        floor_pad_bottom: {panel: pad, side: top}
+        track_face_datum_A: {panel: top, side: top}
 # Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
 aliases:
   bolt_hole_dia_mm: [bolt hole diameter, bolt hole]

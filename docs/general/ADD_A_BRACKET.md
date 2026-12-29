@@ -32,9 +32,10 @@ angled_tab:
 | Other panels | `joins` names an earlier panel. `edge` is `start`, `end`, `left` or `right` of that panel. `bend` is `up` or `down` |
 | `length`, `width` | Flat sizes, without the bend. Without a width, the panel is as wide as the edge it is on. `offset` moves it along that edge |
 | `angle` | Degrees the sheet turns through, 90 if left out. At 90 degrees a flat length is the outside size less `t + R` for each bend |
-| `cut` | Straight cut across a corner, for a taper or a gusset: `cut: {end_left: [along, across]}`. Corners are `end_left`, `end_right` and, on the first panel only, `start_left` and `start_right`. Two cuts can meet at a point |
+| `cut` | Straight cut across a corner, for a taper or a gusset: `cut: {end_left: [along, across]}`. Corners are `end_left`, `end_right` and, on the first panel or where a panel reaches `beyond` its bend, `start_left` and `start_right`. Two cuts can meet at a point |
 | `beyond` | How far a panel reaches past the `left` or `right` end of its bend, so that it can meet another panel |
 | `welds` | `{tag: weld_left, panels: [gusset_left, upright]}`. The two panels must touch. They are joined over their whole contact at full thickness, which is an assumption |
+| `laps` | `{hole: floor_tab_hole, onto: floor_mount_hole, side: bottom}`. A second layer of the sheet under one bolt. Leave a small gap, such as 0.1 mm, between the layers. The model holds each layer in its hole and under the washer, and nowhere else. See `folded_box` |
 | `stands_at` | Makes a panel a separate flat plate, cut on its own and welded on. It stands upright with its length along X. The three numbers are the middle of its start edge, on its +Y face. Its thickness goes towards -Y, and its `left` edge is the upper one. It needs a weld, and cannot carry holes, ribs or bends. See `Z_side_plates` |
 | `contact_width` of a weld | How much of the sheet edge the two panels share, `t` if left out. Use `t / 2` for a half-open corner joint. The weld length is the contact area divided by it, and counts flat panels only, not the bends |
 | `at` of a hole | Distance from the panel's start edge, then sideways from its middle. The start edge is where the panel joins its parent |

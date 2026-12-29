@@ -17,7 +17,7 @@ from pydantic import Field, model_validator
 
 from core.family import ConfigError, Strict, parse
 from core.features import Feature
-from schemas.pipeline import ConceptParameters, TaggedRegion
+from schemas.pipeline import LAYER, ConceptParameters, TaggedRegion
 
 Formula = str | float
 OPERATIONS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
@@ -100,6 +100,13 @@ class Weld(Strict):
     contact_width: Formula = "t"          # less than t where the edges overlap only in part, as in a half-open corner joint
 
 
+class Lap(Strict):
+    """A second layer of the sheet under one bolt. Its hole lies over ``onto``, and the same bolt clamps both layers."""
+    hole: str
+    onto: str
+    side: Literal["bottom", "top"]        # the side of the second layer that the bolt head or washer presses on
+
+
 class Sheet(Strict):
     thickness: Formula
     inside_radius: Formula
@@ -110,6 +117,7 @@ class Sheet(Strict):
     pressed: tuple[Pressed, ...] = ()
     bend_ribs: tuple[BendRib, ...] = ()
     welds: tuple[Weld, ...] = ()
+    laps: tuple[Lap, ...] = ()
     faces: dict[str, FaceTag] = {}
 
     @model_validator(mode="after")
@@ -127,8 +135,9 @@ class Sheet(Strict):
             elif not seen:
                 if any(joined) or panel.beyond or panel.width is None or panel.stands_at is not None:
                     raise ValueError(f"panel '{name}' comes first, so it needs a width and no 'joins', 'edge', 'bend' or 'beyond'")
-            elif {"start_left", "start_right"} & panel.cut.keys():
-                raise ValueError(f"panel '{name}' is bent at its start edge, so only its end corners can be cut")
+            elif any(f"start_{side}" in panel.cut and side not in panel.beyond for side in ("left", "right")):
+                raise ValueError(f"panel '{name}' is bent at its start edge, so only its end corners can be cut, "
+                                 "or a start corner that reaches beyond the bend")
             elif not all(joined) or panel.joins not in seen:
                 raise ValueError(f"panel '{name}' needs 'edge', 'bend' and 'joins', which names an earlier panel")
             elif (panel.joins, panel.edge) in used or (panel.edge == "start" and self.panels[panel.joins].joins):
@@ -154,6 +163,10 @@ class Sheet(Strict):
         for weld in self.welds:
             if len(set(weld.panels)) != 2 or not set(weld.panels) <= self.panels.keys():
                 raise ValueError(f"weld '{weld.tag}' needs two different panels of this part")
+        bolts = {item.tag: item.panel for item in self.holes if item.kind == "bolt_hole"}
+        for lap in self.laps:
+            if lap.hole not in bolts or lap.onto not in bolts or bolts[lap.hole] == bolts[lap.onto]:
+                raise ValueError(f"the lap '{lap.hole}' needs two bolt holes on different panels")
         tags = [item.tag for item in (*self.holes, *self.pressed, *self.bend_ribs, *self.welds)] + list(self.faces)
         if len(set(tags)) != len(tags):
             raise ValueError("two holes, pressed shapes, welds or faces have the same tag")
@@ -430,6 +443,20 @@ class SheetPart:
                     raise ValueError(f"The rib '{item.tag}' runs into {self.AROUND[name]}.")
         self.weld_centres: dict[str, tuple] = {}
         self.weld_lengths = self._weld_lengths()
+        self._check_laps()
+
+    def _check_laps(self) -> None:
+        """Both holes of a lap have to share one axis, with the layers next to each other."""
+        cuts = {cut.tag: cut for cut in self.cuts}
+        for lap in self.sheet.laps:
+            upper, lower = (cuts[tag] for tag in (lap.hole, lap.onto))
+            a, b = (cut.panel.point(cut.along, cut.across, self.t / 2.0) for cut in (upper, lower))
+            apart = _add(a, b, -1.0)
+            level = abs(sum(x * n for x, n in zip(apart, lower.panel.n)))
+            beside = math.sqrt(max(sum(x * x for x in apart) - level ** 2, 0.0))
+            if beside > 1e-6 or not self.t < level < 1.1 * self.t:
+                raise ValueError(f"'{lap.hole}' does not lie on '{lap.onto}': {beside:.2f} mm beside it and "
+                                 f"{level - self.t:.2f} mm above the sheet.")
 
     def _corner_cuts(self, item: Panel) -> dict[str, tuple[float, float]]:
         return {corner: (self.value(a), self.value(b)) for corner, (a, b) in item.cut.items()}
@@ -458,6 +485,9 @@ class SheetPart:
                          _add((0.0, 0.0, 0.0), radial, -1.0 if up else 1.0), self._corner_cuts(item))
         placed.o = placed.point(0.0, offset + (left - right) / 2.0)
         placed.bends["start"] = ((left - right - width) / 2.0, (left - right + width) / 2.0, angle)
+        for corner, (_, across) in placed.cut.items():
+            if corner.startswith("start") and across > (left if corner.endswith("left") else right) + 1e-9:
+                raise ValueError(f"The corner cut '{corner}' of panel '{name}' runs into its bend.")
         parent.bends[item.edge] = (offset - width / 2.0, offset + width / 2.0, angle)
         self.panels[name] = placed
         self.bends[name] = _Bend(placed, item.bend_tag or f"{name}_bend", parent, item.edge, up, angle, offset - width / 2.0,
@@ -705,12 +735,14 @@ class SheetPart:
         from build123d import Plane, Solid
 
         (x, y), r = cut.half, cut.width / 2.0
+        # Layers that lie on each other are a small gap apart, so a tool that goes further would cut the next one.
+        past = 0.01 * self.t if self.sheet.laps else self.t
         for along, across in {(cut.along + i * (x - r), cut.across + i * (y - r)) for i in (-1, 1)}:
-            whole = whole.cut(Solid.make_cylinder(r, 3.0 * self.t, Plane(
-                cut.panel.point(along, across, -self.t), z_dir=cut.panel.n)))
+            whole = whole.cut(Solid.make_cylinder(r, self.t + 2.0 * past, Plane(
+                cut.panel.point(along, across, -past), z_dir=cut.panel.n)))
         if x != y:
             i, j = (x - r, y) if x > y else (x, y - r)
-            whole = whole.cut(self._block(cut.panel, cut.along - i, cut.across - j, 2.0 * i, 2.0 * j, -self.t, 3.0 * self.t))
+            whole = whole.cut(self._block(cut.panel, cut.along - i, cut.across - j, 2.0 * i, 2.0 * j, -past, self.t + 2.0 * past))
         return whole
 
     def _pressed_solids(self, item: _Pressing) -> list:
@@ -916,8 +948,16 @@ class SheetPart:
                                 panel.n if item.side == "top" else _add((0, 0, 0), panel.n, -1.0)))
             if panel.cut:
                 found[-1].centroid_mm = panel.point(*_centroid(panel.outline()), level)
-        return found + [region(cut.tag, cut.panel, cut.along, cut.across, *cut.half, 0.0, self.t, self.t / 2.0)
-                        for cut in self.cuts]
+        found += [region(cut.tag, cut.panel, cut.along, cut.across, *cut.half, 0.0, self.t, self.t / 2.0) for cut in self.cuts]
+        # The mesh couples these with the hole they lie on: modules/m8_cae_prep/couplings.py.
+        cuts = {cut.tag: cut for cut in self.cuts}
+        for number, lap in enumerate(self.sheet.laps, 2):
+            cut, tag = cuts[lap.hole], f"{lap.onto}{LAYER}{number}"
+            panel, level = cut.panel, self.t if lap.side == "top" else 0.0
+            found.append(region(tag, panel, cut.along, cut.across, *cut.half, 0.0, self.t, self.t / 2.0))
+            found.append(region(f"{tag}_face", panel, panel.length / 2.0, 0.0, panel.length / 2.0, panel.width / 2.0, level, level,
+                                level, panel.n if lap.side == "top" else _add((0, 0, 0), panel.n, -1.0)))
+        return found
 
     def flat(self, k_factor: float) -> dict:
         """Unfold the part. Each bend becomes a strip as long as its neutral line. A separate plate is its own blank."""

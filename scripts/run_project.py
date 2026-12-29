@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import copy
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,6 +23,21 @@ def at_thickness(project: Project, concept: ConceptParameters, thickness_mm: flo
     """The same concept in another sheet thickness, under its own name so that results cannot be mixed up."""
     name = f"{concept.concept_id}_at_{thickness_mm:g}".replace(".", "p")
     return project.concept({**concept.model_dump(), "concept_id": name, "thickness_mm": thickness_mm})
+
+
+PIERCED = "Pierced after the bends are formed, so the bends do not pull the holes out of shape. An assumption that the toolmaker has to confirm."
+
+
+def pierced_after_forming(project: Project) -> Project:
+    """The same project with the hole-to-bend rule set aside for every hole, and the reason kept with the rule's result."""
+    rule, dfm = "hole_to_bend", project.spec.dfm
+    if rule not in dfm.rules:
+        raise ValueError(f"{project.spec.id} does not use the rule {rule}.")
+    holes = {hole.tag: PIERCED for sheet in project.family.sheets.values() for hole in sheet.holes}
+    other = copy(project)
+    other.spec = project.spec.model_copy(update={"dfm": dfm.model_copy(update={"rules": {
+        **dfm.rules, rule: dfm.rules[rule].model_copy(update={"not_checked": {**holes, **dfm.rules[rule].not_checked}})}})})
+    return other
 
 
 def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Project) -> int:
@@ -51,6 +67,12 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
         request_data["assumption"] = (f"{nominal.concept_id} modelled at {thickness:g} mm instead of its nominal "
                                       f"{nominal.thickness_mm:g} mm. This thickness is an assumption, not an approved tolerance.")
         print(f"ASSUMPTION: {request_data['assumption']}")
+    if getattr(args, "assume_pierced_after_forming", False):
+        project = pierced_after_forming(project)
+        text = "All holes are pierced after forming, so the hole-to-bend rule ({rule}) is set aside. The toolmaker has to confirm it."
+        text = text.replace("{rule}", project.spec.dfm.rules["hole_to_bend"].requirement)
+        request_data["assumption"] = " ".join(filter(None, (request_data.get("assumption"), text)))
+        print(f"ASSUMPTION: {text}")
     if lines := getattr(args, "with_approved", None):
         try:
             project = project.with_approved(lines)
@@ -93,6 +115,8 @@ def main() -> int:
                        help="Screen every concept, and take the one M5 recommends through M6 to M8")
     parser.add_argument("--assume-thickness", type=float, metavar="MM",
                         help="Model the concept in this sheet thickness, as a recorded assumption")
+    parser.add_argument("--assume-pierced-after-forming", action="store_true",
+                        help="Set the hole-to-bend rule aside, as a recorded assumption that the holes are pierced last")
     parser.add_argument("--with-approved", type=Path, metavar="FILE",
                         help="Add the drafted failure modes and tests that an engineer approved, from projects/<id>/approved/")
     parser.add_argument("--solve", metavar="CASE",

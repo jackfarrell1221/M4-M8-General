@@ -560,3 +560,37 @@ Room for the press takes away the room on the first mode, so none of them is cle
 - The equipment bracket and the saved C5 inputs keep the old method.
 
 **Checked:** the full test suite, and C5 rebuilt without solving. **Not checked:** the workbench screens with these new checks, CalculiX on any new shape, weld strength, and cracking of the sheet.
+
+## 22. C10, a foot folded from one sheet, 23 December 2026 (branch `m4-fixes-and-search`)
+
+Jack asked for new shapes that can pass M4 and M5. No CalculiX solve was run.
+
+**C10 (`C10_folded_box_3p2`, shape `folded_box`)** has no upright. Two walls bend down from the top. One carries the floor pad, and the other a tab that lies on the pad. The floor bolt clamps both layers, which closes the box without a weld. It replaces nothing, and C7b stays the main concept. Picture: `docs/general/c10-folded-box.png`.
+
+**It fails M4 on one rule.** Its bolt and locating holes are 6.7 to 7.6 mm from the side bends, and `SRB-MFG-003` asks for 2.5t + R = 11.45 mm. It passes every other M4 check, including one sheet and wrong side. `--assume-pierced-after-forming` sets that rule aside as a recorded assumption, and the project file keeps the rule. **Open:** whether the holes can be pierced last. `SRB-MFG-004` asks for holes near bends to be pierced before forming.
+
+| Coarse M5 result, with that assumption | C10, 3.2 mm | C10, 2.85 mm | Limit |
+|---|---|---|---|
+| Mass | 260.8 g (289 g in 3.55 mm) | 233.1 g | at most 300 |
+| First mode | 24.7 Hz | 21.4 Hz | at least 20 |
+| Vertical stiffness | 9.3 kN/mm | 7.1 kN/mm | at least 5 |
+| Fore-aft stiffness | 5.6 kN/mm | 4.1 kN/mm | at least 2 |
+| Working stress | 21 MPa | 25 MPa | below 355 |
+| Score | 53.9 | 41.9 | |
+
+What the first mode at 2.85 mm depends on:
+
+| Change | First mode |
+|---|---|
+| Finer mesh, 3.0 and 2.4 mm | 21.3 and 21.3 Hz |
+| Clamp radius 9.8 and 10.9 mm | 20.7 and 22.9 Hz |
+| **The bolt does not hold the tab** | **4.5 Hz, fails** |
+| 40.8 mm between the walls, close to what the hole rule needs | 17.2 Hz, fails, at 323 g in 3.55 mm sheet |
+
+- Each layer is held rigidly in its hole and under the washer. Slip between the layers, bolt preload and flatness are not checked. No failure mode for a slipping lap is in the DFMEA.
+- Folding the pad and the tab under a closed box may need side cams, which `SRB-MFG-004` asks to avoid where possible. The die, cracking and springback are not checked.
+- Throwaway trials, not in the repository: cut-outs in the bends beside the bolt holes gave 15.6 Hz. The best width that met the hole rule gave about 17 to 19 Hz, and the ones near 19 Hz were over 300 g.
+- **C7b has the same weakness, and M4 does not see it.** Its side walls stand 16.1 mm from the bolt axis, but its builder measures holes only to the floor and top bends. The C1 to C6 builders were not checked for this.
+- The pack is now version 0.4.0. Regions named `<hole>__layer2` carry the second layer to M5 and M8.
+
+**Checked:** the full test suite, C5 rebuilt without solving, and all 8 decks of C10 at both thicknesses pass the preflight check.

@@ -123,7 +123,7 @@ flowchart TD
 
 | Stage | What it takes in | What it does | What to inspect before proceeding |
 | --- | --- | --- | --- |
-| **M4 · Requirements to CAD** | [Bracket specification](inputs/srb_req_001.json), including LC4, envelope and DFM rules | Runs a 2D SIMP load-path study and builds a parametric STEP model of each concept in the project file (ten for the seat riser). Checks geometry against configured DFM rules and attaches interface selectors. | Check the model, dimensions, mass, tool access and flagged DFM rules. STEP and selector metadata live in `m4_concepts/`. |
+| **M4 · Requirements to CAD** | [Bracket specification](inputs/srb_req_001.json), including LC4, envelope and DFM rules | Runs a 2D SIMP load-path study and builds a parametric STEP model of each concept in the project file (eleven for the seat riser). Checks geometry against configured DFM rules and attaches interface selectors. | Check the model, dimensions, mass, tool access and flagged DFM rules. STEP and selector metadata live in `m4_concepts/`. |
 | **M5 · Screen and select** | M4 candidates and DFM findings, plus the structural proxy | Ranks concepts using mass, DFM, stress, stiffness and first-mode estimates. The gated run carries the engineer’s selection forward. | Review the trade-offs and record the reason for any override. See `m5_screening/screening_result.json`. |
 | **M6 · Draft the DFMEA** | Selected concept and bracket requirements | Drafts failure modes, effects, causes, prevention and detection controls. Flags proposed special characteristics and links risks to verification cases. | Open **M6 Risks → Review** for an individual mode. Record ratings, actions, ownership, due dates and related M7 evidence. Review history is saved alongside the draft under `m6_dfmea/`. |
 | **M7 · Plan verification** | Requirements, configured load cases and DFMEA detection links | Produces eight single-foot CAE cases, six physical test plans, additional verification activities, and a 94-requirement traceability matrix (RTM). | Check fixtures, load application, acceptance criteria and requirement coverage. See `m7_dvp/dvp_package.json` and `rtm_v1.sdoc`. |
@@ -260,7 +260,7 @@ Minimum SICN and inverse gamma are the mesh quality measures used here. The repo
 
 ## Read a baseline run
 
-1. **M4** generates the concepts for the same rear-inboard foot. A default run uses only the main concept, C7b. Add `--all-concepts` to `scripts.run_project` to compare all ten.
+1. **M4** generates the concepts for the same rear-inboard foot. A default run uses only the main concept, C7b. Add `--all-concepts` to `scripts.run_project` to compare all eleven.
 2. **M5** ranks the concepts using DFM, mass and structural estimates.
 3. **M6 → M7** produces the selected bracket’s risk draft and traces the verification plan back to requirements such as `SRB-SAF-003`.
 4. **M8** produces eight solver decks. The workbench displays the mesh report and provides the two include files used by the decks.
