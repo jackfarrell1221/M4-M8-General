@@ -13,7 +13,7 @@ from modules.downstream import common
 from modules.downstream.contracts import Settings
 from modules.m9_results import thickness
 from modules.m9_results.assess import _case
-from schemas.pipeline import M9ForceBalance, M9Report
+from schemas.pipeline import M9ForceBalance, M9MeshChange, M9MeshCheck, M9MeshSize, M9Report
 
 CHECKS = [{"metric": "stiffness", "operator": ">=", "limit": 5.0, "unit": "kN/mm"},
           {"metric": "max_von_mises_MPa", "operator": "<", "limit": 355.0, "unit": "MPa"}]
@@ -157,6 +157,32 @@ class ApprovalTests(Runs):
     def test_a_change_in_the_other_run_voids_the_approval(self):
         path = self.thin / thickness.REPORT_PATH
         self.assert_void_after(path, path.read_text(encoding="utf-8") + " ")
+
+    def finer(self, run, value, size=1.2, metric="max_von_mises_MPa", finer=True):
+        report = self.reports[run.name]
+        change = M9MeshChange(dvp_id="CASE-1", metric=metric, unit="MPa", normal_mesh=100.0, other_mesh=value, change_percent=1.0)
+        report.mesh_check = M9MeshCheck(status="RUN", message="", sizes=[
+            M9MeshSize(file="f", sha256="x", size_mm=size, nodes=9, finer=finer, changes=[change])])
+        (run / thickness.REPORT_PATH).write_text(report.model_dump_json(), encoding="utf-8")
+
+    def stress_row(self):
+        return next(item for item in thickness.combine(self.thick, self.thin).criteria if item.metric == "max_von_mises_MPa")
+
+    def test_the_worst_value_on_the_finer_mesh_stands_beside_the_normal_one(self):
+        self.finer(self.thick, 101.0)
+        self.finer(self.thin, 356.0)
+        row = self.stress_row()
+        self.assertEqual((row.value, row.status), (102.0, "PASS"))                 # the normal mesh stays the result
+        self.assertEqual((row.finer_mesh.value, row.finer_mesh.thickness_mm, row.finer_mesh.size_mm), (356.0, 2.85, 1.2))
+        self.assertFalse(row.finer_mesh.meets_limit)
+
+    def test_one_sheet_or_two_sizes_give_no_worst_value_on_the_finer_mesh(self):
+        self.finer(self.thin, 110.0)
+        self.assertIsNone(self.stress_row().finer_mesh)
+        self.finer(self.thick, 101.0, size=1.35)
+        self.assertIsNone(self.stress_row().finer_mesh)
+        self.finer(self.thick, 101.0, finer=False)
+        self.assertIsNone(self.stress_row().finer_mesh)
 
     def test_a_new_mesh_check_voids_the_approval(self):
         self.assert_void_after(self.thick / "mesh_check" / "1p2mm.json", "{}")

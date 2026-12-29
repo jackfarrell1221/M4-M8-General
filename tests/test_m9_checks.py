@@ -167,5 +167,50 @@ class MeshCheckTests(unittest.TestCase):
         self.assertEqual(len(coarser.sizes), 1)
 
 
+class FinerMeshOutputTests(ForceBalanceTests):
+    """The finer mesh is held to the same force balance, and its values are shown beside the limit."""
+
+    CHECKS = [{"metric": "max_von_mises_MPa", "operator": "<", "limit": 355.0, "unit": "MPa"}]
+
+    def finer(self, szz=3.0, saved=3.0, limit=355.0, keep=True, normal=2.9):
+        folder = self.dir / "mesh_check" / "1.2mm"
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, text in (("T_mesh.inp", MESH), ("T_sets.inp", SETS), ("T_PULL.inp", DECK)):
+            (folder / name).write_text(text, encoding="utf-8")
+        if keep:
+            (folder / "T_PULL.dat").write_text(dat(szz=szz), encoding="utf-8")
+        (self.dir / "mesh_check" / "1.2mm.json").write_text(json.dumps({"size_mm": 1.2, "nodes": 10, "cases": {
+            "PULL": {"completed": True, "frequencies_hz": [], "displacement_mm": [0, 0, 0.1], "max_von_mises_MPa": saved}}}), encoding="utf-8")
+        probe = {"name": "max_von_mises_MPa", "kind": "peak_von_mises", "unit": "MPa"}
+        case = {**CASE, "probes": [probe], "acceptance_checks": [{**self.CHECKS[0], "limit": limit}]}
+        return mesh_check(self.dir, {"cae_load_cases": [case]}, [("T-1", {"max_von_mises_MPa": normal})], 5, concept="T")
+
+    def test_the_finer_case_is_balanced_and_compared_with_the_limit(self):
+        size = self.finer().sizes[0]
+        self.assertEqual(size.cases[0].force_balance.status, "BALANCED", size.cases[0].force_balance.reason)
+        self.assertEqual((size.changes[0].limit, size.changes[0].meets_limit), (355.0, True))
+
+    def test_a_finer_value_past_its_limit_is_named(self):
+        result = self.finer(limit=2.95)
+        self.assertFalse(result.sizes[0].changes[0].meets_limit)
+        self.assertIn("T-1 max_von_mises_MPa", result.message)
+        self.assertIn("outside its limit", result.message)
+
+    def test_an_unbalanced_finer_case_gives_no_value(self):
+        result = self.finer(szz=2.0, saved=2.0)
+        self.assertEqual(result.sizes[0].cases[0].force_balance.status, "UNBALANCED")
+        self.assertEqual((result.sizes[0].changes, result.status), ([], "NOT_RUN"))
+
+    def test_an_output_file_of_another_solve_is_not_checked(self):
+        found = self.finer(saved=9.0).sizes[0].cases[0].force_balance
+        self.assertEqual(found.status, "NOT_CHECKED")
+        self.assertIn("not from the same solve", found.reason)
+
+    def test_without_the_output_file_the_change_is_still_listed(self):
+        size = self.finer(keep=False).sizes[0]
+        self.assertEqual(size.cases[0].force_balance.status, "NOT_CHECKED")
+        self.assertEqual(len(size.changes), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

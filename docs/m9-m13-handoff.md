@@ -42,7 +42,7 @@ Since version 1.1.0, M9 also reads the saved solver output itself (`modules/m9_r
 
 - **Force balance.** For each linear static case, it adds up the internal forces from the saved stresses. The loaded clamp, the supports and the nodes between them must each agree with the applied force within 1%. A case that does not is `NOT_EVALUATED`. A large-movement case, or one without its `.dat` file, is `NOT_CHECKED` and keeps its outcome.
 - **Highest stress**, anywhere and away from the bolts. For information only.
-- **Mesh check.** It shows the change of each value on another mesh when `mesh_check/*.json` exists.
+- **Mesh check.** It shows the change of each value on another mesh when `mesh_check/*.json` exists, against its limit. The finer mesh gets the same force balance when its `.dat` files are kept. A repeat that does not balance gives no value. It never changes a pass or a fail.
 - **Worst thickness.** `python -m modules.m9_results.thickness runs/<run> runs/<other thickness>` takes the worse value of two runs. It solves nothing.
 
 An M9 approval covers all four. A changed file in either run, or a new mesh check, voids it.

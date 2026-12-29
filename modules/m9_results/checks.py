@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from core.probes import probes_of, read_probe
-from schemas.pipeline import Interface, M9ForceBalance, M9MeshChange, M9MeshCheck, M9MeshSize, M9PeakStress, M9StressPoint
+from schemas.pipeline import Interface, M9ForceBalance, M9MeshCase, M9MeshChange, M9MeshCheck, M9MeshSize, M9PeakStress, M9StressPoint
 
 # ECSS-E-ST-32-03C clause 5.5 and NASA CR-4675 section 3.4.3 ask that loads and reactions agree, and give no percentage.
 # This limit is ours. It is on the Sources page as m9.force_balance.
@@ -346,6 +346,19 @@ class CaseOutput:
         except NotCheckable as error:
             return M9ForceBalance(status="NOT_CHECKED", reason=str(error))
 
+    def checks(self, recorded: float | None, interfaces: list[Interface]) -> tuple[M9ForceBalance, M9PeakStress | None]:
+        """Force balance and peak stress, once the file is shown to hold the peak stress that was recorded.
+
+        The file is not tied to its record by hash, so a different peak means that it comes from another solve.
+        """
+        balance = self.balance()
+        if balance.status in {"BALANCED", "UNBALANCED"} and recorded is not None:
+            found = float(von_mises(self.stresses).max())
+            if abs(found - recorded) > max(0.01, 1e-3 * abs(recorded)):
+                return M9ForceBalance(status="NOT_CHECKED", reason=f"The saved output file peaks at {found:.3f} MPa and the record at "
+                                                                   f"{recorded:.3f} MPa, so they are not from the same solve."), None
+        return balance, self.peak_stress(interfaces)
+
     def bolt(self, interface: Interface) -> tuple[np.ndarray, np.ndarray]:
         """Centre and axis of one bolt clamp. The axis is square to the flat face that the clamp grips."""
         centre = self.deck.centres.get(f"{interface.set_name}_COUPLED")
@@ -393,19 +406,37 @@ def mesh_files(run: Path) -> list[Path]:
     return sorted((run / "mesh_check").glob("*.json"))
 
 
-def mesh_check(run: Path, plan: dict, values: list[tuple[str, dict[str, float]]], nodes: int | None) -> M9MeshCheck:
-    """What a repeat on another mesh changed. It never changes a pass or a fail."""
+def meets(value: float, operator: str, limit: float) -> bool:
+    return {"<": value < limit, "<=": value <= limit, ">": value > limit, ">=": value >= limit}[operator]
+
+
+def mesh_check(run: Path, plan: dict, values: list[tuple[str, dict[str, float]]], nodes: int | None, *,
+               concept: str | None = None, interfaces: list[Interface] = ()) -> M9MeshCheck:
+    """What a repeat on another mesh changed. It never changes a pass or a fail.
+
+    With ``concept`` the kept solver output of each repeat is checked too. A repeat whose forces do not balance gives no value.
+    """
     cases = {case["dvp_id"]: case for case in plan.get("cae_load_cases", [])}
     sizes = []
     for path in mesh_files(run):
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
-            changes = []
+            changes, checked = [], []
+            meshes: dict = {}
             for dvp_id, normal in values:
                 case = cases[dvp_id]
                 other = saved["cases"].get(case["load_case_id"]) or {}
                 if not other.get("completed"):
                     continue
+                if concept:
+                    stem = path.with_suffix("") / f"{concept}_{case['load_case_id']}"
+                    output = CaseOutput(stem.with_name(stem.name + ".inp"), stem.with_name(stem.name + ".dat"), case, meshes)
+                    balance, peak = output.checks(other.get("max_von_mises_MPa"), interfaces)
+                    checked.append(M9MeshCase(dvp_id=dvp_id, force_balance=balance,
+                                              peak_stress=None if balance.status == "NOT_APPLICABLE" else peak))
+                    if balance.status == "UNBALANCED":
+                        continue
+                limits = {item["metric"]: item for item in case.get("acceptance_checks") or []}
                 for probe in probes_of(case):
                     value = read_probe(probe, frequencies_hz=other.get("frequencies_hz") or [],
                                        displacement_mm=other.get("displacement_mm"), force_vector_N=case.get("force_vector_N"),
@@ -413,13 +444,19 @@ def mesh_check(run: Path, plan: dict, values: list[tuple[str, dict[str, float]]]
                     before = normal.get(probe.name)
                     if value is None or not before:
                         continue
-                    changes.append(M9MeshChange(dvp_id=dvp_id, metric=probe.name, unit=probe.unit, normal_mesh=before,
-                                                other_mesh=value, change_percent=round(100.0 * (value / before - 1.0), 3)))
+                    check = limits.get(probe.name)
+                    judged = {"operator": check["operator"], "limit": check["limit"],
+                              "meets_limit": meets(value, check["operator"], check["limit"])} if check else {}
+                    changes.append(M9MeshChange(dvp_id=dvp_id, metric=probe.name, unit=probe.unit, normal_mesh=before, other_mesh=value,
+                                                change_percent=round(100.0 * (value / before - 1.0), 3), **judged))
             sizes.append(M9MeshSize(file=path.relative_to(run).as_posix(), sha256=sha256(path), size_mm=saved["size_mm"],
-                                    nodes=saved["nodes"], finer=bool(nodes and saved["nodes"] > nodes), changes=changes))
+                                    nodes=saved["nodes"], finer=bool(nodes and saved["nodes"] > nodes), changes=changes, cases=checked))
         except (KeyError, TypeError, ValueError, OSError):
             sizes.append(M9MeshSize(file=path.relative_to(run).as_posix(), sha256=sha256(path), note="This file cannot be read."))
     if any(item.finer and item.changes for item in sizes):
-        return M9MeshCheck(status="RUN", sizes=sizes, message="Finer mesh run. The change of each value is listed. It does not "
-                                                              "change a pass or a fail, and the file is not tied to the deck by hash.")
+        outside = [f"{change.dvp_id} {change.metric}" for item in sizes if item.finer for change in item.changes
+                   if change.meets_limit is False]
+        return M9MeshCheck(status="RUN", sizes=sizes, message=(
+            "Finer mesh run. The change of each value is listed. It does not change a pass or a fail, and the file is not tied to "
+            "the deck by hash." + (f" On the finer mesh this value is outside its limit: {', '.join(outside)}." if outside else "")))
     return M9MeshCheck(status="NOT_RUN", sizes=sizes, message="Finer mesh not run.")

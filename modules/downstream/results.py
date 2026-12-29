@@ -6,7 +6,8 @@ from pathlib import Path
 
 from modules.m7_dvp.evidence import read_plan, solve_and_record
 from modules.m9_results.assess import assess_run, balance_text, peak_text
-from modules.m9_results.thickness import refresh
+from modules.m9_results.thickness import finer_text, refresh
+from schemas.pipeline import M9WorstValue
 from .common import folder, read, save_report
 
 
@@ -101,20 +102,26 @@ def _extra_html(assessment, worst):
     if worst['status'] == 'COMPARED':
         names = [f"{part['run_id']} ({part['thickness_mm']:g} mm)" for part in worst['runs']]
         html += '<p>From ' + escape(' and '.join(names)) + '</p>'
-        html += _rows(('Case', 'Value', 'Worst', 'Sheet, mm', 'Limit', 'Result', 'Note'), [
+        html += _rows(('Case', 'Value', 'Worst', 'Sheet, mm', 'Limit', 'Result', 'Finer mesh, for information', 'Note'), [
             (item['dvp_id'], item['metric'], 'no value' if item['value'] is None else f"{item['value']:.4g} {item['unit']}",
              item['thickness_mm'] or '', f"{item['operator']} {item['limit']:g} {item['unit']}",
-             item['status'] + (' (screening only)' if item['screening_only'] else ''), item['reason'])
+             item['status'] + (' (screening only)' if item['screening_only'] else ''),
+             finer_text(M9WorstValue.model_validate(item)) or 'not run', item['reason'])
             for item in worst['criteria']])
     else:
         html += '<p>' + escape(worst['reason']) + '</p>'
     if assessment.mesh_check:
         html += '<h2>Mesh check</h2><p>' + escape(assessment.mesh_check.message) + '</p>'
         rows = [(f'{size.size_mm:g} mm' if size.size_mm else size.file, item.dvp_id, item.metric, f'{item.normal_mesh:.4g}',
-                 f'{item.other_mesh:.4g} {item.unit}', f'{item.change_percent:+.2f}%')
+                 f'{item.other_mesh:.4g} {item.unit}', f'{item.change_percent:+.2f}%',
+                  '' if item.limit is None else f"{item.operator} {item.limit:g}, {'met' if item.meets_limit else 'OUTSIDE ITS LIMIT'}")
                 for size in assessment.mesh_check.sizes for item in size.changes]
         if rows:
-            html += _rows(('Mesh', 'Case', 'Value', 'Normal mesh', 'This mesh', 'Change'), rows)
+            html += _rows(('Mesh', 'Case', 'Value', 'Normal mesh', 'This mesh', 'Change', 'Limit'), rows)
+        checked = [(f'{size.size_mm:g} mm', item.dvp_id, balance_text(item.force_balance), peak_text(item.peak_stress))
+                   for size in assessment.mesh_check.sizes for item in size.cases if item.force_balance.status != 'NOT_APPLICABLE']
+        if checked:
+            html += _rows(('Mesh', 'Case', 'Force balance', 'Highest stress'), checked)
     return html
 
 

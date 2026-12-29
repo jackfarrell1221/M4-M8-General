@@ -27,7 +27,7 @@ from modules.m8_cae_prep.ccx_runner import (
 )
 from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, is_screening_case, read_deck_manifest
 from modules.m8_cae_prep.working_load import reviewed_assembly
-from modules.m9_results.checks import CaseOutput, mesh_check, von_mises
+from modules.m9_results.checks import CaseOutput, mesh_check
 from schemas.pipeline import AcceptanceCheck, M9CaseReport, M9CriterionResult, M9ForceBalance, M9PeakStress, M9Report
 from schemas.versions import M9_CASE_REPORT, VERIFICATION_EVIDENCE, check_schema, schema_tag
 
@@ -218,15 +218,8 @@ def _output_checks(run: Path, concept: str, activity: dict, record: dict, curren
         return M9ForceBalance(status="NOT_CHECKED", reason="The reviewed bolted assembly has contact and preload, which this "
                                                            "check does not cover."), None
     output = CaseOutput(run / "m8_cae" / f"{concept}_{activity['load_case_id']}.inp", output_file(run, record), activity, meshes)
-    balance = output.balance()
-    # The file is not tied to its record by hash, so it must at least hold the peak stress that the record reports.
-    recorded = (record.get("solver_result") or {}).get("max_von_mises_MPa")
-    if balance.status in {"BALANCED", "UNBALANCED"} and recorded is not None:
-        found = float(von_mises(output.stresses).max())
-        if abs(found - recorded) > max(0.01, 1e-3 * abs(recorded)):
-            return M9ForceBalance(status="NOT_CHECKED", reason=f"The saved output file peaks at {found:.3f} MPa and the record at "
-                                                               f"{recorded:.3f} MPa, so they are not from the same solve."), None
-    return balance, None if screening else output.peak_stress(interfaces)
+    balance, peak = output.checks((record.get("solver_result") or {}).get("max_von_mises_MPa"), [] if screening else interfaces)
+    return balance, None if screening else peak
 
 
 def assess_run(run: Path, *, write: bool = True, check_output: bool = True) -> M9Report:
@@ -298,7 +291,8 @@ def assess_run(run: Path, *, write: bool = True, check_output: bool = True) -> M
         run_id=run.name, concept_id=concept, created_at=datetime.now(timezone.utc), plan_sha256=digest,
         deck_manifest_sha256=(hashlib.sha256(manifest_path.read_bytes()).hexdigest() if manifest else None),
         summary=summary, cases=cases,
-        mesh_check=mesh_check(run, plan, [(case.dvp_id, case.numeric_results) for case in cases], nodes),
+        mesh_check=mesh_check(run, plan, [(case.dvp_id, case.numeric_results) for case in cases], nodes,
+                              concept=concept if check_output else None, interfaces=interfaces),
     )
     if write:
         path = run / REPORT_PATH
@@ -346,5 +340,10 @@ def format_report(report: M9Report) -> str:
         lines.append(f"  Mesh check: {report.mesh_check.message}")
         for size in report.mesh_check.sizes:
             lines += [f"    {size.size_mm:g} mm mesh, {item.dvp_id} {item.metric}: {item.normal_mesh:.4g} to "
-                      f"{item.other_mesh:.4g} {item.unit} ({item.change_percent:+.2f}%)" for item in size.changes]
+                      f"{item.other_mesh:.4g} {item.unit} ({item.change_percent:+.2f}%)"
+                      + (" OUTSIDE ITS LIMIT" if item.meets_limit is False else "") for item in size.changes]
+            for item in size.cases:
+                lines.append(f"    {size.size_mm:g} mm mesh, {item.dvp_id} force balance {balance_text(item.force_balance)}")
+                if item.peak_stress:
+                    lines.append(f"    {size.size_mm:g} mm mesh, {item.dvp_id} highest stress {peak_text(item.peak_stress)}")
     return "\n".join(lines)

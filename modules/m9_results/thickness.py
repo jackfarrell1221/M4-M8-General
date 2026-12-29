@@ -17,8 +17,8 @@ from pathlib import Path
 from core.project import run_project
 from modules.m7_dvp.evidence import read_plan
 from modules.m9_results.assess import REPORT_PATH, assess_run
-from modules.m9_results.checks import sha256
-from schemas.pipeline import M9Report, M9ThicknessRun, M9WorstThickness, M9WorstValue
+from modules.m9_results.checks import meets, sha256
+from schemas.pipeline import M9FinerWorst, M9Report, M9ThicknessRun, M9WorstThickness, M9WorstValue
 from schemas.versions import M9_WORST_THICKNESS, schema_tag
 
 WORST_PATH = Path("m9_results") / "worst_thickness.json"
@@ -77,6 +77,15 @@ def _values(run: Path, report: M9Report) -> dict[tuple[str, str], tuple[float | 
     return found
 
 
+def _finer(report: M9Report) -> dict[tuple[str, str], tuple[float, float]]:
+    """Mesh size and value of each criterion on the finest mesh that was tried."""
+    found = {}
+    for size in sorted((s for s in (report.mesh_check.sizes if report.mesh_check else []) if s.finer and s.size_mm),
+                       key=lambda s: -s.size_mm):
+        found.update({(item.dvp_id, item.metric): (size.size_mm, item.other_mesh) for item in size.changes})
+    return found
+
+
 def combine(run: Path, other: Path, *, write: bool = True) -> M9WorstThickness:
     """The worse value of each criterion over two runs of the same concept."""
     pair = [(path, *_read(path)) for path in (run, other)]
@@ -96,6 +105,7 @@ def combine(run: Path, other: Path, *, write: bool = True) -> M9WorstThickness:
         raise NotComparable("The two runs were not judged against the same checks and limits.")
 
     found = [_values(path, report) for path, report, _ in pair]
+    finer = [_finer(report) for _, report, _ in pair]
     labels = [f"{sheet:g} mm" for sheet in sheets]
     criteria = []
     for key, (operator, limit, unit, screening) in limits[0].items():
@@ -111,8 +121,13 @@ def combine(run: Path, other: Path, *, write: bool = True) -> M9WorstThickness:
             index = (max if operator in {"<", "<="} else min)((0, 1), key=lambda i: sides[i][0])
             value, sheet = sides[index][0], sheets[index]
             status = "FAIL" if any(side[1] == "FAIL" for side in sides) else "PASS"
+        repeats, beside = [values.get(key) for values in finer], None
+        if value is not None and all(repeats) and repeats[0][0] == repeats[1][0]:
+            index = (max if operator in {"<", "<="} else min)((0, 1), key=lambda i: repeats[i][1])
+            beside = M9FinerWorst(size_mm=repeats[index][0], value=repeats[index][1], thickness_mm=sheets[index],
+                                  meets_limit=meets(repeats[index][1], operator, limit))
         criteria.append(M9WorstValue(
-            dvp_id=key[0], metric=key[1], operator=operator, limit=limit, unit=unit, status=status, value=value,
+            finer_mesh=beside, dvp_id=key[0], metric=key[1], operator=operator, limit=limit, unit=unit, status=status, value=value,
             thickness_mm=sheet, values={label: side[0] for label, side in zip(labels, sides)}, screening_only=screening,
             reason="; ".join(missing)))
     masses = [float(metadata["mass_g"]) for _, _, metadata in pair]
@@ -194,12 +209,23 @@ def refresh(run: Path) -> dict:
         return {"status": "NOT_COMPARED", "reason": str(error)}
 
 
+def finer_text(item: M9WorstValue) -> str:
+    """The worse value on the finer mesh in a few words."""
+    finer = item.finer_mesh
+    if finer is None:
+        return ""
+    return (f"{finer.value:.4g} {item.unit} at {finer.thickness_mm:g} mm sheet on the {finer.size_mm:g} mm mesh"
+            + ("" if finer.meets_limit else ", OUTSIDE ITS LIMIT"))
+
+
 def format_worst(result: M9WorstThickness) -> str:
     names = " and ".join(f"{part.run_id} ({part.thickness_mm:g} mm)" for part in result.runs)
     lines = [f"Worst thickness for {result.concept_id}, from {names}"]
     for item in result.criteria:
         value = "no value" if item.value is None else f"{item.value:.2f} at {item.thickness_mm:g} mm sheet"
         note = f" ({item.reason})" if item.reason else ""
+        if item.finer_mesh:
+            note += f"; {finer_text(item)}"
         lines.append(f"  {item.dvp_id:<15} {item.metric:<26} {value:<26} {item.operator} {item.limit:g} {item.unit}: "
                      f"{item.status}{' [screening]' if item.screening_only else ''}{note}")
     return "\n".join(lines)

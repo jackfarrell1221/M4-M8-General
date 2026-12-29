@@ -41,8 +41,8 @@ Only four formats carry a version number. "None" means the file has no version f
 | `m8_cae/mesh_report.json`, `preflight_report.json` | None | Same fields |
 | `m8_cae/<concept>_<case>.inp`, `_mesh.inp`, `_sets.inp` | None | Same 8 cases and node-set names, plus sets for the two locating features |
 | `verification_evidence/<id>.json` | 1.0.0 | `execution` lists solver settings changed for a faster solve. `<id>.inp` is the deck as solved |
-| `m9_results/m9_report.json` | **1.1.0**, was 1.0.0 | Adds the optional `force_balance`, `peak_stress` and `mesh_check`. A case whose forces do not balance is now NOT_EVALUATED |
-| `m9_results/worst_thickness.json` | 1.0.0, new | The worse value of two runs at two sheet thicknesses, with the hash of every file used |
+| `m9_results/m9_report.json` | **1.2.0**, was 1.0.0 | Adds the optional `force_balance`, `peak_stress` and `mesh_check`. The mesh check lists each value against its limit and holds the finer mesh to the same force balance. A case whose forces do not balance is now NOT_EVALUATED |
+| `m9_results/worst_thickness.json` | 1.1.0, new | The worse value of two runs at two sheet thicknesses, with the hash of every file used, and the finer-mesh value beside it when both runs have one |
 
 Two inputs also changed, so do not compare C7b with old C5 results as if only the shape differed. The clamp radius is 10 mm, was 12 mm. The LC4 load is 9,928 N in X and 10,296 N in Z, was 9,192 N in each, because it now includes the seat's weight.
 

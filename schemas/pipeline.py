@@ -343,6 +343,16 @@ class M9MeshChange(BaseModel):
     normal_mesh: float
     other_mesh: float
     change_percent: float
+    operator: str | None = None                          # added in 1.2.0, with limit and meets_limit
+    limit: float | None = None
+    meets_limit: bool | None = None                      # for reading only; the outcome comes from the normal mesh
+
+
+class M9MeshCase(BaseModel):
+    """The checks of the solver output of one case on another mesh. Added in 1.2.0."""
+    dvp_id: str
+    force_balance: M9ForceBalance
+    peak_stress: M9PeakStress | None = None
 
 
 class M9MeshSize(BaseModel):
@@ -352,6 +362,7 @@ class M9MeshSize(BaseModel):
     nodes: int | None = None
     finer: bool = False
     changes: list[M9MeshChange] = Field(default_factory=list)
+    cases: list[M9MeshCase] = Field(default_factory=list)    # added in 1.2.0
     note: str = ""
 
 
@@ -385,7 +396,7 @@ class M9CaseReport(BaseModel):
 class M9Report(BaseModel):
     """M9 output contract: criterion-level status for every planned CAE case."""
     schema_name: Literal["vaiper.m9_case_report"] = "vaiper.m9_case_report"
-    schema_version: str = "1.1.0"
+    schema_version: str = "1.2.0"
     run_id: str
     concept_id: str | None
     created_at: datetime
@@ -406,6 +417,14 @@ class M9ThicknessRun(BaseModel):
     files: dict[str, str]
 
 
+class M9FinerWorst(BaseModel):
+    """The worse of the two thicknesses on the finer mesh. It stands beside the result and never replaces it."""
+    size_mm: float
+    value: float
+    thickness_mm: float
+    meets_limit: bool
+
+
 class M9WorstValue(BaseModel):
     """The worse of two thicknesses for one criterion. It passes only when both do."""
     dvp_id: str
@@ -419,12 +438,13 @@ class M9WorstValue(BaseModel):
     values: dict[str, float | None] = Field(default_factory=dict)
     screening_only: bool = False
     reason: str = ""
+    finer_mesh: M9FinerWorst | None = None               # added in 1.1.0
 
 
 class M9WorstThickness(BaseModel):
     """Two solved runs of one concept at two sheet thicknesses, read together."""
     schema_name: Literal["vaiper.m9_worst_thickness"] = "vaiper.m9_worst_thickness"
-    schema_version: str = "1.0.0"
+    schema_version: str = "1.1.0"
     concept_id: str
     created_at: datetime
     runs: list[M9ThicknessRun]

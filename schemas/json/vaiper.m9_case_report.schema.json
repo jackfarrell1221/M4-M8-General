@@ -344,6 +344,35 @@
       "title": "M9ForceBalance",
       "type": "object"
     },
+    "M9MeshCase": {
+      "description": "The checks of the solver output of one case on another mesh. Added in 1.2.0.",
+      "properties": {
+        "dvp_id": {
+          "title": "Dvp Id",
+          "type": "string"
+        },
+        "force_balance": {
+          "$ref": "#/$defs/M9ForceBalance"
+        },
+        "peak_stress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/M9PeakStress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "dvp_id",
+        "force_balance"
+      ],
+      "title": "M9MeshCase",
+      "type": "object"
+    },
     "M9MeshChange": {
       "properties": {
         "change_percent": {
@@ -354,6 +383,30 @@
           "title": "Dvp Id",
           "type": "string"
         },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "meets_limit": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Meets Limit"
+        },
         "metric": {
           "title": "Metric",
           "type": "string"
@@ -361,6 +414,18 @@
         "normal_mesh": {
           "title": "Normal Mesh",
           "type": "number"
+        },
+        "operator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operator"
         },
         "other_mesh": {
           "title": "Other Mesh",
@@ -414,6 +479,13 @@
     },
     "M9MeshSize": {
       "properties": {
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/M9MeshCase"
+          },
+          "title": "Cases",
+          "type": "array"
+        },
         "changes": {
           "items": {
             "$ref": "#/$defs/M9MeshChange"
@@ -550,7 +622,7 @@
       "type": "object"
     }
   },
-  "$id": "vaiper.m9_case_report/1.1.0",
+  "$id": "vaiper.m9_case_report/1.2.0",
   "description": "M9 output contract: criterion-level status for every planned CAE case.",
   "properties": {
     "cases": {
@@ -614,7 +686,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.1.0",
+      "default": "1.2.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -634,6 +706,6 @@
     "summary",
     "cases"
   ],
-  "title": "vaiper.m9_case_report 1.1.0",
+  "title": "vaiper.m9_case_report 1.2.0",
   "type": "object"
 }
