@@ -35,7 +35,16 @@ The bar under the header opens each stage from M4 to M8, and **Sources** lists w
 
 ## Where the project stands
 
-**The main concept is C10r since 30 December 2026: C10, the foot folded from one sheet, turned round.** It rests on three assumptions that are not from the RFQ: the car's floor bolts allow the turn, the belt pulls at 60 degrees, and a stiff 24 mm washer sits at the floor bolt. It passes the quick M5 screen, but none of its CalculiX cases are solved. See section 33 of the [handoff](docs/general/HANDOFF.md). The results below are for C10 as drawn, not for C10r.
+**The main concept is C10r since 30 December 2026: C10, the foot folded from one sheet, turned round.** It rests on three assumptions that are not from the RFQ: the car's floor bolts allow the turn, the belt pulls at 60 degrees, and a stiff 24 mm washer sits at the floor bolt. Its stiffness, first mode and working load are solved in CalculiX and are inside the limits. Its crash and belt cases are solved in 2.85 mm sheet with someone else's steel test, so they are indicative and never a pass. See sections 33 and 34 of the [handoff](docs/general/HANDOFF.md).
+
+| Check, CalculiX | C10r, 2.85 mm | C10r, 3.2 mm | Limit |
+|---|---|---|---|
+| First mode (single-foot screen) | 23.7 Hz | 27.0 Hz | at least 20 |
+| Vertical stiffness | 10.0 kN/mm | 12.8 kN/mm | at least 5 |
+| Fore-aft stiffness | 6.1 kN/mm | 7.9 kN/mm | at least 2 |
+| Mass | 233 g | 261 g | at most 300 |
+
+The results below are for C10 as drawn, not for C10r.
 
 **C10 as drawn** was the main concept before. Its stiffness, first mode and working load are solved in CalculiX and are inside the limits. Its crash screening cases are not run. Two things are open: its bolt holes have to be pierced after bending, which the toolmaker has not agreed to, and the floor bolt has to clamp two layers of sheet. If it does not, the first mode falls to 4.5 Hz.
 

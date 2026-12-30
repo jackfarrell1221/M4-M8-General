@@ -966,12 +966,46 @@ They are in `concept_assumptions` in `project.yaml`, and are shown in M4's notes
 
 **The gain in stiffness comes from the washer, not from the turn.** With the 10 mm clamp, the turned foot is slightly less stiff than C10 as drawn.
 
-**M9 to M13, no solves** (`runs/c10r-main` at 3.2 mm, `runs/c10r-main-thin` at 2.85 mm)
+**M9 to M13, before any solve** (`runs/c10r-main` at 3.2 mm, `runs/c10r-main-thin` at 2.85 mm). Section 34 has the solves.
 
-- M9 shows all 8 cases as not run. No result of C10 was carried over.
+- M9 showed all 8 cases as not run. No result of C10 was carried over.
 - M11: 31 rule checks pass and 3 fail. The 3 are the open deviation.
 - M12: the 32 mm tool does not fit at the floor bolt, where 26.8 mm is clear (`SRB-ASM-003`). A 24 mm washer leaves 1.4 mm on each side. The locator pattern does not fit turned or mirrored.
 - M13: the floor hole passes. The track hole fails if it is pierced before bending. Piercing after bending is proposed, and not validated.
 - M10: all 40 trial shapes were built. The lightest checked shape is 227.1 g at 2.85 mm sheet, and passes the quick screen also 0.35 mm thinner. It is a proposal on the same assumptions, not solved, and C10r stays as drawn.
 
 **How it is built.** `turned: true` in a sheet description turns the whole part. `Project.for_concept` gives one concept its own clamp radius, in M5, M7, M8, M9 and the later pages. No shared schema changed.
+
+## 34. C10r solved in CalculiX, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack approved 12 solves on 30 December 2026. All 12 finished, one after another, in 42 minutes. None failed or reached a limit. Power saving was off for the solver only. Runs: `c10r-main` (3.2 mm), `c10r-main-thin` (2.85 mm) and `c10r-published-steel-thin` (2.85 mm, the published steel test of section 30). Everything rests on the three assumptions of section 33.
+
+**Basic cases.** The status is the numeric check only. The bolt holes are still an open deviation.
+
+| | C10r, 2.85 mm | C10 as drawn, 2.85 mm | C10r, 3.2 mm | C10 as drawn, 3.2 mm | Limit | C10r status |
+|---|---|---|---|---|---|---|
+| First mode, one foot | 23.72 Hz | 21.12 Hz | 27.02 Hz | 24.28 Hz | at least 20 | Pass |
+| Vertical stiffness | 10.00 kN/mm | 6.89 kN/mm | 12.76 kN/mm | 9.06 kN/mm | at least 5 | Pass |
+| Fore-aft stiffness | 6.06 kN/mm | 4.04 kN/mm | 7.91 kN/mm | 5.42 kN/mm | at least 2 | Pass |
+| Highest working stress | 79.8 MPa | 101.9 MPa | 68.0 MPa | 95.2 MPa | below 355 | Pass |
+| Lasting bend after the working load | Not evaluated | Not evaluated | Not evaluated | Not evaluated | at most 0.1 mm | Open, elastic model |
+
+M9's force balance is inside its 1% limit for the six static cases.
+
+**Crash and belt cases, 2.85 mm, full load. INDICATIVE, screening only, never a pass.** They have no approved limit. The nearest C10 results are in thicker sheet, so the two columns are not a like-for-like comparison.
+
+| Case | C10r, 2.85 mm: highest stress | Largest plastic strain | Movement | Stays bent | C10 as drawn, 3.2 mm: stress, strain, stays bent |
+|---|---|---|---|---|---|
+| LC1 | 232 MPa | 0 | 0.026 mm | 0 mm | 358 MPa, 0.0066, 0.009 mm |
+| LC2 | 233 MPa | 0 | 0.026 mm | 0 mm | 358 MPa, 0.0066, 0.009 mm |
+| LC7 | 348 MPa | 0 | 0.039 mm | 0 mm | 371 MPa, 0.0165, 0.048 mm |
+| LC4, belt at 60 degrees, 1.0x | 459 MPa | 0.071 | 0.85 mm | 0.41 mm | steel data ran out at 26 to 28% of the load |
+
+- **LC4** stays inside the steel data, which ends at 0.1211. 7.1% of the part yields. The peak is in the top flange at the edge of the rigid track-bolt clamp, where stress is not reliable. The largest strain rises to 0.090 while it unloads. The what-if of section 32 gave 455 MPa, 0.066 and 0.86 mm, so the two agree.
+- **LC1, LC2 and LC7 look good partly because of the load direction.** By hand for LC1, the forward force tips the foot by about 38 N·m and the upward force by about 39 N·m the other way, so they nearly cancel. Another direction would load the foot more.
+- **LC7 has 7 MPa to spare** before the 355 MPa where the steel starts to yield. A small change could make it yield.
+- M9 does not check the force balance of these four, because the part moves too much for that check.
+
+**Reports.** M9 to M13 of `c10r-main` are made again from its own results and are current. M10 to M13 give the results of section 33. M9 is made for all three runs.
+
+**Open:** the three assumptions, the belt at 70 degrees, 1.2x at 60 degrees, a finer mesh of C10r, our own coupon test, the tool space at the floor bolt, and the toolmaker's agreement on the holes.
