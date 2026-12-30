@@ -891,7 +891,7 @@ Jack approved two more LC4 solves on 30 December 2026. **Both are screening only
 
 ## 32. C10 turned round in 2.85 mm sheet, 30 December 2026 (branch `combined-m4-m13`)
 
-Jack approved three more LC4 solves on 30 December 2026. **All are what-ifs: screening only, on published test data, and never a pass.** The approved LC4, C10's shape, the 10 mm clamp in `project.yaml`, the limits and the ratings did not change. `scripts/what_if_crash_case.py` makes them from the unsolved deck of `c10-published-steel-thin`. The foot is turned round and its top is free to tip.
+Jack approved four more LC4 solves on 30 December 2026. **All are what-ifs: screening only, on published test data, and never a pass.** The approved LC4, C10's shape, the 10 mm clamp in `project.yaml`, the limits and the ratings did not change. `scripts/what_if_crash_case.py` makes them from the unsolved deck of `c10-published-steel-thin`. The foot is turned round and its top is free to tip.
 
 The full load is 1.2 times the 13,000 N belt share at the angle plus this foot's share of the seat. So 83.3% of it is the normal load, 1.0x. The belt angle and the 1.2 are assumptions.
 
@@ -916,11 +916,24 @@ Values at the same loads:
 
 - **At 60 degrees** the thin foot reaches 1.0x inside the steel data. 1.2x is not shown. The result at 1.08x was cut off while being written, so 1.06x is the last one that can be read. The strain was rising about 0.01 for each 2% of load.
 - **At 70 degrees** it does not reach 1.0x. The wider washer raises the load at which the steel data runs out by about 16%, from about 0.70x to about 0.80x. It is not enough on its own.
-- The highest strain is always local and at the edge of the rigid floor clamp. It is on the lapped tab or under the pad. Stress at the edge of a rigid clamp is not reliable.
-- There is no lasting bend for any of them. The unloading step needs the full load first.
+- In the first three the highest strain is local and at the edge of the rigid floor clamp, on the lapped tab or under the pad. Stress at the edge of a rigid clamp is not reliable.
+- The first three have no lasting bend. The unloading step needs the full load first.
 - The washer is taken as perfectly stiff, and the car floor as holding the foot over the same 24 mm. Neither comes from the RFQ. The 12 mm ring stays on flat sheet, with 12.8 mm of flat on the pad and 12.2 mm on the tab. The mesh is the same file.
-- The reaction forces match the applied load within 0.01 N in all three.
-- **Solver speed.** Windows was probably saving power on CalculiX as a background program. In a slow spell it used about 0.8 of a processor core, and about 5 right after that saving was turned off for the process. This was one trial. The washer solve ran with it off, set by hand. The pipeline's own runner is not changed.
+- The reaction forces match the applied load within 0.01 N in all four.
+- **Solver speed.** Windows was probably saving power on CalculiX as a background program. In a slow spell it used about 0.8 of a processor core, and about 5 right after that saving was turned off for the process. This was one trial. Both washer solves ran with it off, set by hand. The pipeline's own runner is not changed.
+
+**The fourth solve: 60 degrees with the 24 mm washer** (`runs/c10-lc4-turned-thin-60-w24`, 1,797 s). The solver reached all of the 1.2x load and unloaded. The plastic strain passed the curve's end (0.1211) between 1.18x and 1.20x, in one element. So 1.0x is reached inside the steel data, and 1.2x is just outside it.
+
+| 60 degrees | 1.0x, 10 mm clamp | 1.0x, washer | 1.06x, 10 mm clamp | 1.06x, washer | 1.18x, washer | 1.20x, washer |
+|---|---|---|---|---|---|---|
+| Highest stress | 475 MPa | 455 MPa | 488 MPa | 465 MPa | 489 MPa | 494 MPa |
+| Largest plastic strain | 0.092 | 0.066 | 0.112 | 0.078 | 0.114 | 0.123 |
+| Part yielded | 12.5% | 7.2% | 16.1% | 9.6% | 16.6% | 18.2% |
+| Movement | 1.54 mm | 0.86 mm | 1.87 mm | 0.99 mm | 1.40 mm | 1.51 mm |
+| Moment about Y at the floor bolt | 42 N·m | 51 N·m | 40 N·m | 52 N·m | 52 N·m | 52 N·m |
+
+- With the washer, the highest strain is no longer at the floor bolt. It is in the top flange, 10.2 mm from the rail bolt's axis, at the edge of that bolt's 10 mm clamp. It is still local: 15 mm³ of 29,700 mm³ is above 0.05 at 1.18x.
+- After unloading from 1.20x, 1.02 mm stays bent and the largest strain is 0.143. Both come after the steel data ran out, so they are an indication only.
 
 **Open**
 
