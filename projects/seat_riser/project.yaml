@@ -318,15 +318,18 @@ concept_assumptions:
     module: M8
     name: Steel plate under the car floor
     value: >-
-      at least 3 mm thick and 50 mm wide, under the floor bolt
+      at least 75 x 75 mm and 4 mm thick, under the floor bolt
     chosen_by: *researched
     reason: >-
-      The clamp needs a floor that holds the foot over 24 mm, and bare floor sheet would not. Guides for seats in
-      modified vehicles ask for plates of 3 to 4 mm. This side belongs to the car maker (SRB-INT-012).
+      The clamp needs a floor that holds the foot over 24 mm, and bare floor sheet would not. The UK guide for changed
+      vehicles asks for this size where a single seat with its own belt anchorages is bolted straight to the floor.
+      This foot carries belt load too.
     open_risks: >-
-      The body engineer has not agreed, and the guides are not for this car. The UK guide asks for more, 75 x 75 x 4
-      mm, where a single seat with its own belt anchorages is bolted straight to the floor. The plate is not
-      modelled.
+      The car maker owns this side (SRB-INT-012), and the body engineer has not agreed. The guide is not for this car.
+      Centred on the bolt, the plate's edge at 37.5 mm runs across locating pin B, which sits 32.2 to 40.2 mm behind
+      the bolt, so the plate needs a hole, a notch or another place. The nut has to sit on or under the plate. The floor
+      thickness is not known, so neither the bolt length nor the space below the bolt tail (KOZ-08) can be checked. The
+      plate is not modelled.
   - concept: C10r_folded_box_3p2
     id: floor_bolt
     module: M8
@@ -364,8 +367,9 @@ concept_assumptions:
       The 32 mm tool touches the bend beside the bolt only in the lowest 2.2 mm above the tab. The washer lifts the tool
       over it. A washer of 2.5 mm or more is enough.
     open_risks: >-
-      No stock washer of this size was found, so it may have to be made. The bolt has to be 4 mm longer. The tool has only
-      0.25 mm to each wall when it is centred. The decks clamp the same 24 mm and do not hold the washer itself.
+      No stock washer of this size was found, so it may have to be made. The bolt has to be 4 mm longer for the
+      washer, and longer again for the plate under the floor. The tool has only 0.25 mm to each wall when it is
+      centred. The decks clamp the same 24 mm and do not hold the washer itself.
     washer: {floor: {width_mm: 24.0, thickness_mm: 4.0}}
 # baseline/c5, baseline/c6 and baseline/general were saved on 22 December 2026 with these inputs.
 # A rebuild with them checks the software. It is not a result for the present design.

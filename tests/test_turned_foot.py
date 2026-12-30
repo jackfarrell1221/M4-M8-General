@@ -116,6 +116,18 @@ class TurnedFootTests(unittest.TestCase):
         self.assertIn("no limit, no pass and no status", guide.value)
         self.assertAlmostEqual(0.7 * np.log(1.23), 0.145, places=3)
 
+    def test_the_floor_plate_runs_across_a_locating_pin(self):
+        """Centred on the bolt, the assumed 75 mm plate ends inside pin B and before pin C. The record has to say so."""
+        plate = next(item for item in self.project.assumptions_of(TURNED) if item.id == "floor_plate")
+        self.assertIn("75 x 75 mm and 4 mm thick", plate.value)
+        self.assertIn("across locating pin B", plate.open_risks)
+        features = {item.tag: item for item in self.parts[TURNED].features()}
+        bolt = features["floor_mount_hole"].position_mm[0]
+        near, far = (sorted(bolt - features[tag].position_mm[0] + side * 4.0 for side in (-1, 1))
+                     for tag in ("locating_hole_B", "locating_slot_C"))
+        self.assertTrue(near[0] < 37.5 < near[1])
+        self.assertGreater(far[0], 37.5)
+
     def tool(self, thickness=None, width=24.0, name=TURNED, sheet=3.2):
         foot = self.feet[name] if sheet == 3.2 else at_thickness(self.project, self.feet[name], sheet)
         part = SheetPart(self.project.family.sheets[foot.template_name], foot)

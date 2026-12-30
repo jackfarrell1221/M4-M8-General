@@ -1051,14 +1051,13 @@ Jack asked for the open questions to be researched and then assumed, and agreed 
 | Plastic strain guide | 0.145, **record only** | See below |
 | Steel | 355 MPa and the scaled published curve kept. Real sheet: 369 to 392 MPa | Our own coupon test, SRB-MAT-003 |
 | Bolt holes | Pierced after bending within +/-0.13 mm | The toolmaker has not agreed. Locating +/-0.10 mm has no source |
-| Car floor | Steel plate at least 3 mm thick and 50 mm wide under it, on the car maker's side (SRB-INT-012) | The body engineer has not agreed. See below |
+| Car floor | Steel plate at least 75 x 75 mm and 4 mm thick under it, on the car maker's side (SRB-INT-012). It was 50 mm wide and 3 mm thick at first, see section 37 | The body engineer has not agreed |
 | Floor bolt | DIN 6921 flange bolt on the 24 x 4 mm washer. By hand at 30 degrees, a plain hex head reaches only about 19 mm | No bolt is picked |
 | Price | 47 rupees, range 37 to 70 | No Indian quote. SRB-CST-002 stays open |
 
 The two bolt-hole records already existed, so they were extended (`m13.piercing` and C10r's hole-to-bend deviation in `basis.yaml`) and not repeated in `concept_assumptions`.
 
 - **The strain guide feeds nothing.** It is 0.7 x ln(1.23), from the 23% least stretch in EN 10149-2 for 3 mm and thicker. At 60 degrees and 1.2x the what-if run gave 0.123 under load and 0.143 after unloading, partly past the test data at 0.1211. With the 19% that holds below 3 mm it would be 0.122, and those runs are in 2.85 mm sheet. SRB-SAF-007 stays open.
-- **The floor plate may be too small.** The UK guide gives 50 x 50 x 3 mm under heavy-duty seat tracking. It asks for 75 x 75 x 4 mm where a single seat with its own belt anchorages is bolted straight to the floor. This foot carries belt load, so the larger plate may be the closer case.
 
 **Verified**
 
@@ -1080,3 +1079,25 @@ The two bolt-hole records already existed, so they were extended (`m13.piercing`
 - The rail model, the price and the washer spread are hand work outside the repository. Nobody has checked them.
 - Reports of the older runs of C10 now show as stale, because the study file changed. They were not made again.
 - Everything open in sections 34 and 35.
+
+## 37. Larger plate under the floor for C10r, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack approved a larger plate and the changes that follow from it. The plate under the car floor is now steel, at least 75 x 75 mm and 4 mm thick. **ASSUMPTION, not from the RFQ.** The UK guide asks for this size where a single seat with its own belt anchorages is bolted straight to the floor. Its 50 x 50 x 3 mm plate is for heavy-duty seat tracking.
+
+**Verified**
+
+- No model, solver file, check or price uses the plate. The floor is held rigid over 24 mm. The solver files of the three C10r runs were built again and are identical. C5 still matches.
+- The plates of one seat do not meet. The feet are 400 mm apart, so 325 mm is left between 75 mm plates. If turned feet bring two floor bolts 71 mm closer, 254 mm is left.
+- The tool space above the floor is unchanged, because the plate is below it.
+
+**What follows from it**
+
+- **The plate runs across locating pin B.** Centred on the bolt, its edge is 37.5 mm away, and the 8 mm pin sits 32.2 to 40.2 mm behind the bolt. A 50 mm plate missed it. Pin C starts at 46.2 mm and stays clear. The plate needs a hole, a notch or another place. The guide lets a plate be folded near a chassis member, but not cropped.
+- **The bolt gets longer.** What it clamps is the 4 mm washer, two layers of the foot, the floor and the 4 mm plate. That is 14.4 mm plus the floor in 3.2 mm sheet, and 13.7 mm plus the floor in 2.85 mm, if the nut sits under the plate. The nut then sits on the plate and not on the bare floor. `SRB-ASM-001` and M12 only say that the bolt goes into a nut in the floor.
+- The plate weighs about 0.18 kg. It is a car body part, so it is not in the 300 g limit or the 50 rupees.
+
+**Open, for the body engineer**
+
+- How the plate clears pin B, and what holds the pins.
+- The floor thickness, the nut and the bolt length. Without them the 10 mm below the bolt tail and the limit of 3 threads (KOZ-08) cannot be checked.
+- Whether a flat 75 x 75 mm area exists there, next to ribs, the tunnel and the other seat's plate. The distance between the two front seats is not known.
