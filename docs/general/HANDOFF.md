@@ -860,3 +860,31 @@ Jack approved one published tensile test of S355MC for C10's crash cases, labell
 - The force balance is `NOT_CHECKED` for LC1, LC2, LC4 and LC7, because the part moves too much for that check.
 - Not run: 2.85 mm sheet and a finer mesh with this steel. Strain at the bolt edge has not been shown to settle.
 - No fracture, weld, bolt preload or loading-speed effect is in these cases.
+
+## 31. Two what-if solves of C10's belt case, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack approved two more LC4 solves on 30 December 2026. **Both are screening only, on published test data, and never a pass.** The approved LC4, C10's shape, the limits and the ratings did not change. `scripts/what_if_crash_case.py` makes them from the saved LC4 deck of `c10-published-steel` and writes no evidence record. Each changes one thing.
+
+| | As drawn (section 30) | Rail stops tipping about Y | C10 turned round, top free |
+|---|---|---|---|
+| Folder in `runs/` | `c10-published-steel` | `c10-lc4-rail` | `c10-lc4-turned` |
+| Strain passes the curve's end (0.1211) | between 26% and 28% | between 44% and 46% | not reached at 100% |
+| Values below are at | 40% | 46% | 100% |
+| Highest stress | 493.8 MPa | 493.8 MPa | 464.9 MPa |
+| Largest plastic strain | 0.66 | 0.122 | 0.078 (0.098 after unloading) |
+| Part yielded | 32.5% | 17.7% | 5.4% |
+| Movement | 16.3 mm | 2.61 mm | 0.84 mm |
+| Stays bent | No value | No value | 0.36 mm |
+| Moment about Y at the floor bolt | | 196 N·m, and 172 N·m in the rail | 53 N·m |
+| Solve time | 90 min, stopped | 8 min 42 s, stopped by the strain rule | 18 min 39 s |
+
+- **Why turning helps.** The belt pulls forward and up. As drawn, both parts of the pull tip the foot the same way, about 814 N·m at full load. Turned round, they work against each other and leave about 64 N·m.
+- **It depends on the belt angle.** By hand, turned round, the moment is about 78 N·m at 50 degrees, 64 at 60 (the other way round) and 204 at 70. As drawn, the strain passed the curve's end at about 220 N·m. So 70 degrees may be close to the edge. It was not solved.
+- The peak strain of both is on the lapped tab, 10.4 mm from the floor-bolt axis, at the edge of the rigid 10 mm clamp. Turned round it is local: 0.4 mm³ is above 0.05. With the rail, yielding is general.
+- A perfectly stiff rail is the most help a rail could give, and it is not enough on its own.
+- The solver's reaction forces match the applied load within 0.01 N in both. M9's own force balance was not run on them.
+
+**Open**
+
+- Whether the turned foot fits the floor bolts, the rail and the space in the car. The track bolt would sit 35.5 mm ahead of the floor bolt, not behind it.
+- Turned round: LC1, LC2 and LC7, the belt at 50 and 70 degrees, 2.85 mm sheet and a finer mesh were not solved.
