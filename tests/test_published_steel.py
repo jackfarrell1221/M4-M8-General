@@ -127,7 +127,11 @@ class TestPublishedSteel(unittest.TestCase):
         mesh = self.run / "m8_cae"
         mesh.mkdir(exist_ok=True)
         (mesh / "mesh_report.json").write_text('{"concept_id":"C5"}', encoding="utf-8")
-        write_preflight_deck(mesh)
+        deck = write_preflight_deck(mesh)
+        curve = "".join(f"{stress},{strain}\n" for stress, strain in
+                        self.project.spec.material.published_curve.true_stress_MPa_plastic_strain)
+        deck.write_text(deck.read_text(encoding="utf-8").replace("*DENSITY", f"*PLASTIC\n{curve}*DENSITY"), encoding="utf-8")
+        (self.run / "run_manifest.json").write_text('{"project":{"id":"seat_riser","published_steel":true}}', encoding="utf-8")
         work = next(item for item in self.plan["cae_load_cases"] if item["dvp_id"] == "DVP-04-WORK")
         checks = [{**check, "value": 0.0 if check["unit"] == "mm" else 100.0, "status": status}
                   for check, status in zip(work["acceptance_checks"], statuses)]

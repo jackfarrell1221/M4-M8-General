@@ -183,8 +183,7 @@ class TestVerificationEvidence(unittest.TestCase):
         mesh = self.run / "m8_cae"
         mesh.mkdir()
         (mesh / "mesh_report.json").write_text('{"concept_id":"C5"}', encoding="utf-8")
-        deck = write_preflight_deck(mesh)
-        deck.write_text(deck.read_text(encoding="utf-8") + "\n*ELASTIC\n210000,0.3\n", encoding="utf-8")
+        write_preflight_deck(mesh)
         result = CcxRunResult(
             job_name="C5_PER_WORK", ccx_available=True, completed=True,
             material_status="UNVALIDATED", acceptance_status="EXPLORATORY_ONLY",

@@ -61,6 +61,7 @@ def generate_dfmea(
             linked_dvp_id=mode.linked_dvp_id,
         )
         for mode in listed if applies(mode, feature_kinds)
+        and (not mode.only_for or any(cid == name or cid.startswith(name + "_") for name in mode.only_for))
     ]
 
     if out_dir is not None:

@@ -200,6 +200,14 @@ screening:
     full_margin: 0.5
     order: [[modal], [mass], [stiffness], [stress]]     # most important first. Names in one group count the same
     decided_by: Jack Farrell, 23 December 2026
+  # A run repeats the checks in the thinnest sheet, and the mass in the thickest. ASSUMPTION, not from the RFQ: IS 1852:1985
+  # lets 3.2 mm sheet vary by 0.35 mm in the widest coils. The other thicknesses have no agreed value, so they are not checked.
+  sheet_ends:
+    requirement: SRB-MAT-008
+    plus_minus_mm: {3.2: 0.35}
+    added_mass_g: 9.0
+    added_mass_note: "The 9 g is an M10 weld nut from a stainless catalogue (ASSUMPTION). Coating is not included."
+  fatigue_cycle: {requirement: SRB-PER-002, vertical_N: assumptions.A13.vertical_N, fore_aft_N: assumptions.A13.fore_aft_N}
   method_note: Stress is a working-load estimate (PER_WORK). Stiffness and first mode are single-foot screens.
 
 workbench:
@@ -377,7 +385,19 @@ saved_reference:
   reference_concept: C5_gusseted_L_2p8
   clamp_radius_mm: {track: 12.0, floor: 12.0}
   leave_out_rules: [weld_nut_to_edge, relief_width, relief_depth]
-  leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14, DFMEA-15]
+  leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14, DFMEA-15, DFMEA-16, DFMEA-17]
+  modes:
+    DFMEA-03:
+      prevention_control: Symmetric {concept.template_name} geometry + stiffening gussets
+      starting_ratings:
+        occurrence: 4
+        detection: 7
+        occurrence_reason: Stiffening features address twist. Eccentric loading and the critical seat positions still
+          need verification.
+        detection_reason: A representative sled test checks track deformation and lock retention. The static sizing
+          case covers limited behavior.
+    DFMEA-08:
+      prevention_control: Automated KOZ-07 clearance check in dfm_check.py + edge radius >= 0.5 mm
   leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2, C8_side_plates_3p2, C9_side_plates_roomy_3p2,
                        C10_folded_box_3p2, C10r_folded_box_3p2]
   load_cases:

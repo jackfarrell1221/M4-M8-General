@@ -746,7 +746,7 @@ Jack asked for one version that holds our newest M4 to M8 and the M9 to M13 modu
 | M10 | (Changed in section 29.) Runs, but gives no optimum. The deviation for the hole-to-bend distance covers C10 as drawn, not new shapes, so every variant fails that rule. Extending it is Jack's decision |
 | M11 | 31 checks pass and 3 fail. All 3 are the known hole-to-bend deviation |
 | M12 | The mirror image does not fit. The 32 mm tool space at the floor bolt fails (see below) |
-| M13 | 56.9% of track holes are within 0.5 mm if the holes are pierced before bending. Section 29 adds piercing after bending |
+| M13 | (Corrected in section 38: 70.8%, not 56.9%.) 56.9% of track holes are within 0.5 mm if the holes are pierced before bending. Section 29 adds piercing after bending |
 
 **Open: tool space at C10's floor bolt (`SRB-ASM-003`).** The 32 mm by 100 mm tool cylinder is an assumed value in the RFQ (A22). It overlaps the bend beside the bolt by 14.9 cubic mm, up to 2.2 mm above the tab. The largest clear diameter at the tab is 26.8 mm. M4 does not find this, because it measures to the flat wall and not to the curve of the bend. No change to C10 is approved.
 
@@ -808,7 +808,7 @@ This is information only. CalculiX gave C10 about 0.3 Hz less than M5 does. With
 
 | Track bolt hole within 0.5 mm | Share | Status |
 |---|---|---|
-| Pierced before bending | 56.9% | Fail |
+| Pierced before bending | 70.8% (corrected in section 38, was 56.9%) | Fail |
 | Pierced after bending, locating and piercing ±0.10 mm | 100.00% | PROPOSED, meets the target |
 | Pierced after bending, piercing ±0.25 mm | 99.90% | PROPOSED, just misses the target |
 
@@ -1101,3 +1101,40 @@ Jack approved a larger plate and the changes that follow from it. The plate unde
 - How the plate clears pin B, and what holds the pins.
 - The floor thickness, the nut and the bolt length. Without them the 10 mm below the bolt tail and the limit of 3 threads (KOZ-08) cannot be checked.
 - Whether a flat 75 x 75 mm area exists there, next to ribs, the tunnel and the other seat's plate. The distance between the two front seats is not known.
+
+## 38. Fixes from the pipeline review, 30 December 2026 (branch `review-fixes`)
+
+The review of M4 to M13 found checks that were wrong or missing. Jack asked for the first batch of changes. No CalculiX solve was run, and no solved result changes.
+
+**Verified**
+
+- **M13 follows the right bends.** It used to pick the bends nearest to datum B. On a folded box that is the wrong side: it took the tab's bend instead of the side wall's. It now reads the bends from the sheet description. The track hole of C10 and C10r pierced before bending lands within 0.5 mm in 70.8% of samples, not 56.9%. It still fails. C8, whose bends were right, keeps its figures.
+- **M13 also checks the upper floor hole.** Pierced before bending, 58.6% land within 0.5 mm, which fails. The bolt would still pass both layers in 99.9% of samples (offset up to 0.79 mm in 99% of samples, with 1.03 mm of room). That figure is for information and does not include the floor nut.
+- **M8 compares each solver file with the test plan.** Load, direction, unloading, steel stiffness, density, yielding curve, carried mass and clamp size are read back from the file. A file with 25 N instead of 250 N used to pass, and now fails. All files of C10r (both thicknesses), C5, C7b, C8 and the equipment bracket pass.
+- **M5 checks both ends of the sheet tolerance by itself.** C10r at 2.85 mm: 23.8 Hz, 10.1 and 6.1 kN/mm, inside the limits. At 3.55 mm with a 9 g nut: 298.4 g against 300 g, before coating.
+- 638 tests, 0 failed, 4 skipped, 16 of them new. The small test deck shared by three older test files is now a complete one, because the stricter check refused it.
+- C5 matches its reference. The solver files of C10r are identical to before, so its solves stay valid.
+
+**ASSUMPTION, not from the RFQ**
+
+- 3.2 mm sheet varies by 0.35 mm (IS 1852:1985, widest coils), as in section 16. Other thicknesses have no agreed value, so a concept in them is not evaluated and does not pass.
+- The weld nut weighs 9 g, a stainless catalogue weight.
+
+**For information only, never a pass**
+
+- **Fatigue.** The repeated load of SRB-PER-002 swings the stress of C10r in 2.85 mm sheet by about +/-71 MPa at the worst spot of the coarse mesh, or +/-18 MPa if the fore-aft force pairs the other way with the vertical one. "In phase" does not say which. The review quoted only the 18 MPa. A 3 mm mesh gives +/-81 MPa for the worse case, so the figure is not settled. Cut edges, bends and clamp edges are not resolved.
+
+**Proposed, for Jack to review**
+
+| New risk, C10r only | Severity | Occurrence | Detection |
+|---|---|---|---|
+| DFMEA-16: the 24 x 4 mm floor washer is missing or a wrong one is fitted | 10 | 6 | 7 |
+| DFMEA-17: the floor bolt is too short or too long for the parts it clamps | 10 | 5 | 6 |
+
+DFMEA-03 no longer names gussets, DFMEA-08 names the tool check in M4 and M12, and DFMEA-15 gives the figures of both C10 and C10r. Their ratings are unchanged. The saved C5 reference keeps the old words.
+
+**Open**
+
+- Runs made before this section keep their old M5, M6 and M13 pages until they are made again. That needs no solve.
+- Not built from the review: the joint calculation, the misuse loads, and a real fatigue analysis.
+- The M9 to M13 team has not been told yet. The note is `docs/m9-m13-review-changes.md`.

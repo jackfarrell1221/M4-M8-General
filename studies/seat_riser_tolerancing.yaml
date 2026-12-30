@@ -36,6 +36,9 @@ post_forming_holes:
   # piercing +/-0.13 mm, https://ssgmfg.com/design-guides/metal-stamping. The locating error still has no source.
   - {concept: C10r_folded_box_3p2, tag: floor_mount_hole, operation: pierce_after_forming, case: "piercing ±0.13 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.0325, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.13 mm (SSG supplier guide)"}
   - {concept: C10r_folded_box_3p2, tag: track_mount_hole, operation: pierce_after_forming, case: "piercing ±0.13 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.0325, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.13 mm (SSG supplier guide)"}
+  # The upper of the two floor holes is pierced after bending too, by the same open deviation. Same proposal.
+  - {concept: C10_folded_box_3p2, tag: floor_tab_hole, operation: pierce_after_forming, case: "piercing ±0.13 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.0325, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.13 mm (SSG supplier guide)"}
+  - {concept: C10r_folded_box_3p2, tag: floor_tab_hole, operation: pierce_after_forming, case: "piercing ±0.13 mm", fixture_sigma_mm: 0.025, machining_sigma_mm: 0.0325, process_reference: "Assumed locating ±0.10 mm (no source) and piercing ±0.13 mm (SSG supplier guide)"}
 feet: 4                                   # SRB-INT-001, one foot at each corner
 floor_fastener:
   hole: floor_mount_hole

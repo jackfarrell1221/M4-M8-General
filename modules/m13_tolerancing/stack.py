@@ -59,10 +59,11 @@ def basic_dimensions(features, frame, tags) -> list[dict]:
 
 
 def bends_between(features, start: np.ndarray, target: np.ndarray) -> list:
-    """Bends that lie between datum B and a feature, nearest to B first.
+    """Bends that lie between datum B and a feature, nearest to B first. Only for a part that has no sheet description.
 
     A bend counts when it is nearer to B than the feature is, measured straight. This holds for open chains such as
-    L, Z and hat sections, where each flange lies further from B than the bend that carries it.
+    L, Z and hat sections, where each flange lies further from B than the bend that carries it. It does not hold for a
+    part that folds back on itself, so ``sheet_paths`` is used wherever the sheet is described.
     """
     bends = [f for f in features if f.kind == "bend"]
     reach = np.linalg.norm(target - start)
@@ -70,7 +71,35 @@ def bends_between(features, start: np.ndarray, target: np.ndarray) -> list:
     return sorted(inside, key=lambda b: np.linalg.norm(np.array(b.position_mm) - start))
 
 
-def hole_position_stack(features, frame, tags, tol: dict, cap: float, samples: int, rng) -> list[dict]:
+def sheet_paths(sheet, features, start: str) -> dict[str, list]:
+    """Bends that the sheet passes from the hole ``start`` to every other hole, nearest to ``start`` first.
+
+    Read from which panel hangs on which, so it also holds for a box that folds back on itself.
+    """
+    by_tag = {f.tag: f for f in features}
+
+    def to_root(panel: str) -> list[str]:
+        found = []
+        while panel is not None:
+            found.append(panel)
+            panel = sheet.panels[panel].joins
+        return found
+
+    panel_of = {hole.tag: hole.panel for hole in sheet.holes}
+    if start not in panel_of:
+        return {}
+    down, paths = to_root(panel_of[start]), {}
+    for tag, panel in panel_of.items():
+        up = to_root(panel)
+        if down[-1] != up[-1]:
+            continue                     # a separate welded plate: no bend path joins the two
+        # A panel stands for the bend at its start. The panels that both ways to the first panel share drop out.
+        crossed = [name for name in down if name not in up] + [name for name in reversed(up) if name not in down]
+        paths[tag] = [by_tag[sheet.panels[name].bend_tag or f"{name}_bend"] for name in crossed]
+    return paths
+
+
+def hole_position_stack(features, frame, tags, tol: dict, cap: float, samples: int, rng, paths: dict | None = None) -> list[dict]:
     """Position of each hole in the datum frame with bend scatter and the hole's own position spread."""
     by_tag = {f.tag: f for f in features}
     sigma_bend = math.radians(tol["bend_angle_deg"]) / cap
@@ -79,7 +108,7 @@ def hole_position_stack(features, frame, tags, tol: dict, cap: float, samples: i
     out = []
     for tag in tags:
         nominal = np.array(by_tag[tag].position_mm, dtype=float)
-        chain = bends_between(features, frame["origin"], nominal)
+        chain = paths[tag] if paths and tag in paths else bends_between(features, frame["origin"], nominal)
         moved = np.tile(nominal, (samples, 1))
         for bend in reversed(chain):  # the bend furthest from B first, so nearer bends carry it
             moved = _rotate(moved, np.array(bend.position_mm), np.array(bend.axis, dtype=float),
@@ -110,11 +139,34 @@ def hole_position_stack(features, frame, tags, tol: dict, cap: float, samples: i
     return out
 
 
-def coplanarity(features, frame, tag: str, tol: dict, cap: float, feet: int, samples: int, rng) -> dict:
+def lap_fit(features, paths: dict, hole: str, onto: str, tol: dict, cap: float, hole_dia_mm: float, bolt_dia_mm: float,
+            samples: int, rng) -> dict:
+    """How far two holes for one bolt miss each other when both are pierced before bending. For information only."""
+    by_tag = {f.tag: f for f in features}
+    sigma_bend, sigma_pos = math.radians(tol["bend_angle_deg"]) / cap, tol["hole_position_dia_mm"] / 2 / cap
+    turned = {b.tag: rng.normal(0.0, sigma_bend, samples) for tag in (hole, onto) for b in paths[tag]}   # one error per bend
+    places = []
+    for tag in (hole, onto):
+        nominal = np.array(by_tag[tag].position_mm, dtype=float)
+        moved = np.tile(nominal, (samples, 1))
+        for bend in reversed(paths[tag]):
+            moved = _rotate(moved, np.array(bend.position_mm), np.array(bend.axis, dtype=float), turned[bend.tag])
+        places.append(moved - nominal + rng.normal(0, sigma_pos, (samples, 3)))
+    axis = np.array(by_tag[onto].axis, dtype=float)
+    apart = places[0] - places[1]
+    offset = np.linalg.norm(apart - np.outer(apart @ axis, axis), axis=1)
+    room = hole_dia_mm - bolt_dia_mm
+    return {"hole": hole, "onto": onto, "status": "INFORMATION", "room_mm": round(room, 3),
+            "offset_p99_mm": round(float(np.quantile(offset, 0.99)), 3), "share_bolt_passes": round(float(np.mean(offset <= room)), 5),
+            "basis": "both holes pierced before bending, smallest hole and largest bolt; the floor nut is not included"}
+
+
+def coplanarity(features, frame, tag: str, tol: dict, cap: float, feet: int, samples: int, rng,
+                paths: dict | None = None) -> dict:
     """Height of the datum A face at a hole on each foot, from bend scatter; the spread over the feet."""
     by_tag = {f.tag: f for f in features}
     nominal = np.array(by_tag[tag].position_mm, dtype=float)
-    chain = bends_between(features, frame["origin"], nominal)
+    chain = paths[tag] if paths and tag in paths else bends_between(features, frame["origin"], nominal)
     sigma = math.radians(tol["bend_angle_deg"]) / cap
     heights = np.zeros((samples, feet))
     for foot in range(feet):
@@ -276,11 +328,22 @@ def run(run_dir: Path, spec_path: Path, *, concept_id: str | None = None, projec
     frame = datum_frame(features, meta["tagged_regions"], spec["datums"])
     tags = [spec["datums"]["C"]["feature"], *spec["positioned_holes"]]
     dims = basic_dimensions(features, frame, tags)
-    positions = hole_position_stack(features, frame, spec["positioned_holes"], tol, cap, spec["samples"], rng)
+    sheet = project.family.sheets.get(params.template_name)
+    paths = sheet_paths(sheet, features, spec["datums"]["B"]["feature"]) if sheet else {}
+    positions = hole_position_stack(features, frame, spec["positioned_holes"], tol, cap, spec["samples"], rng, paths)
     far_hole = next((p["feature"] for p in positions if p["bends_between"]), None)
-    coplanar = (coplanarity(features, frame, far_hole, tol, cap, spec["feet"], spec["samples"], rng)
+    coplanar = (coplanarity(features, frame, far_hole, tol, cap, spec["feet"], spec["samples"], rng, paths)
                 if far_hole and spec.get("feet") else None)
     fit = floor_fastener_fit(spec["floor_fastener"], tol, cap, spec["samples"], rng)
+    # A bolt through two layers needs both of its holes in place. Own random numbers, so the figures above keep theirs.
+    laps = [lap for lap in sheet.laps if lap.onto in spec["positioned_holes"] and {lap.hole, lap.onto} <= paths.keys()] if sheet else []
+    lap_rng, layers = np.random.default_rng([spec["seed"], 1]), []
+    for lap in laps:
+        if lap.hole not in spec["positioned_holes"]:
+            positions += hole_position_stack(features, frame, [lap.hole], tol, cap, spec["samples"], lap_rng, paths)
+        if lap.onto == spec["floor_fastener"]["hole"]:
+            layers.append(lap_fit(features, paths, lap.hole, lap.onto, tol, cap, spec["floor_fastener"]["hole_dia_mm"][0],
+                                  spec["floor_fastener"]["bolt_dia_mm"][1], spec["samples"], lap_rng))
     frames = gdt(spec["datums"], spec["positioned_holes"], tol, spec["sources"])
     sc = project.lookup(spec["special_characteristics"]) if spec.get("special_characteristics") else []
     step = run_dir / "m4_concepts" / f"{cid}.step"
@@ -307,11 +370,11 @@ def run(run_dir: Path, spec_path: Path, *, concept_id: str | None = None, projec
     requirements = [{"req_id": req, "module": "M13", "status": found[key][0], "evidence": found[key][1]}
                     for key, ids in spec.get("requirements", {}).items() if key in found for req in ids]
     report = {
-        "schema_name": "vaiper.m13_report", "schema_version": "0.1.0", "run": run_dir.name, "concept_id": cid,
+        "schema_name": "vaiper.m13_report", "schema_version": "0.2.0", "run": run_dir.name, "concept_id": cid,
         "tolerancing_file": str(spec_path).replace("\\", "/"),
         "datum_frame": {k: (v.round(4).tolist() if isinstance(v, np.ndarray) else v) for k, v in frame.items()},
         "gdt": frames, "basic_dimensions": dims, "hole_positions": positions, "coplanarity": coplanar,
-        "floor_fastener": fit, "files": files, "requirements": requirements,
+        "floor_fastener": fit, "layers_under_one_bolt": layers, "files": files, "requirements": requirements,
         "method": {"capability": f"tolerance band = ±{cap:g} standard deviations ({spec['capability'].get('source', '')})",
                    "samples": spec["samples"], "seed": spec["seed"]},
         "engineer_gate": {"status": "PENDING", "decision": "Release the drawing."},
@@ -328,7 +391,7 @@ def run(run_dir: Path, spec_path: Path, *, concept_id: str | None = None, projec
         proposals=[]
         for index,item in enumerate(operations):
             operation=PostFormingHole.model_validate(item)
-            if operation.tag not in spec['positioned_holes']:
+            if operation.tag not in {p['feature'] for p in positions}:
                 raise ValueError('Post-forming proposal must identify a positioned hole.')
             proposal=evaluate(operation,tol['hole_position_dia_mm'],spec['samples'],spec['seed']+index,
                               1-math.exp(-cap**2/2))

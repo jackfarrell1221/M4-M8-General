@@ -263,7 +263,7 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
             record.update(outcome="BLOCKED", working_load_readiness=readiness,
                           observed_result="Working-load verification is blocked. " + detail + readiness["assembly_required"])
             # Preserve the nominal constraint report for diagnosing runs lacking engineering inputs.
-            record["preflight"] = inspect_calculix_deck(mesh_dir / names[0], project=run_project(run))
+            record["preflight"] = inspect_calculix_deck(mesh_dir / names[0], project=run_project(run).for_concept(cid), case=activity)
             if record["preflight"]["status"] == "FAIL":
                 record["observed_result"] += " M8 preflight: " + " ".join(record["preflight"]["issues"])
             return _save(run, record)
@@ -272,7 +272,7 @@ def solve_and_record(run: Path, activity_id: str, *, allow_exploratory: bool = F
         record["working_load_assembly"] = assembly
         preflight = {"deck": ASSEMBLY_DECK, "status": "PASS", "issues": [], "inputs": assembly["files"]}
     else:
-        preflight = inspect_calculix_deck(mesh_dir / names[0], project=run_project(run))
+        preflight = inspect_calculix_deck(mesh_dir / names[0], project=run_project(run).for_concept(cid), case=activity)
     record["preflight"] = preflight
     if preflight["status"] == "FAIL":
         record.update(outcome="BLOCKED", observed_result="M8 preflight: " + " ".join(preflight["issues"]))

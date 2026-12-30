@@ -6,16 +6,19 @@ from modules.m8_cae_prep.preflight import current_preflight, inspect_calculix_de
 
 
 def write_preflight_deck(folder: Path) -> Path:
+    """The smallest deck that is well held and fits the working-load line of the plan."""
     deck = folder / "C5_PER_WORK.inp"
-    (folder / "C5_mesh.inp").write_text("*NODE\n1,0,0,0\n2,0,0,1\n3,0,1,0\n", encoding="utf-8")
+    (folder / "C5_mesh.inp").write_text("*NODE\n1,0,5,0\n2,0,5,1\n3,0,20,0\n4,20,0,0\n5,0,20,1\n6,20,0,1\n", encoding="utf-8")
     (folder / "C5_sets.inp").write_text("*NSET,NSET=NSET_FLOOR_COUPLED\n1\n"
-        "*NSET,NSET=NSET_TRACK_COUPLED\n2\n*NSET,NSET=PAD\n3\n", encoding="utf-8")
+        "*NSET,NSET=NSET_TRACK_COUPLED\n2\n*NSET,NSET=PAD\n3\n"
+        "*NSET,NSET=NSET_FLOOR_PAD_BOTTOM\n1,3,4\n*NSET,NSET=NSET_TRACK_FACE_DATUM_A\n2,5,6\n", encoding="utf-8")
     deck.write_text(
         "*INCLUDE,INPUT=C5_mesh.inp\n*INCLUDE,INPUT=C5_sets.inp\n*NODE\n"
         "101,0,0,0\n102,0,0,0\n201,0,0,1\n202,0,0,0\n"
         "*RIGID BODY,NSET=NSET_FLOOR_COUPLED,REF NODE=101,ROT NODE=102\n"
         "*RIGID BODY,NSET=NSET_TRACK_COUPLED,REF NODE=201,ROT NODE=202\n"
         "*BOUNDARY\n101,1,3,0\n102,1,3,0\nPAD,3,3,0\n"
+        "*MATERIAL,NAME=HSLA355\n*ELASTIC\n210000,0.3\n*DENSITY\n7.85e-9\n*SOLID SECTION,ELSET=EALL,MATERIAL=HSLA355\n"
         "*STEP\n*STATIC\n*CLOAD\n201,3,-250\n*END STEP\n"
         "*STEP\n*STATIC\n*CLOAD,OP=NEW\n201,3,0\n*END STEP\n",
         encoding="utf-8",

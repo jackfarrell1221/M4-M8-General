@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from core.project import Project, load_project
+from modules.m8_cae_prep.plan_check import plan_issues
 
 
 @dataclass
@@ -18,7 +19,7 @@ class Card:
     keyword: str
     options: dict[str, str]
     rows: list[list[str]] = field(default_factory=list)
-    nodes: set[int] = field(default_factory=set)
+    nodes: dict[int, tuple[float, ...]] = field(default_factory=dict)     # position of each node
 
 
 @dataclass
@@ -28,7 +29,8 @@ class Deck:
     errors: list[str] = field(default_factory=list)
 
 
-_DATA_CARDS = {"NSET", "EQUATION", "BOUNDARY", "CLOAD"}
+_PLAN_CARDS = {"MATERIAL", "ELASTIC", "DENSITY", "PLASTIC", "SOLID SECTION", "MASS"}     # read back against the plan
+_DATA_CARDS = {"NSET", "EQUATION", "BOUNDARY", "CLOAD"} | _PLAN_CARDS
 _MODEL_CARDS = _DATA_CARDS | {"NODE", "RIGID BODY", "STEP", "END STEP", "INCLUDE", "STATIC", "FREQUENCY"}
 _UNSUPPORTED_CONSTRAINTS = {"MPC", "TIE", "COUPLING", "KINEMATIC COUPLING", "DISTRIBUTING COUPLING"}
 
@@ -54,7 +56,7 @@ def _read_deck(path: Path, cache: dict[Path, Deck], *, reviewed_assembly: bool =
                     if keyword in _UNSUPPORTED_CONSTRAINTS and not (reviewed_assembly and keyword == "TIE"):
                         result.errors.append(f"{path.name}:{line_no}: *{keyword} is outside the checked template.")
                     current = None
-                    if keyword in _MODEL_CARDS or (reviewed_assembly and keyword in {"NODE PRINT", "PLASTIC"}):
+                    if keyword in _MODEL_CARDS or (reviewed_assembly and keyword == "NODE PRINT"):
                         options = {}
                         for parameter in parameters:
                             key, _, value = parameter.partition("=")
@@ -63,11 +65,12 @@ def _read_deck(path: Path, cache: dict[Path, Deck], *, reviewed_assembly: bool =
                         result.cards.append(current)
                     continue
                 if current and current.keyword == "NODE":
-                    node = int(line.split(",", 1)[0])
+                    number, *place = line.split(",")
+                    node = int(number)
                     if node in current.nodes:
                         result.errors.append(f"{path.name}:{line_no}: Duplicate node {node}.")
-                    current.nodes.add(node)
-                elif current and (current.keyword in _DATA_CARDS or current.keyword == "PLASTIC"):
+                    current.nodes[node] = tuple(float(value) for value in place[:3] if value.strip())
+                elif current and current.keyword in _DATA_CARDS:
                     current.rows.append([token.strip() for token in line.split(",")])
         result.inputs[path.name] = digest.hexdigest()
     except (OSError, ValueError) as exc:
@@ -78,8 +81,11 @@ def _read_deck(path: Path, cache: dict[Path, Deck], *, reviewed_assembly: bool =
 
 def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = None,
                          working_load: float | None = None, plastic_curve: list | None = None,
-                         project: Project | None = None) -> dict:
-    """Check declared constraints and references. This does not solve for model stability."""
+                         project: Project | None = None, case: dict | None = None) -> dict:
+    """Check declared constraints and references. This does not solve for model stability.
+
+    With ``case``, a line of the test plan, the load, steel, carried mass and clamp size must also be the planned ones.
+    """
     project = project or load_project()
     cache = {} if cache is None else cache
     cards, inputs, errors = [], {}, []
@@ -108,11 +114,11 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
         return {"deck": deck_path.name, "status": "FAIL", "issues": list(dict.fromkeys(errors)), "inputs": inputs,
                 "referenced_files": sorted(referenced)}
 
-    nodes: set[int] = set()
+    nodes: dict[int, tuple[float, ...]] = {}
     sets: dict[str, set[int]] = {}
     for card in cards:
         if card.keyword == "NODE":
-            if repeated := nodes & card.nodes:
+            if repeated := nodes.keys() & card.nodes.keys():
                 errors.append(f"Node IDs are defined more than once, including {min(repeated)}.")
             nodes.update(card.nodes)
             if name := card.options.get("NSET"):
@@ -144,7 +150,7 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
         found = {int(target)} if target.isdigit() else resolve_set(target.upper(), set())
         if not found:
             raise ValueError(f"Empty node set {target}.")
-        if missing := found - nodes:
+        if missing := found - nodes.keys():
             raise ValueError(f"{target} references undefined node {min(missing)}.")
         return found
 
@@ -186,7 +192,7 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
                 name = card.options["NSET"].upper()
                 members = targets(name)
                 ref, rot = (int(card.options[key]) for key in ("REF NODE", "ROT NODE"))
-                if len({ref, rot}) != 2 or not {ref, rot} <= nodes:
+                if len({ref, rot}) != 2 or not {ref, rot} <= nodes.keys():
                     raise ValueError(f"{name}: Missing or duplicate rigid-body reference/rotation nodes.")
                 if members & (coupled_nodes | reference_nodes | {ref, rot}) or {ref, rot} & (reference_nodes | coupled_nodes):
                     raise ValueError(f"{name}: Rigid bodies overlap or reuse reference nodes as dependent nodes.")
@@ -286,6 +292,12 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
             except ValueError as exc:
                 errors.append(f"{prefix}: {exc}")
 
+    if case is not None and not errors:
+        try:
+            errors.extend(plan_issues(case, project, cards, steps, rigid, nodes, set(sets) | set(set_rows), targets))
+        except (ValueError, KeyError, IndexError) as exc:
+            errors.append(f"The deck could not be compared with the plan: {exc}")
+
     if working_load is not None:
         loaded = project.interfaces("loaded")[0]
         names = tuple(f"{loaded.set_name}_{suffix}" for suffix in ("SEATED_REF", "REF", "UNLOAD_REF"))
@@ -320,13 +332,16 @@ def inspect_calculix_deck(deck_path: Path, *, cache: dict[Path, Deck] | None = N
 def run_m8_preflight(mesh_dir: Path, concept_id: str, cases: list[dict], project: Project | None = None) -> dict:
     """Check every planned deck against the actual files in the run."""
     cache: dict[Path, Deck] = {}
+    project = (project or load_project()).for_concept(concept_id)
     results = []
     fingerprints: dict[str, str | None] = {}
     for case in cases:
         name = f"{concept_id}_{case['load_case_id']}.inp"
         if Path(name).name != name:
             raise ValueError("Invalid deck filename in the saved verification plan.")
-        result = inspect_calculix_deck(mesh_dir / name, cache=cache, project=project)
+        # A line without an analysis type is not a line of a saved plan, so there is nothing to compare with.
+        result = inspect_calculix_deck(mesh_dir / name, cache=cache, project=project,
+                                       case=case if "analysis_type" in case else None)
         fingerprints.update(result["inputs"])
         results.append({"activity_id": case["dvp_id"], **result,
                         "checked_files": _deck_fingerprints(mesh_dir, concept_id, result, fingerprints)})

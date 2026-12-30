@@ -307,8 +307,8 @@ def reported_method(run,project,cfg):
     """Run the author's actual M13 study without changing its published method.
 
     The canonical module and study are vendored separately with their commit/source
-    attribution. This adapter deliberately does not relabel their fixed-frame,
-    distance-selected bend approximation as the explicit sheet-tree model above.
+    attribution. This adapter deliberately does not relabel their fixed-frame
+    bend approximation as the explicit sheet-tree model above.
     """
     from pathlib import Path
     from core.project import ROOT
@@ -331,7 +331,7 @@ def reported_method(run,project,cfg):
     if cp['status']!='PASS':items.append('Reported-method four-foot height spread is unevaluated or fails.')
     fit=original['floor_fastener']
     return {'status':'REVIEW_REQUIRED' if items else 'PASS','review_ready':not items,
-            'method':'Author M13 study, preserved: fixed nominal B/C/A frame; bends selected by distance from B; independent centred errors. This is a screening approximation, not fixture re-registration.',
+            'method':'Author M13 study, preserved: fixed nominal B/C/A frame; bends read from the sheet description, or by distance from B where a part has none; independent centred errors. This is a screening approximation, not fixture re-registration.',
             'source':'M4-M8-Pipeline-Revised branch m10-m13, commit 4aa683a, modules/m13_tolerancing/stack.py',
             'study_file':spec.relative_to(ROOT).as_posix(),'study_sha256':digest(spec),
             'samples':original['method']['samples'],'seed':original['method']['seed'],

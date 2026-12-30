@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
+import tempfile
 from pathlib import Path
 
 from core.project import Project, load_project
 from modules.m4_concepts.dfm_check import DfmCheckResult
+from modules.m4_concepts.templates import generate_concept
 from modules.m5_screening.coarse_fea import run_coarse_c3d10_fea
 from modules.m5_screening.scoring import criterion_points, margin_note, margin_points, margin_score, weighted_score
 from schemas.pipeline import (
@@ -22,8 +24,13 @@ def screen_concepts(
     concepts_with_dfm: list[tuple[ConceptArtifact, DfmCheckResult]],
     out_dir: Path,
     project: Project | None = None,
+    *,
+    sheet_ends: bool = False,
 ) -> ScreeningResult:
-    """Evaluate concepts across DFM, mass, and coarse structural metrics."""
+    """Evaluate concepts across DFM, mass, and coarse structural metrics.
+
+    With ``sheet_ends``, a concept must also hold in the thinnest sheet and stay under the mass limit in the thickest.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     project = project or load_project()
     setup, scoring = project.spec.screening, project.screening_model
@@ -65,6 +72,39 @@ def screen_concepts(
         values = {"stress": stress, "first_mode": mode, "stiffness_z": stiffness_z, "stiffness_x": stiffness_x}
         return {name: value if value is not None and math.isfinite(value) and value >= 0 else None
                 for name, value in values.items()}, method
+
+    ends = setup.sheet_ends if sheet_ends else None
+
+    def end_checks(artifact: ConceptArtifact, evaluated: bool) -> tuple[list[ScreeningCheck], list[str]]:
+        """The limits again in the thinnest sheet, and the mass in the thickest one with what is welded on."""
+        size = artifact.parameters.thickness_mm
+        tolerance, notes = ends.tolerance(size), []
+        thin, fatigue, mass = dict.fromkeys(groups), {}, None
+        if tolerance is None:
+            notes.append(f"{ends.requirement}: no thickness tolerance is given for {size:g} mm sheet, so the thinnest and thickest are not checked.")
+        else:
+            mass = artifact.mass_g * (size + tolerance) / size + ends.added_mass_g
+            notes.append(f"{ends.requirement}: the thickest sheet is taken as {size + tolerance:g} mm. The mass is the CAD mass scaled to it, "
+                         f"plus {ends.added_mass_g:g} g. {ends.added_mass_note}".rstrip())
+            if evaluated:
+                try:
+                    with tempfile.TemporaryDirectory() as folder:
+                        values = {**artifact.parameters.model_dump(), "thickness_mm": round(size - tolerance, 6)}
+                        built, _ = generate_concept(project.concept(values), Path(folder), project=project)
+                        stress, mode, stiffness_z, stiffness_x, _ = run_coarse_c3d10_fea(
+                            built, project, **({"fatigue": fatigue} if setup.fatigue_cycle else {}))
+                    thin = {"stress": stress, "first_mode": mode, "stiffness_z": stiffness_z, "stiffness_x": stiffness_x}
+                    notes.append(f"{ends.requirement}: the thinnest sheet is taken as {size - tolerance:g} mm.")
+                except (ValueError, RuntimeError) as error:
+                    notes.append(f"{ends.requirement}: the {size - tolerance:g} mm sheet could not be screened: {error}")
+        if fatigue:
+            notes.append(f"{fatigue['requirement']}, for information only, never a pass: in the thinnest sheet the repeated load swings the "
+                         f"stress at the worst spot of the coarse mesh by about +/-{fatigue['swings_MPa'][1]:.0f} MPa, or "
+                         f"+/-{fatigue['swings_MPa'][0]:.0f} MPa if the fore-aft force pairs the other way. The requirement does not say "
+                         "which. Cut edges, bends and bolt clamp edges are not resolved, and no fatigue data is approved.")
+        checks = [limit_check(f"{check.name}, thinnest sheet", thin[check.metric], check.operator, limits[check.metric], check.unit)
+                  for check in setup.checks]
+        return [*checks, limit_check("Mass, thickest sheet with nut", mass, "<=", max_mass_g, "g")], notes
 
     scores: list[ConceptScore] = []
     for artifact, dfm in concepts_with_dfm:
@@ -110,6 +150,10 @@ def screen_concepts(
                     )
                     if changed:
                         notes.append("Mesh sensitivity changed the screening outcome for " + ", ".join(changed) + ".")
+        if ends and "_at_" not in cid:    # a run in an assumed sheet is itself one of the ends
+            extra, told = end_checks(artifact, all(value is not None for value in values.values()))
+            checks.extend(extra)
+            notes += told
         statuses = {check.status for check in checks}
         gate_status = "FLAGGED" if "FAIL" in statuses else "NOT_EVALUATED" if "NOT_EVALUATED" in statuses else "ELIGIBLE"
         weighted = None

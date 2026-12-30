@@ -152,10 +152,20 @@ def _assemble_c3d10(coords: np.ndarray, conn: np.ndarray, e: float = 210000.0, n
     return k_mat, m_diag, b_centroid, d_mat, edofs
 
 
+def _von_mises(stress: np.ndarray) -> np.ndarray:
+    return np.sqrt(
+        0.5 * ((stress[:, 0] - stress[:, 1])**2 + (stress[:, 1] - stress[:, 2])**2 + (stress[:, 2] - stress[:, 0])**2)
+        + 3.0 * (stress[:, 3]**2 + stress[:, 4]**2 + stress[:, 5]**2)
+    )
+
+
 def run_coarse_c3d10_fea(
-    artifact: ConceptArtifact, project: Project, *, mesh_size_mm: float = 4.0,
+    artifact: ConceptArtifact, project: Project, *, mesh_size_mm: float = 4.0, fatigue: dict | None = None,
 ) -> tuple[float, float | None, float, float, str]:
-    """Screen stress, first mode, Z stiffness and X stiffness at the loaded interface."""
+    """Screen stress, first mode, Z stiffness and X stiffness at the loaded interface.
+
+    A dict passed as ``fatigue`` is filled with the stress of the project's repeated load. It is an estimate, not a check.
+    """
     project = project.for_concept(artifact.parameters.concept_id)
     material = project.material
     case = project.load_case(project.spec.screening.stress_case)
@@ -235,11 +245,18 @@ def run_coarse_c3d10_fea(
     uw_full = np.zeros(total_dof, dtype=float)
     uw_full[free] = uw_free
     sig_w = np.einsum("ij,ejk,ek->ei", d_mat, b_cent, uw_full[edofs])
-    vm_w = np.sqrt(
-        0.5 * ((sig_w[:, 0] - sig_w[:, 1])**2 + (sig_w[:, 1] - sig_w[:, 2])**2 + (sig_w[:, 2] - sig_w[:, 0])**2)
-        + 3.0 * (sig_w[:, 3]**2 + sig_w[:, 4]**2 + sig_w[:, 5]**2)
-    )
-    vm_work_p99 = float(np.percentile(vm_w, 99.5))
+    vm_work_p99 = float(np.percentile(_von_mises(sig_w), 99.5))
+
+    if fatigue is not None and (cycle := project.spec.screening.fatigue_cycle):
+        # The part is elastic here, so the 1 kN answers above scale to any load. The two forces rise and fall together.
+        # Which way round they pair is not stated, so both are kept.
+        whole = np.zeros((2, total_dof))
+        whole[0][free], whole[1][free] = ux / 1000.0, uz / 1000.0
+        per_x, per_z = (np.einsum("ij,ejk,ek->ei", d_mat, b_cent, one[edofs]) for one in whole)
+        (low_z, high_z), (low_x, high_x) = (project.lookup(path) for path in (cycle.vertical_N, cycle.fore_aft_N))
+        half_z, half_x = (high_z - low_z) / 2.0, (high_x - low_x) / 2.0
+        swings = [_von_mises(half_z * per_z + way * half_x * per_x) for way in (1.0, -1.0)]
+        fatigue.update(requirement=cycle.requirement, swings_MPa=sorted(float(item.max()) for item in swings))
 
     if project.spec.carried_mass is None:
         return vm_work_p99, None, kz, kx, f"coarse_c3d10_fea_{len(conn)}elems"

@@ -2,13 +2,13 @@
 
 This lists where each input comes from. It is not an approval, and it changes no result.
 
-**Not from the RFQ** marks a value that the received requirements document does not give (45 items).
+**Not from the RFQ** marks a value that the received requirements document does not give (46 items).
 
 | Module | Differs from source | No record | No source | Partly backed | Backed |
 |---|---|---|---|---|---|
 | M4 Concepts and forming rules | 1 | 0 | 7 | 8 | 2 |
-| M5 Screening and selection | 0 | 0 | 3 | 4 | 3 |
-| M6 DFMEA | 0 | 0 | 2 | 13 | 3 |
+| M5 Screening and selection | 0 | 0 | 4 | 5 | 3 |
+| M6 DFMEA | 0 | 0 | 4 | 13 | 3 |
 | M7 Load cases and tests | 1 | 0 | 14 | 21 | 8 |
 | M8 Simulation set-up | 1 | 0 | 3 | 10 | 1 |
 | M9 Reading the results | 0 | 0 | 1 | 2 | 0 |
@@ -49,10 +49,12 @@ This lists where each input comes from. It is not an approval, and it changes no
 | Item | Value | Level | What the sources say | What is assumed or missing | Sources |
 |---|---|---|---|---|---|
 | Points for margin | full points 50% inside a limit | No source |  | **Not from the RFQ.** The RFQ sets no scoring. It changes the ranking, not a pass or fail. Our choice. Full points at 50% inside a limit is the scale the mass points already had, 150 g under 300 g, now used for every criterion. |  |
+| Stress swing of the repeated load, for information |  | No source |  | The RFQ gives the loads (assumed, A13). The stress comes from the coarse model, which does not resolve cut edges, bends or clamp edges. It is never a pass. The requirements document calls this assumed (A13). |  |
 | Vertical stiffness | >= 5 kN/mm | No source |  | No published stiffness limit for one foot was found. The customer must confirm 5 kN/mm. |  |
 | Fore-aft stiffness | >= 2 kN/mm | No source |  | No published stiffness limit for one foot was found. The customer must confirm 2 kN/mm. |  |
 | Score weights, from an order of importance | modal 44%, mass 31%, stiffness 19%, stress 6% | Partly backed | Both theses set weights by comparing criteria in pairs, one with an industry expert. | **Not from the RFQ.** The RFQ sets no weights. They change the ranking, not a pass or fail. The order is one engineer's judgement. The project file names who set it. | [Steinwall and Viippola 2014, Chalmers, lightweight seat structure](https://publications.lib.chalmers.se/records/fulltext/202376/202376.pdf), [Mora Fontelles 2016, KTH, seat recliner](https://kth.diva-portal.org/smash/get/diva2:972462/FULLTEXT01.pdf) |
 | Second mesh near a limit | within 5%, 3.6 mm mesh | Partly backed | A mesh refinement study should always be made. | **Not from the RFQ.** The RFQ sets no mesh. The 5% trigger and the 3.6 mm mesh are our choice. | [COMSOL, meshing for linear static problems](https://www.comsol.com/blogs/meshing-considerations-linear-static-problems) |
+| Thinnest and thickest sheet | 3.2 mm +/-0.35 mm, 9 g added | Partly backed | IS 1852 allows 3.2 mm sheet to vary by 0.35 mm in the widest coils. | **Not from the RFQ.** The RFQ asks for the steel standard's tolerance (SRB-MAT-008) without a number, and gives no nut mass. The ordered tolerance and the coil width are not known. The 9 g nut is a stainless catalogue weight, and coating is not included. | [IS 1852:1985, thickness tolerances of hot-rolled strip and sheet, clause 8.2.2](https://law.resource.org/pub/in/bis/S03/is.1852.1985.pdf) |
 | Working stress | < 355 MPa | Partly backed | 355 MPa is the least yield strength the steel maker guarantees. | The requirements document calls this assumed (A19). | [SSAB Domex 355MC data sheet](https://www.ssab.com/en/brands-and-products/ssab-domex/product-offer/355mc) |
 | Single-foot first mode | >= 20 Hz | Partly backed | One study reports a carmaker limit above 20 Hz, and measured one seat at 18.99 Hz. | It applies to the whole seat, not to one foot. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: SRB-PER-006 means the seat on its four feet. The check on one foot is our own screen, and passing it never closes SRB-PER-006. The requirements document calls this assumed (A15). | [Vibration study of four car seats, with a carmaker limit above 20 Hz](https://www.researchgate.net/publication/290795593), [US 7,073,865, seat mode kept away from wheel hop](https://patents.google.com/patent/US7073865B2/en) |
 | Must-have checks before any score |  | Backed | NASA drops options that fail a must-have before any scoring. A seat thesis rejected its top scorer because it was unfit for the seat. |  | [NASA Systems Engineering Handbook Rev 2, section 6.8](https://www.nasa.gov/wp-content/uploads/2018/09/nasa_systems_engineering_handbook_0.pdf), [Steinwall and Viippola 2014, Chalmers, lightweight seat structure](https://publications.lib.chalmers.se/records/fulltext/202376/202376.pdf) |
@@ -63,7 +65,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 
 **What priority do the starting ratings give?**
 
-- High: DFMEA-01, DFMEA-02, DFMEA-03, DFMEA-11, DFMEA-13, DFMEA-15.
+- High: DFMEA-01, DFMEA-02, DFMEA-03, DFMEA-11, DFMEA-13, DFMEA-15, DFMEA-16, DFMEA-17.
 - Medium: DFMEA-05, DFMEA-06, DFMEA-07, DFMEA-08, DFMEA-09, DFMEA-10, DFMEA-12.
 - Low: DFMEA-04, DFMEA-14.
 - The table was read in published copies. Check it against a licensed handbook.
@@ -72,6 +74,8 @@ This lists where each input comes from. It is not an approval, and it changes no
 |---|---|---|---|---|---|
 | DFMEA-06 E-coat buildup fouls M10x1.25 weld-nut threads |  | No source |  | No published case was found. It follows from our coating requirement. |  |
 | DFMEA-14 Weld heat pulls the loaded face out of position |  | No source |  | Not from the RFQ. ASSUMPTION, approved by Jack Farrell on 29 December 2026: Starting ratings severity 6, occurrence 5, detection 4, which give Low. Judgement. No published case was found. Only for a concept with structural welds, which SRB-MFG-001 flags. |  |
+| DFMEA-16 The 24 x 4 mm floor washer is missing, or a smaller or thinner one is fitted |  | No source |  | Engineering judgement, drafted 30 December 2026 for the assumed washer. No published case was looked up. The ratings are not reviewed yet. |  |
+| DFMEA-17 Floor bolt is too short or too long for the parts it clamps |  | No source |  | Engineering judgement, drafted 30 December 2026 for the assumed washer and floor plate. No published case was looked up. The ratings are not reviewed yet. |  |
 | DFMEA-01 Bracket web or floor flange tears/fractures under 13 kN belt-anchorage load (LC4) |  | Partly backed | A belt bracket failed its strength test. Seat legs could leave the floor in a crash. |  | [Recall 23V-469, seat-belt bracket failed its strength test](https://static.nhtsa.gov/odi/rcl/2023/RCLRPT-23V469-4437.PDF), [Recall 16V-172, rear seat legs may leave the floor in a crash](https://www.nhtsa.gov/recalls?nhtsaId=16V172000) |
 | DFMEA-02 Projection weld nut strips or pushes out before bracket body yields |  | Partly backed | A seat riser was badly welded to its rail in 39 cars. A buckle weld had too little penetration. | A welding guide asks for more than 3 mm from the nut to an edge. The weld-nut-to-edge rule now checks it. | [Recall 16V-250, riser badly welded to its rail](https://static.nhtsa.gov/odi/rcl/2016/RCAK-16V250-2610.pdf), [Recall 17V-599, too little weld penetration at a belt buckle](https://static.nhtsa.gov/odi/rcl/2017/RCMN-17V599-8844.pdf), [DFMPro welding design guidelines, issue XVII, 2016](https://cdn.dfmpro.com/wp-content/uploads/2016/02/DFM-Guidebook-Welding-Design-Guidelines-Issue-XVII.pdf) |
 | DFMEA-03 Excessive twist/permanent set (> 5 mm) of track-mounting face under 20 g LC1 |  | Partly backed | A seat frame FMEA lists bending. A riser study reports 32 to 36 mm of movement under belt load. |  | [Teoh and Chi Adam 2024, FMEA of a car seat frame](https://iieta.org/journals/ijtdi/paper/10.18280/ijtdi.080402), [Muthe and Kamble 2014, seat riser design for M1 vehicles](https://www.academia.edu/16292192/Study_and_Analysis_of_Automotive_Seating_System_Riser_Design_and_Development_for_M1_Category_Vehicle) |

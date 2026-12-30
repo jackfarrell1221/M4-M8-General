@@ -59,8 +59,8 @@ class PostFormingTests(unittest.TestCase):
         self.assertEqual({item['concept'] for item in holes},{'C10_folded_box_3p2','C10r_folded_box_3p2'})
         self.assertEqual({item['operation'] for item in holes},{'pierce_after_forming'})
         self.assertEqual({(item['tag'],item['machining_sigma_mm']) for item in holes},
-                         {(tag,sigma) for tag in study['positioned_holes'] for sigma in (.025,.0325,.0625)})
-        self.assertEqual({item['concept'] for item in holes if item['machining_sigma_mm']==.0325},{'C10r_folded_box_3p2'})
+                         {(tag,sigma) for tag in study['positioned_holes'] for sigma in (.025,.0325,.0625)} | {('floor_tab_hole',.0325)})
+        self.assertEqual({item['concept'] for item in holes if item['machining_sigma_mm']==.0325 and item['tag']!='floor_tab_hole'},{'C10r_folded_box_3p2'})
 
     def test_pre_pierced_operation_rejected(self):
         with self.assertRaises(ValueError):evaluate(self.spec(operation='ream_existing'),.5,1000,11,.9973)

@@ -45,7 +45,7 @@ modes:
   failure_effect: Seat-track rails bind or release lock mechanism during frontal impact
   severity: 9
   failure_cause: Insufficient torsional stiffness of {concept.concept_id} webs under eccentric track load
-  prevention_control: Symmetric {concept.template_name} geometry + stiffening gussets
+  prevention_control: Section and side walls sized to the SRB-PER-005 stiffness targets
   detection_control: Sled tests in both directions at critical seat positions; measure LC1 residual displacement
     and check lock retention
   special_characteristic: Safety
@@ -53,7 +53,7 @@ modes:
   starting_ratings:
     occurrence: 4
     detection: 7
-    occurrence_reason: Stiffening features address twist. Eccentric loading and the critical seat positions still
+    occurrence_reason: The stiffness targets address twist. Eccentric loading and the critical seat positions still
       need verification.
     detection_reason: A representative sled test checks track deformation and lock retention. The static sizing
       case covers limited behavior.
@@ -136,7 +136,7 @@ modes:
   failure_effect: Cannot torque bolt to 50 Nm in assembly or airbag/buckle wire fault
   severity: 8
   failure_cause: Bolt center < 16 mm from web or sharp burr near harness corridor
-  prevention_control: Automated KOZ-07 clearance check in dfm_check.py + edge radius >= 0.5 mm
+  prevention_control: KOZ-07 tool clearance check in M4 and M12 + edge radius >= 0.5 mm
   detection_control: DMU clearance check + physical buck fit-up trial (DVP-18)
   special_characteristic: None
   linked_dvp_id: DVP-18-FITUP
@@ -243,8 +243,8 @@ modes:
 - from: lap_slip
   item_id: DFMEA-15
   function_and_req_ids: [SRB-INT-006, SRB-PER-006]
-  failure_effect: The foot is no longer a closed box and flexes. In the coarse model at 2.85 mm, the first mode falls from
-    21.4 Hz to 4.5 Hz when the bolt does not hold the tab. The tab carries about half the load, and this foot takes the belt pull
+  failure_effect: The foot is no longer a closed box and flexes. In the coarse model at 2.85 mm, the first mode falls to
+    about 4.5 Hz when the bolt does not hold the tab, from 21.4 Hz for C10 and 23.7 Hz for C10r. The tab carries about half the load, and this foot takes the belt pull
   severity: 10
   prevention_control: >-
     Joint calculation with both layers, and flatness of the lap and the burr side on the drawing. The drawing also calls for a
@@ -256,6 +256,44 @@ modes:
   starting_ratings:
     occurrence: 4
     detection: 7
-    occurrence_reason: The lowest hand-calculated slip factor in normal use and misuse is 3.5, and the contact simulation kept the
-      first mode at 20.7 Hz or more. Paint creep, flatness and loosening are unknown.
+    occurrence_reason: The lowest hand-calculated slip factor in normal use and misuse is 3.5, and the contact simulation of C10
+      kept the first mode at 20.7 Hz or more. C10r has no contact simulation. Paint creep, flatness and loosening are unknown.
     detection_reason: There are only calculations so far. No real joint has been tested.
+
+# Drafted on 30 December 2026 for the assumed washer and floor plate of C10r. Severity and starting ratings are a proposal.
+# NOT reviewed by Jack Farrell yet.
+- item_id: DFMEA-16
+  only_for: [C10r_folded_box_3p2]
+  function_and_req_ids: [SRB-PER-006, SRB-ASM-003, SRB-SAF-002]
+  failure_mode: The 24 x 4 mm floor washer is missing, or a smaller or thinner one is fitted
+  failure_effect: The bolt grips less of the foot. In the coarse model at 2.85 mm, the first mode falls from 23.7 Hz to
+    20.9 Hz with a 20 mm grip, and the belt case holds less load. Below 2.5 mm thickness the 32 mm tool touches the bend
+  severity: 10
+  failure_cause: Loose washer left out or mixed up at assembly or in service. No stock washer of this size was found
+  prevention_control: Captive washer on the bolt, or one part number for bolt and washer. Not decided yet
+  detection_control: Check the washer in the fit-up trial, and at the bolt station by eye or camera (DVP-18)
+  special_characteristic: Safety
+  linked_dvp_id: DVP-18-FITUP
+  starting_ratings:
+    occurrence: 6
+    detection: 7
+    occurrence_reason: Nothing keeps a loose washer in place yet, and the size is not a stock one.
+    detection_reason: A bolt can still reach its torque without the washer, so the torque tool may not notice.
+- item_id: DFMEA-17
+  only_for: [C10r_folded_box_3p2]
+  function_and_req_ids: [SRB-INT-006, SRB-SAF-005]
+  failure_mode: Floor bolt is too short or too long for the parts it clamps
+  failure_effect: Too short, the threads strip or the clamp load is lost under belt load. Too long, the bolt bottoms out or
+    hits parts below the floor
+  severity: 10
+  failure_cause: The bolt was chosen before the washer and floor plate were added. They make the clamped stack 14.4 mm plus
+    the floor in 3.2 mm sheet
+  prevention_control: Work out the bolt length from the washer, both layers, the floor and the plate in the joint calculation
+  detection_control: Measure thread engagement and space below the bolt in the joint test (DVP-11)
+  special_characteristic: Safety
+  linked_dvp_id: DVP-11-JOINT
+  starting_ratings:
+    occurrence: 5
+    detection: 6
+    occurrence_reason: The floor thickness, the nut and the bolt length are not known yet.
+    detection_reason: The joint test would find it, but none has been done.

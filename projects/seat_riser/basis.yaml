@@ -92,6 +92,7 @@ not_from_document:
   screen.margin_points: "The RFQ sets no scoring. It changes the ranking, not a pass or fail."
   screen.mesh_sensitivity: "The RFQ sets no mesh."
   screen.coarse_model: "The RFQ sets no screening method."
+  screen.sheet_ends: "The RFQ asks for the steel standard's tolerance (SRB-MAT-008) without a number, and gives no nut mass."
   screen.ranking_check: "The RFQ sets no ranking. The 4% band is ours."
   dfmea.failure_mode_search: "The RFQ lists no failure modes. Ours were written against its requirements."
   dfmea.rating_scales: "The RFQ names the AIAG and VDA handbook (SRB-QUA-006) but gives no ratings. Every severity number and starting rating is ours."
@@ -160,6 +161,11 @@ items:
   mode.DFMEA-08: {fit: similar, sources: [recall_13v147], says: "Seat wiring was caught in a riser and recalled.", gap: "Only the wiring half is covered. No case of a tool clash was found."}
   mode.DFMEA-09: {fit: direct, sources: [recall_25v289, recall_18v123], says: "Seats were recalled for bolts that were not tight, once because damaged threads gave a false torque reading."}
   mode.DFMEA-10: {fit: similar, sources: [seat_frame_fmea, jfe_corrosion], says: "A seat frame FMEA lists corrosion, and real vehicles show it where steel sheets overlap."}
+  mode.DFMEA-16: {gap: "Engineering judgement, drafted 30 December 2026 for the assumed washer. No published case was looked up. The ratings are not reviewed yet."}
+  mode.DFMEA-17: {gap: "Engineering judgement, drafted 30 December 2026 for the assumed washer and floor plate. No published case was looked up. The ratings are not reviewed yet."}
+  # M5: checks that a run adds by itself
+  screen.sheet_ends: {fit: similar, sources: [is1852], says: "IS 1852 allows 3.2 mm sheet to vary by 0.35 mm in the widest coils.", gap: "The ordered tolerance and the coil width are not known. The 9 g nut is a stainless catalogue weight, and coating is not included."}
+  screen.fatigue_cycle: {gap: "The RFQ gives the loads (assumed, A13). The stress comes from the coarse model, which does not resolve cut edges, bends or clamp edges. It is never a pass.", assumptions: [A13]}
   # M7: load cases
   load.LC1: {fit: direct, sources: [is15546, fmvss_207], says: "20 g for 30 ms is the Indian rule. The US rule uses 20 times the seat weight.", gap: "The load on one foot rests on an assumed seat mass and geometry.", assumptions: [A5]}
   load.LC2: {fit: direct, sources: [is15546, fmvss_207], says: "The same 20 g applies rearward.", gap: "The load on one foot rests on an assumed seat mass and geometry.", assumptions: [A5]}

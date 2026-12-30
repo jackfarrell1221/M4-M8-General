@@ -13,7 +13,7 @@ from typing import Literal
 import yaml
 from pydantic import Field, model_validator
 
-from core.content import FILES, ForceRule, LoadCaseFile, VerificationFile, fill, force_vector, pull_vector, read_content
+from core.content import FILES, FailureModeFile, ForceRule, LoadCaseFile, VerificationFile, fill, force_vector, pull_vector, read_content
 from core.features import Deviation, RuleUse
 from core.family import (
     FAMILIES, IDENTITY, ROOT, ConfigError, Control, Family, Limits, Strict, load_family, parse, read_yaml,
@@ -195,6 +195,24 @@ class MarginScoring(Strict):
         return {name: value / sum(points.values()) for name, value in points.items()}
 
 
+class SheetEnds(Strict):
+    """The thinnest and thickest sheet a mill may deliver, and what the finished part carries beyond the sheet."""
+    requirement: str
+    plus_minus_mm: dict[float, float]         # by nominal thickness, both ways. A thickness that is not listed is not checked
+    added_mass_g: float = Field(default=0.0, ge=0.0)
+    added_mass_note: str = ""
+
+    def tolerance(self, thickness_mm: float) -> float | None:
+        return next((value for size, value in self.plus_minus_mm.items() if abs(size - thickness_mm) < 1e-9), None)
+
+
+class FatigueCycle(Strict):
+    """A repeated load on the loaded interface. Each path gives the lowest and the highest force."""
+    requirement: str
+    vertical_N: str
+    fore_aft_N: str
+
+
 class Screening(Strict):
     model: str
     mass_limit: str
@@ -202,6 +220,8 @@ class Screening(Strict):
     checks: tuple[ScreeningLimit, ...]
     method_note: str
     scoring: MarginScoring | None = None      # without it, the weights and points of the model apply
+    sheet_ends: SheetEnds | None = None       # a run then also screens the thinnest and thickest sheet
+    fatigue_cycle: FatigueCycle | None = None # reported for information, never judged
 
 
 class CarriedMass(Strict):
@@ -274,6 +294,7 @@ class SavedReference(Strict):
     tests: dict[str, dict] = {}
     leave_out_rules: tuple[str, ...] = ()
     leave_out_modes: tuple[str, ...] = ()
+    modes: dict[str, dict] = {}
     leave_out_concepts: tuple[str, ...] = ()
 
 
@@ -646,7 +667,7 @@ class Project:
             "reference_concept": old.reference_concept or self.spec.reference_concept,
             "concept_assumptions": (),
             "production": None,    # these checks came after the references were saved, and so did the margin scoring
-            "screening": self.spec.screening.model_copy(update={"scoring": None}),
+            "screening": self.spec.screening.model_copy(update={"scoring": None, "sheet_ends": None, "fatigue_cycle": None}),
             "interfaces": tuple(item.model_copy(update={"clamp_radius_mm": old.clamp_radius_mm[item.id]})
                                 if item.id in old.clamp_radius_mm else item for item in self.spec.interfaces),
             "dfm": dfm.model_copy(update={"rules": {k: v for k, v in dfm.rules.items() if k not in old.leave_out_rules}}),
@@ -657,8 +678,9 @@ class Project:
         }, self.path)
         other.verification = parse(VerificationFile, {**self.verification.model_dump(), "tests": [
             {**test.model_dump(), **old.tests.get(test.dvp_id, {})} for test in self.verification.tests]}, self.path)
-        other.failure_modes = self.failure_modes.model_copy(update={
-            "modes": tuple(item for item in self.failure_modes.modes if item.item_id not in old.leave_out_modes)})
+        other.failure_modes = parse(FailureModeFile, {"modes": [
+            {**item.model_dump(), **old.modes.get(item.item_id, {})} for item in self.failure_modes.modes
+            if item.item_id not in old.leave_out_modes]}, self.path)
         return other
 
     def with_published_steel(self) -> Project:

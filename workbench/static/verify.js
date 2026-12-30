@@ -182,6 +182,7 @@ function m13() {
       "<h3>Bolt fit</h3><p>" + pill(r.floor_fastener.status) + " " + esc(r.floor_fastener.share_assembling !== undefined ? (100 * r.floor_fastener.share_assembling).toFixed(3) + " % assemble. " : "") + esc(r.floor_fastener.note || r.floor_fastener.reason || "") + "</p>" +
       "<h3>Geometric tolerances</h3>" + table("Geometric tolerances", ["Feature", "Control", "Tolerance", "Datums", "Source"], r.gdt.map(g =>
         '<tr><th scope="row">' + esc(g.feature) + "</th><td>" + esc(g.control) + "</td><td>" + esc(g.tolerance) + "</td><td>" + esc(g.datums) + "</td><td>" + esc(g.source) + "</td></tr>")) +
+      (r.layers_under_one_bolt || []).map(l => "<p>Two layers under the bolt, pierced before bending: " + esc(l.hole) + " and " + esc(l.onto) + " are up to " + esc(l.offset_p99_mm) + " mm apart in 99% of samples, with " + esc(l.room_mm) + " mm of room. The bolt passes both in " + esc((100 * l.share_bolt_passes).toFixed(2)) + "%. For information only.</p>").join("") +
       "<h3>Draft drawing</h3>" + (r.files.drawing_pdf ? '<img src="' + file("m13_tolerancing/" + r.files.drawing_pdf.replace(".pdf", "_preview.png")) + '" alt="Draft drawing with four views, tolerance table, notes and title block" style="max-width:100%;height:auto;border:1px solid var(--rule)">' : "") +
       '<div class="export-grid">' + Object.values(r.files).map(name => link("m13_tolerancing/" + name, name.split(".").pop().toUpperCase())).join("") + "</div>";
   }

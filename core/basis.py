@@ -151,6 +151,11 @@ def project_items(project: Project) -> list[Item]:
         add("M5", "screen.mesh_sensitivity", "Second mesh near a limit",
             f"within {mesh['near_limit_fraction']:.0%}, {mesh['comparison_mesh_size_mm']:g} mm mesh")
     add("M5", "screen.coarse_model", "Coarse model for screening")
+    if ends := spec.screening.sheet_ends:
+        add("M5", "screen.sheet_ends", "Thinnest and thickest sheet",
+            ", ".join(f"{size:g} mm +/-{value:g} mm" for size, value in ends.plus_minus_mm.items()) + f", {ends.added_mass_g:g} g added")
+    if spec.screening.fatigue_cycle:
+        add("M5", "screen.fatigue_cycle", "Stress swing of the repeated load, for information")
     for check in spec.screening.checks:
         add("M5", f"limit.{check.metric}", check.name, f"{check.operator} {_number(project.lookup(check.limit))} {check.unit}")
 

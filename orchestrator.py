@@ -158,7 +158,8 @@ def _run_m4_to_m8_pipeline(
     # --- M5: Concept Screening & Selection ---
     print("\n=== [M5] Screening concepts (DFM + mass + structural proxy) ===")
     m5_dir = run_dir / "m5_screening"
-    screening = screen_concepts(concepts_with_dfm, out_dir=m5_dir, project=project)
+    screening = screen_concepts(concepts_with_dfm, out_dir=m5_dir, project=project,
+                                sheet_ends=project.spec.screening.sheet_ends is not None)
     generated_paths.append(m5_dir / "screening_result.json")
     for sc in screening.scores:
         print(

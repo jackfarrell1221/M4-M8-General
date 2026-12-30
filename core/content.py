@@ -33,6 +33,7 @@ def applies(entry, kinds: set[str] | None) -> bool:
 
 class FailureMode(Strict):
     item_id: str
+    only_for: tuple[str, ...] = ()        # concepts by name, with their copies in another thickness and their M10 shapes
     needs: FeatureKind | None = None      # only for a concept with this kind of feature
     function_and_req_ids: tuple[str, ...] = Field(min_length=1)
     failure_mode: str
