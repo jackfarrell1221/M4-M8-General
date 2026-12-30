@@ -2,7 +2,7 @@
 
 import unittest
 
-from scripts.what_if_crash_case import HELD, TURNED, what_if_deck
+from scripts.what_if_crash_case import HELD, TURNED, what_if_deck, wider_clamp
 
 DECK = """*RIGID BODY, NSET=A, REF NODE=1, ROT NODE=3
 *RIGID BODY, NSET=B, REF NODE=2, ROT NODE=4
@@ -45,10 +45,25 @@ class TestWhatIfDeck(unittest.TestCase):
         self.assertTrue(text.startswith(f"** {TURNED}"))
         self.assertIn("never a pass", TURNED)
 
+    def test_another_load_is_put_in_named_and_then_turned(self):
+        text, *_ = what_if_deck(DECK, None, False, (840.0, 1440.0), "1.2 times the load", (0.8333333,))
+        self.assertIn("2, 1, -840.00\n2, 2, 0.00\n2, 3, 1440.00\n4, 1, 0.00", text)
+        self.assertIn("1.2 times the load", text.splitlines()[0])
+        self.assertIn("\n0.82\n0.8333333\n0.84\n", text)
+
     def test_a_case_with_a_sideways_force_or_a_moment_cannot_be_turned_this_way(self):
         for old, new in (("2, 2, 0.00", "2, 2, 5.00"), ("4, 1, 0.00", "4, 1, 5.00")):
             with self.assertRaises(SystemExit):
                 what_if_deck(DECK.replace(old, new), None, False)
+
+    def test_a_wider_washer_adds_only_the_face_nodes_inside_its_circle(self):
+        mesh = "*NODE, NSET=NALL\n1, 5, 0, 0\n2, 0, 10, 0\n3, -12, 0, 0\n4, 0, -13, 0\n5, 0, 11, 9\n*ELEMENT, TYPE=C3D10\n"
+        sets = "*NSET, NSET=FACE\n1, 2, 3, 4\n*NSET, NSET=CLAMP\n1, 2\n*NSET, NSET=OTHER\n5\n"
+        new, reach = wider_clamp(mesh, sets, "CLAMP", ["FACE"], (0, 0, 4), 12)
+        self.assertEqual(new, sets.replace("CLAMP\n1, 2\n", "CLAMP\n1, 2, 3\n"))
+        self.assertEqual(reach["FACE"], {"nodes_before": 2, "nodes_now": 3, "furthest_before_mm": 10.0, "furthest_now_mm": 12.0})
+        with self.assertRaises(SystemExit):
+            wider_clamp(mesh, sets, "CLAMP", ["FACE"], (0, 0, 4), 10)
 
 
 if __name__ == "__main__":

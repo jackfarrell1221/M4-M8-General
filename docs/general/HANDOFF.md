@@ -879,7 +879,7 @@ Jack approved two more LC4 solves on 30 December 2026. **Both are screening only
 | Solve time | 90 min, stopped | 8 min 42 s, stopped by the strain rule | 18 min 39 s |
 
 - **Why turning helps.** The belt pulls forward and up. As drawn, both parts of the pull tip the foot the same way, about 814 N·m at full load. Turned round, they work against each other and leave about 64 N·m.
-- **It depends on the belt angle.** By hand, turned round, the moment is about 78 N·m at 50 degrees, 64 at 60 (the other way round) and 204 at 70. As drawn, the strain passed the curve's end at about 220 N·m. So 70 degrees may be close to the edge. It was not solved.
+- **It depends on the belt angle.** By hand, turned round, the moment is about 78 N·m at 50 degrees, 64 at 60 (the other way round) and 204 at 70. As drawn, the strain passed the curve's end at about 220 N·m. So 70 degrees may be close to the edge. Section 32 has it solved in the thinner sheet.
 - The peak strain of both is on the lapped tab, 10.4 mm from the floor-bolt axis, at the edge of the rigid 10 mm clamp. Turned round it is local: 0.4 mm³ is above 0.05. With the rail, yielding is general.
 - A perfectly stiff rail is the most help a rail could give, and it is not enough on its own.
 - The solver's reaction forces match the applied load within 0.01 N in both. M9's own force balance was not run on them.
@@ -887,4 +887,42 @@ Jack approved two more LC4 solves on 30 December 2026. **Both are screening only
 **Open**
 
 - Whether the turned foot fits the floor bolts, the rail and the space in the car. The track bolt would sit 35.5 mm ahead of the floor bolt, not behind it.
-- Turned round: LC1, LC2 and LC7, the belt at 50 and 70 degrees, 2.85 mm sheet and a finer mesh were not solved.
+- Turned round: LC1, LC2 and LC7, the belt at 50 degrees and a finer mesh were not solved. Section 32 covers 60 and 70 degrees in 2.85 mm sheet.
+
+## 32. C10 turned round in 2.85 mm sheet, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack approved three more LC4 solves on 30 December 2026. **All are what-ifs: screening only, on published test data, and never a pass.** The approved LC4, C10's shape, the 10 mm clamp in `project.yaml`, the limits and the ratings did not change. `scripts/what_if_crash_case.py` makes them from the unsolved deck of `c10-published-steel-thin`. The foot is turned round and its top is free to tip.
+
+The full load is 1.2 times the 13,000 N belt share at the angle plus this foot's share of the seat. So 83.3% of it is the normal load, 1.0x. The belt angle and the 1.2 are assumptions.
+
+| | 60 degrees | 70 degrees | 70 degrees, 24 mm washer |
+|---|---|---|---|
+| Folder in `runs/` | `c10-lc4-turned-thin-60` | `c10-lc4-turned-thin-70` | `c10-lc4-turned-thin-70-w24` |
+| Floor clamp radius | 10 mm | 10 mm | 12 mm |
+| Reached 1.0x inside the steel data | Yes | No | No |
+| Strain passes the curve's end (0.1211) | not by 1.06x | between 0.67x and 0.70x | between 0.79x and 0.82x |
+| Stopped by | 90 minute limit, at 1.08x | the strain rule | the strain rule |
+| Solve time | 5,403 s | 2,106 s | 1,163 s |
+
+Values at the same loads:
+
+| | 60 degrees, 1.0x | 60 degrees, 1.06x | 70 degrees, 0.67x | 70 degrees with the washer, 0.67x | 70 degrees with the washer, 0.79x |
+|---|---|---|---|---|---|
+| Highest stress | 475 MPa | 488 MPa | 486 MPa | 447 MPa | 489 MPa |
+| Largest plastic strain | 0.092 | 0.112 | 0.108 | 0.059 | 0.114 |
+| Part yielded | 12.5% | 16.1% | 10.4% | 5.7% | 10.6% |
+| Movement | 1.54 mm | 1.87 mm | 2.48 mm | 1.22 mm | 2.12 mm |
+| Moment about Y at the floor bolt | 42 N·m | 40 N·m | 114 N·m | 126 N·m | 139 N·m |
+
+- **At 60 degrees** the thin foot reaches 1.0x inside the steel data. 1.2x is not shown. The result at 1.08x was cut off while being written, so 1.06x is the last one that can be read. The strain was rising about 0.01 for each 2% of load.
+- **At 70 degrees** it does not reach 1.0x. The wider washer raises the load at which the steel data runs out by about 16%, from about 0.70x to about 0.80x. It is not enough on its own.
+- The highest strain is always local and at the edge of the rigid floor clamp. It is on the lapped tab or under the pad. Stress at the edge of a rigid clamp is not reliable.
+- There is no lasting bend for any of them. The unloading step needs the full load first.
+- The washer is taken as perfectly stiff, and the car floor as holding the foot over the same 24 mm. Neither comes from the RFQ. The 12 mm ring stays on flat sheet, with 12.8 mm of flat on the pad and 12.2 mm on the tab. The mesh is the same file.
+- The reaction forces match the applied load within 0.01 N in all three.
+- **Solver speed.** Windows was probably saving power on CalculiX as a background program. In a slow spell it used about 0.8 of a processor core, and about 5 right after that saving was turned off for the process. This was one trial. The washer solve ran with it off, set by hand. The pipeline's own runner is not changed.
+
+**Open**
+
+- Everything open in section 31 that is not solved here, above all whether the turned foot fits the car.
+- The belt angle decides the result. It needs a source, not an assumption.
