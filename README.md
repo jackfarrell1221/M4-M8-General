@@ -35,7 +35,7 @@ The bar under the header opens each stage from M4 to M8, and **Sources** lists w
 
 ## Where the project stands
 
-**The main concept is C10r since 30 December 2026: C10, the foot folded from one sheet, turned round.** It rests on three assumptions that are not from the RFQ: the car's floor bolts allow the turn, the belt pulls at 60 degrees, and a stiff 24 mm washer sits at the floor bolt. Its stiffness, first mode and working load are solved in CalculiX and are inside the limits. Its crash and belt cases are solved in 2.85 mm sheet with someone else's steel test, so they are indicative and never a pass. See sections 33 and 34 of the [handoff](docs/general/HANDOFF.md).
+**The main concept is C10r since 30 December 2026: C10, the foot folded from one sheet, turned round.** It rests on three assumptions that are not from the RFQ: the car's floor bolts allow the turn, the belt pulls at 60 degrees, and a stiff 24 mm washer sits at the floor bolt. Its stiffness, first mode and working load are solved in CalculiX and are inside the limits. Its crash and belt cases are solved in 2.85 mm sheet with someone else's steel test, so they are indicative and never a pass. More was assumed on 30 December 2026 after research, and it proves nothing new: section 36. See sections 33 and 34 of the [handoff](docs/general/HANDOFF.md).
 
 | Check, CalculiX | C10r, 2.85 mm | C10r, 3.2 mm | Limit |
 |---|---|---|---|
@@ -68,7 +68,7 @@ The results below are for C10 as drawn, not for C10r.
 |---|---|
 | [Handoff](docs/general/HANDOFF.md) | Everything verified, open and decided, in date order |
 | [Add a bracket](docs/general/ADD_A_BRACKET.md) | Describing a new bracket without code |
-| [Engineering basis](docs/general/ENGINEERING_BASIS_SEAT_RISER.md) | The source of each of the seat riser's 109 inputs |
+| [Engineering basis](docs/general/ENGINEERING_BASIS_SEAT_RISER.md) | The source of each of the seat riser's 116 inputs |
 | [Requirements check](docs/general/REQUIREMENTS_CHECK.md) | The requirements document against the pipeline |
 | [M9 to M13 handover note](docs/m9-m13-handover-note.md) | One page: every output file, its version and what changed since C5 |
 | [M9 to M13 in this repository](docs/m9-m13-local-implementation.md) | How to run the M9 to M13 modules, and what still needs review |

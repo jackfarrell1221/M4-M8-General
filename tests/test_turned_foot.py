@@ -20,6 +20,8 @@ from modules.m5_screening.coarse_fea import run_coarse_c3d10_fea
 from scripts.run_project import at_thickness
 
 DRAWN, TURNED = "C10_folded_box_3p2", "C10r_folded_box_3p2"
+AGREED = "ASSUMPTION, researched at Jack Farrell's request, agreed 30 December 2026"
+RESEARCHED = {"turned", "belt_angle", "belt_load", "buckle_and_rail", "strain_guide", "steel_strength", "floor_plate", "floor_bolt", "price"}
 HALF_TURN = np.array([-1.0, -1.0, 1.0])
 
 
@@ -75,8 +77,9 @@ class TurnedFootTests(unittest.TestCase):
             thin, dfm = generate_concept(at_thickness(self.project, self.feet[TURNED], 2.85), Path(directory), project=self.project)
             wide, narrow = (run_coarse_c3d10_fea(thin, project)[1] for project in (self.project, plain))
         self.assertGreater(wide, narrow + 1.0)
-        assumed = [text for text in dfm.warnings if text.startswith("ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ")]
-        self.assertEqual(len(assumed), 3)
+        assumed = [text for text in dfm.warnings if text.startswith("ASSUMPTION, ")]
+        self.assertEqual(len(assumed), len(self.project.assumptions_of(TURNED)))
+        self.assertEqual(sum(text.startswith(f"{AGREED}, not from the RFQ: ") for text in assumed), 9)
         self.assertTrue(all("Open: " in text for text in assumed))
 
     def test_the_deviation_stays_open_also_for_its_m10_shapes(self):
@@ -91,12 +94,27 @@ class TurnedFootTests(unittest.TestCase):
     def test_the_sources_page_says_what_is_assumed(self):
         rows = {row["id"]: row for row in basis_report(self.project)["items"]}
         self.assertIn("ASSUMPTION, 30 December 2026", rows[f"assumption.floor_washer_thickness.{TURNED}"]["gap"])
-        for name in ("turned", "belt_angle", "floor_washer"):
+        self.assertEqual({item.id for item in self.project.assumptions_of(TURNED)}, RESEARCHED | {"floor_washer", "floor_washer_thickness"})
+        for name in (*RESEARCHED, "floor_washer"):
             row = rows[f"assumption.{name}.{TURNED}"]
             self.assertNotEqual(row["level"], "BACKED")
             self.assertTrue(row["not_from_document"])
-            self.assertIn("ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ", row["gap"])
+            label = AGREED if name in RESEARCHED else "ASSUMPTION, chosen by Jack Farrell 30 December 2026"
+            self.assertIn(f"{label}, not from the RFQ: ", row["gap"])
         self.assertIn(f"12 mm at floor for {TURNED}", rows["cae.bolt_clamp"]["value"])
+
+    def test_what_is_only_recorded_changes_no_input(self):
+        """The strain guide, price and the rest are text. Only the two washer records carry a value that a module reads."""
+        for item in self.project.assumptions_of(TURNED):
+            self.assertEqual(bool(item.clamp_radius_mm or item.washer), item.id.startswith("floor_washer"), item.id)
+        plain = copy(self.project)
+        plain.spec = self.project.spec.model_copy(update={"concept_assumptions": tuple(
+            item for item in self.project.spec.concept_assumptions if item.id.startswith("floor_washer"))})
+        self.assertEqual(self.project.for_concept(TURNED).coupled, plain.for_concept(TURNED).coupled)
+        self.assertEqual(self.project.load_case("LC4"), plain.load_case("LC4"))
+        guide = next(item for item in self.project.assumptions_of(TURNED) if item.id == "strain_guide")
+        self.assertIn("no limit, no pass and no status", guide.value)
+        self.assertAlmostEqual(0.7 * np.log(1.23), 0.145, places=3)
 
     def tool(self, thickness=None, width=24.0, name=TURNED, sheet=3.2):
         foot = self.feet[name] if sheet == 3.2 else at_thickness(self.project, self.feet[name], sheet)

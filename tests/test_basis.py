@@ -323,9 +323,9 @@ class ReportTests(unittest.TestCase):
         cap = study["capability"]["sigmas_per_half_tolerance"]
         locating, piercing = ({f"{hole[name] * cap:.2f}" for hole in study["post_forming_holes"]}
                               for name in ("fixture_sigma_mm", "machining_sigma_mm"))
-        self.assertEqual((locating, piercing), ({"0.10"}, {"0.10", "0.25"}))
+        self.assertEqual((locating, piercing), ({"0.10"}, {"0.10", "0.13", "0.25"}))
         self.assertEqual((rows["m13.locating"]["value"], rows["m13.piercing"]["value"]),
-                         ("0.10 mm each way", "0.10 mm each way, cautious case 0.25 mm"))
+                         ("0.10 mm each way", "0.10 mm each way, cautious case 0.25 mm. For C10r also 0.13 mm"))
         curve = load_project("seat_riser").spec.material.published_curve
         first, last = curve.true_stress_MPa_plastic_strain[0], curve.true_stress_MPa_plastic_strain[-1]
         self.assertEqual(rows["m9.published_steel"]["value"],

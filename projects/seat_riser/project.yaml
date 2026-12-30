@@ -221,31 +221,37 @@ concept_assumptions:
     id: turned
     module: M4
     name: The foot is turned round
-    value: the track bolt is 35.5 mm ahead of the floor bolt, not behind it
-    chosen_by: &chosen "chosen by Jack Farrell 30 December 2026"
+    value: >-
+      the track bolt is 35.5 mm ahead of the floor bolt, not behind it
+    chosen_by: &researched "researched at Jack Farrell's request, agreed 30 December 2026"
     reason: >-
-      The belt pulls forward and up. Turned round, the two parts of the pull work against each other and tip the foot less.
-      The car's floor bolts are taken to allow it. The floor bolt then moves 71 mm along the car, measured from the track bolt.
+      The belt pulls forward and up. Turned round, the two parts of the pull work against each other and tip the
+      foot less. The car's floor bolts are taken to allow it. The floor bolt then moves 71 mm along the car,
+      measured from the track bolt.
     open_risks: >-
-      The fit on the car's floor bolts, rail and nearby parts is not confirmed. The front and rear feet must not be swapped
-      or fitted the wrong way round (SRB-ASM-002).
+      No source was found that shows it fits the car, or that rules it out. The fit on the car's floor bolts, rail
+      and nearby parts is not confirmed. The front and rear feet must not be swapped or fitted the wrong way round
+      (SRB-ASM-002).
   - concept: C10r_folded_box_3p2
     id: belt_angle
     module: M7
     name: Belt pull direction in LC4
-    value: 60 degrees above horizontal
-    chosen_by: *chosen
-    reason: The belt rules ask for 60 +/- 10 degrees. LC4 already used 60 degrees, and this foot depends on it.
+    value: >-
+      60 degrees above horizontal. 70 degrees is still reported beside it
+    chosen_by: *researched
+    reason: >-
+      The belt rules ask for 60 +/- 10 degrees, and 60 is the middle. LC4 already used it, and this foot depends on
+      it.
     open_risks: >-
-      What-if runs in 2.85 mm sheet with published steel data, screening only and never a pass: at 70 degrees the steel data
-      ran out at about 0.8 times the belt load. At 60 degrees it lasted to 1.18 times, so 1.2 times is not shown. The weakest
-      spot there is the edge of the clamp at the track bolt. SRB-SAF-007 is not closed.
+      What-if runs in 2.85 mm sheet with published steel data, screening only and never a pass: at 70 degrees the
+      steel data ran out at about 0.8 times the belt load. At 60 degrees it lasted to 1.18 times, so 1.2 times is
+      not shown. The weakest spot there is the edge of the clamp at the track bolt. SRB-SAF-007 is not closed.
   - concept: C10r_folded_box_3p2
     id: floor_washer
     module: M8
     name: Floor-bolt washer
     value: stiff, 24 mm wide, so the rigid clamp at the floor bolt has a radius of 12 mm
-    chosen_by: *chosen
+    chosen_by: "chosen by Jack Farrell 30 December 2026"
     reason: >-
       A wider clamp carries the belt load better. The washer is taken as perfectly stiff, and the car floor as holding the
       foot over the same 24 mm. The track bolt keeps its 10 mm.
@@ -253,6 +259,101 @@ concept_assumptions:
       No washer has been picked and the floor is not known. A softer washer or floor gives less stiffness, a lower first mode
       and more stress. The 12 mm ring has 0.2 mm of flat sheet to spare on the folded tab.
     clamp_radius_mm: {floor: 12.0}
+  - concept: C10r_folded_box_3p2
+    id: belt_load
+    module: M7
+    name: Belt load on this foot in LC4
+    value: >-
+      13 kN belt share plus the seat's share, all on this one foot, and the 1.2 margin kept
+    chosen_by: *researched
+    reason: >-
+      SRB-SAF-003 gives 13 kN as a first estimate, and SRB-SAF-007 gives 1.2 and calls it assumed.
+      Nothing in the load or the decks was changed.
+    open_risks: >-
+      Only a seat analysis can give the real share of this foot. A rail would pass part of the load to the front
+      foot, and LC4 leaves the top of the foot free.
+  - concept: C10r_folded_box_3p2
+    id: buckle_and_rail
+    module: M7
+    name: Buckle and rail, a condition for the seat designer
+    value: >-
+      buckle bolt at least 25 mm ahead of the foot's rail bolt in every seat position and at most 50 mm above the
+      rail face, and rail bending I at least 100,000 mm4
+    chosen_by: *researched
+    reason: >-
+      A quick elastic model of a rail on two feet, not CalculiX, was reduced by 15% to match the two solves with the
+      24 mm washer. Under this condition it holds the normal belt load at 60 degrees.
+    open_risks: >-
+      No outside source backs it, and the seat designer has not agreed. With a soft rail of 20,000 mm4 the foot may
+      hold only about 0.8 times the normal belt load in some positions. The front foot is not designed, so the model
+      uses C10's shape there. It is no result and closes nothing.
+  - concept: C10r_folded_box_3p2
+    id: strain_guide
+    module: M7
+    name: Plastic strain guide for the belt case
+    value: >-
+      0.145. For information only: no limit, no pass and no status uses it
+    chosen_by: *researched
+    reason: >-
+      It is 0.7 x ln(1 + 0.23): 70% of the 23% least stretch in EN 10149-2 for sheet of 3 mm and thicker, as true
+      strain. A published belt-anchorage study sets its strain limit at 70 to 80% of the breaking strain.
+    open_risks: >-
+      What-if run at 60 degrees and 1.2 times the load: 0.123 under load and 0.143 after unloading, partly past the
+      end of the test data at 0.1211. With the 19% least stretch below 3 mm the guide would be 0.122, and this foot
+      is also checked at 2.85 mm. The peak is at the edge of a rigid clamp and has no finer mesh. SRB-SAF-007 stays
+      open.
+  - concept: C10r_folded_box_3p2
+    id: steel_strength
+    module: M8
+    name: Steel strength
+    value: >-
+      355 MPa yield, and the published test curve scaled down to it
+    chosen_by: *researched
+    reason: >-
+      Real S355MC sheet of 2.5 to 6 mm was measured at 369 to 392 MPa yield, so 355 MPa is cautious.
+    open_risks: >-
+      It is other people's steel. SRB-MAT-003 asks for coupon tests of the actual sheet and stays open.
+  - concept: C10r_folded_box_3p2
+    id: floor_plate
+    module: M8
+    name: Steel plate under the car floor
+    value: >-
+      at least 3 mm thick and 50 mm wide, under the floor bolt
+    chosen_by: *researched
+    reason: >-
+      The clamp needs a floor that holds the foot over 24 mm, and bare floor sheet would not. Guides for seats in
+      modified vehicles ask for plates of 3 to 4 mm. This side belongs to the car maker (SRB-INT-012).
+    open_risks: >-
+      The body engineer has not agreed, and the guides are not for this car. The UK guide asks for more, 75 x 75 x 4
+      mm, where a single seat with its own belt anchorages is bolted straight to the floor. The plate is not
+      modelled.
+  - concept: C10r_folded_box_3p2
+    id: floor_bolt
+    module: M8
+    name: Floor bolt type
+    value: >-
+      DIN 6921 flange bolt on the 24 x 4 mm washer, not a plain hex head
+    chosen_by: *researched
+    reason: >-
+      By hand, with pressure spreading at 30 degrees through 4 mm, a plain hex head reaches only about 19 mm of the
+      24 mm. A flange bolt reaches about 24 mm.
+    open_risks: >-
+      It is a hand calculation. No bolt has been picked, and the pressure under the washer has not been measured or
+      modelled.
+  - concept: C10r_folded_box_3p2
+    id: price
+    module: M4
+    name: Planning price of the foot
+    value: >-
+      47 rupees, range 37 to 70
+    chosen_by: *researched
+    reason: >-
+      A should-cost estimate of steel, pressing, weld nut, e-coat, overheads, tooling and freight. Steel is over
+      half of it. The hot-rolled price behind it is about 66 to 68 rupees per kg.
+    open_risks: >-
+      There is no Indian quote, and the rates, tooling and volume are assumed. The special washer and the bolt are
+      not in it. SRB-CST-002 stays open. A simple strip layout uses 63.6% of the sheet, and SRB-CST-004 asks for at
+      least 65%, so that one is not met by this layout.
   - concept: C10r_folded_box_3p2
     id: floor_washer_thickness
     module: M12

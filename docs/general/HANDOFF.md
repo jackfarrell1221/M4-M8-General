@@ -1035,3 +1035,48 @@ The 32 mm tool touches the bend beside the bolt only in the lowest 2.2 mm above 
 - The bolt has to be 4 mm longer.
 - 0.25 mm to each wall leaves almost nothing for a tool that is off centre or for scatter in the bends.
 - The real nutrunner, and whether the washer is stiff enough for the clamp that is assumed.
+
+## 36. Researched assumptions for C10r, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack asked for the open questions to be researched and then assumed, and agreed to record the answers on 30 December 2026. **Each one is an ASSUMPTION, researched at Jack Farrell's request, agreed 30 December 2026, not from the RFQ.** They hold for `C10r_folded_box_3p2` only. They are text in `concept_assumptions` in `project.yaml`, with their sources in `basis.yaml`. No limit, load, shape, solver file or shared schema changed, and nothing was solved. The longer reasons are in [the research note](https://claude.ai/artifact/TH3pnugEavDhbJP5WYaw7k).
+
+**Assumed**
+
+| Question | Assumed | Open risk |
+|---|---|---|
+| Turned foot | Kept | No source was found that shows it fits the car, or that rules it out |
+| Belt angle | 60 degrees kept, 70 still reported | At 70 degrees the steel data ran out at about 0.8x |
+| Belt load, LC4 | 13 kN and the seat's share on one foot, 1.2 margin kept | Only a seat analysis gives the real share |
+| Buckle and rail, for the seat designer | Buckle bolt at least 25 mm ahead of the foot's rail bolt in every seat position and at most 50 mm above the rail face. Rail bending I at least 100,000 mm4 | Our own quick elastic model of a rail on two feet, not CalculiX, reduced by 15% to match the two solves with the 24 mm washer. With a soft rail of 20,000 mm4 it may hold only about 0.8x in some positions |
+| Plastic strain guide | 0.145, **record only** | See below |
+| Steel | 355 MPa and the scaled published curve kept. Real sheet: 369 to 392 MPa | Our own coupon test, SRB-MAT-003 |
+| Bolt holes | Pierced after bending within +/-0.13 mm | The toolmaker has not agreed. Locating +/-0.10 mm has no source |
+| Car floor | Steel plate at least 3 mm thick and 50 mm wide under it, on the car maker's side (SRB-INT-012) | The body engineer has not agreed. See below |
+| Floor bolt | DIN 6921 flange bolt on the 24 x 4 mm washer. By hand at 30 degrees, a plain hex head reaches only about 19 mm | No bolt is picked |
+| Price | 47 rupees, range 37 to 70 | No Indian quote. SRB-CST-002 stays open |
+
+The two bolt-hole records already existed, so they were extended (`m13.piercing` and C10r's hole-to-bend deviation in `basis.yaml`) and not repeated in `concept_assumptions`.
+
+- **The strain guide feeds nothing.** It is 0.7 x ln(1.23), from the 23% least stretch in EN 10149-2 for 3 mm and thicker. At 60 degrees and 1.2x the what-if run gave 0.123 under load and 0.143 after unloading, partly past the test data at 0.1211. With the 19% that holds below 3 mm it would be 0.122, and those runs are in 2.85 mm sheet. SRB-SAF-007 stays open.
+- **The floor plate may be too small.** The UK guide gives 50 x 50 x 3 mm under heavy-duty seat tracking. It asks for 75 x 75 x 4 mm where a single seat with its own belt anchorages is bolted straight to the floor. This foot carries belt load, so the larger plate may be the closer case.
+
+**Verified**
+
+- M13 has a third piercing case for C10r, in `studies/seat_riser_tolerancing.yaml`. It is still PROPOSED, and SRB-INT-010 stays failed.
+
+| C10r, bolt hole within 0.5 mm, pierced after bending | Share inside, floor and track hole |
+|---|---|
+| Piercing +/-0.10 mm | 100.00%, meets the 99.97% target |
+| Piercing +/-0.13 mm | 100.00%, meets the target |
+| Piercing +/-0.25 mm | 99.90%, just misses the target |
+
+- The solver files of `c10r-main`, `c10r-main-thin` and `c10r-published-steel-thin` were built again in new folders and are identical, so the solves of section 34 stay valid. C5 still matches its reference.
+- The figures of these sources were read again: the Tata sheet (23% and 19%), the belt-anchorage study (70 to 80% of the breaking strain), the SSG guide, the UK guide, the 30 degree cone and the steel price. The table of measured S355MC was read through a summary only.
+- M9 to M13 of `c10r-main` and M11 to M13 of `c10r-main-thin` were made again without solving. Their M4 pages are from before this section and do not list the new assumptions. `c10r-assumptions` does.
+
+**Open**
+
+- **Material use is short of its limit.** A simple strip layout uses 63.6% of the sheet, and SRB-CST-004 asks for at least 65%. The figure comes from the research note and was not worked out again here.
+- The rail model, the price and the washer spread are hand work outside the repository. Nobody has checked them.
+- Reports of the older runs of C10 now show as stale, because the study file changed. They were not made again.
+- Everything open in sections 34 and 35.
