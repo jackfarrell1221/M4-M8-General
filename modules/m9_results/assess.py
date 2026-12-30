@@ -269,7 +269,7 @@ def assess_run(run: Path, *, write: bool = True, check_output: bool = True) -> M
     try:
         if check_output:
             project = run_project(run)
-            interfaces = project.coupled
+            interfaces = project.for_concept(concept or "").coupled
             curve = project.spec.material.published_curve
             curve_end = curve.largest_plastic_strain if curve else None
     except (OSError, ValueError, KeyError):

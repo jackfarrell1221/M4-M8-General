@@ -249,7 +249,8 @@ modes:
   prevention_control: >-
     Joint calculation with both layers, and flatness of the lap and the burr side on the drawing. The drawing also calls for a
     floor-bolt seat 20 mm wide nominal: an M10 washer to ISO 7089 or an M10 flange bolt to DIN 6921 (ASSUMPTION, agreed by
-    Jack Farrell 29 December 2026. Not from the RFQ)
+    Jack Farrell 29 December 2026. Not from the RFQ). For C10r a stiff washer 24 mm wide is assumed instead (Jack Farrell,
+    30 December 2026. Not from the RFQ)
   detection_control: Check for slip and for a gap between the layers under working and misuse loads (DVP-11)
   linked_dvp_id: DVP-11-JOINT
   starting_ratings:

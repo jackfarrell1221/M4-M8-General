@@ -448,16 +448,16 @@ templates:
   folded_box:
     label: Folded box with a lapped floor
     draft_layout: true
-    parameters: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_step_mm,
+    parameters: &folded_box_parameters [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_step_mm,
                  bolt_to_layer_mm, pad_bend_ahead_mm, wall_edge_flat_mm, locator_from_bolt_mm, locator_spacing_mm, locator_offset_mm,
                  floor_hole_dia_mm, track_hole_dia_mm, locating_hole_dia_mm, slot_length_mm]
-    editable: [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_step_mm,
+    editable: &folded_box_editable [thickness_mm, height_mm, base_length_mm, base_width_mm, top_flange_length_mm, inside_bend_radius_mm, bolt_step_mm,
                bolt_to_layer_mm, pad_bend_ahead_mm, wall_edge_flat_mm, locator_from_bolt_mm, locator_spacing_mm, locator_offset_mm,
                slot_length_mm]
     # X runs from the floor bolt towards the locators, and the track bolt is behind it. base_width_mm is the width between
     # the walls. base_length_mm is the overall length. bolt_to_layer_mm keeps the top clear of the floor bolt's tool, and
     # the pad clear of the track bolt's. The layers are modelled 0.1 mm apart, so that they only meet under the bolt.
-    sheet:
+    sheet: &folded_box_sheet
       thickness: thickness_mm
       inside_radius: inside_bend_radius_mm
       at: [0 - bolt_to_layer_mm - top_flange_length_mm, 0, height_mm - t]
@@ -485,6 +485,14 @@ templates:
       faces:
         floor_pad_bottom: {panel: pad, side: top}
         track_face_datum_A: {panel: top, side: top}
+
+  # The same sheet turned half round about the floor bolt, so that the track bolt is ahead of it and the locators behind.
+  folded_box_turned:
+    label: Folded box with a lapped floor, turned round
+    draft_layout: true
+    parameters: *folded_box_parameters
+    editable: *folded_box_editable
+    sheet: {<<: *folded_box_sheet, turned: true}
 # Words an engineer can use for a dimension. The first parameter with a match wins, so the order matters.
 aliases:
   bolt_hole_dia_mm: [bolt hole diameter, bolt hole]

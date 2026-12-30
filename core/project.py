@@ -234,6 +234,27 @@ class DeckText(Strict):
     print_reactions: bool = False
 
 
+class ConceptAssumption(Strict):
+    """Something that is taken as true for one concept only. It is shown with the concept and on the Sources page."""
+    concept: str
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    module: Literal["M4", "M5", "M6", "M7", "M8"]
+    name: str
+    value: str
+    chosen_by: str
+    reason: str
+    open_risks: str
+    clamp_radius_mm: dict[str, float] = {}      # by interface: replaces the project's clamp radius for this concept
+
+    @property
+    def item_id(self) -> str:
+        return f"assumption.{self.id}.{self.concept}"
+
+    @property
+    def text(self) -> str:
+        return f"ASSUMPTION, {self.chosen_by}, not from the RFQ: {self.name}: {self.value}. {self.reason} Open: {self.open_risks}"
+
+
 class SavedReference(Strict):
     """Inputs as they were when the results in baseline/ were saved. Only a check of the software uses them."""
     reference_concept: str = ""
@@ -316,6 +337,7 @@ class ProjectFile(Strict):
     screening: Screening
     workbench: WorkbenchText = WorkbenchText()
     reference_concept: str
+    concept_assumptions: tuple[ConceptAssumption, ...] = ()
     saved_reference: SavedReference = SavedReference()
     concepts: tuple[dict, ...] = Field(min_length=1)
 
@@ -326,6 +348,15 @@ class ProjectFile(Strict):
             raise ValueError("two concepts have the same concept_id")
         if unknown := [item.concept for item in self.dfm.deviations if item.concept not in ids]:
             raise ValueError(f"a deviation names the concept '{unknown[0]}', which is not in the concept list")
+        if unknown := [item.concept for item in self.concept_assumptions if item.concept not in ids]:
+            raise ValueError(f"an assumption names the concept '{unknown[0]}', which is not in the concept list")
+        if repeated := [item.item_id for i, item in enumerate(self.concept_assumptions)
+                        if item.item_id in [other.item_id for other in self.concept_assumptions[:i]]]:
+            raise ValueError(f"two assumptions have the ID '{repeated[0]}'")
+        clamped = {item.id for item in self.interfaces if item.clamp_radius_mm}
+        for item in self.concept_assumptions:
+            if unknown := sorted(name for name, radius in item.clamp_radius_mm.items() if name not in clamped or radius <= 0.0):
+                raise ValueError(f"{item.item_id}: '{unknown[0]}' is not a clamped interface with a radius above 0")
         if self.reference_concept not in ids:
             raise ValueError(f"reference_concept '{self.reference_concept}' is not in the concept list")
         return self
@@ -556,6 +587,24 @@ class Project:
         return next((item for item in self.spec.dfm.deviations
                      if item.rule == rule and concept_id.split("_at_")[0] == item.concept), None)
 
+    def assumptions_of(self, concept_id: str) -> list[ConceptAssumption]:
+        """What is assumed for this concept. A copy in another thickness, or an M10 shape of it, starts with its name."""
+        names = {item["concept_id"] for item in self.spec.concepts}
+        base = concept_id if concept_id in names else max(
+            (name for name in names if concept_id.startswith(name + "_")), key=len, default=None)
+        return [item for item in self.spec.concept_assumptions if item.concept == base]
+
+    def for_concept(self, concept_id: str) -> Project:
+        """This project with the clamp radii that are assumed for one concept. Call it on the project as loaded."""
+        radii = {name: radius for item in self.assumptions_of(concept_id) for name, radius in item.clamp_radius_mm.items()}
+        if not radii:
+            return self
+        other = copy(self)
+        other.spec = self.spec.model_copy(update={"interfaces": tuple(
+            item.model_copy(update={"clamp_radius_mm": radii[item.id]}) if item.id in radii else item
+            for item in self.spec.interfaces)})
+        return other
+
     def without_locator_gate(self) -> Project:
         """This project with missing locating features as a warning. Only for rebuilding results saved before the gate."""
         other = copy(self)
@@ -570,6 +619,7 @@ class Project:
         dfm = self.spec.dfm
         other.spec = self.spec.model_copy(update={
             "reference_concept": old.reference_concept or self.spec.reference_concept,
+            "concept_assumptions": (),
             "production": None,    # these checks came after the references were saved, and so did the margin scoring
             "screening": self.spec.screening.model_copy(update={"scoring": None}),
             "interfaces": tuple(item.model_copy(update={"clamp_radius_mm": old.clamp_radius_mm[item.id]})

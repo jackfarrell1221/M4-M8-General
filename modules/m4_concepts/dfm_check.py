@@ -66,6 +66,7 @@ def check_concept_dfm(
     deviations = [f"OPEN DEVIATION from {item.requirement}, {item.label}, at {tag}: {text.removeprefix('OPEN DEVIATION: ')}"
                   for item in results for tag, text in item.not_checked.items() if text.startswith("OPEN DEVIATION: ")]
     warnings += deviations
+    warnings += [item.text for item in project.assumptions_of(params.concept_id)]
     unevaluated = [item.label for item in results if item.status == "NOT_EVALUATED"]
     covered = {tag for item in results for tag in (*item.checked, *item.not_checked)}
     unevaluated += [f"No rule covers {item.tag}" for item in features or [] if item.tag not in covered]

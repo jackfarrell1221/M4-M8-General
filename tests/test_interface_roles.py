@@ -81,6 +81,7 @@ class TestInterfaceRoles(unittest.TestCase):
             {"id": "unit", "role": "loaded", "region_tag": "load_hole", "clamp_face": "upright_face", **ring},
         ]
         data["carried_mass"]["interface"] = "unit"
+        data.pop("concept_assumptions", None)      # they name the interfaces of the seat
         data.update(changes)
         folder = Path(tempfile.mkdtemp(dir=self.folder))
         for name in FILES:

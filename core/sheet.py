@@ -111,6 +111,7 @@ class Sheet(Strict):
     thickness: Formula
     inside_radius: Formula
     at: tuple[Formula, Formula, Formula] = (0.0, 0.0, 0.0)
+    turned: bool = False                  # the whole part turned half round about the vertical axis through X = Y = 0
     panels: dict[str, Panel] = Field(min_length=1)
     relief: Relief | None = None
     holes: tuple[Hole, ...] = ()
@@ -420,15 +421,17 @@ class SheetPart:
         self.t, self.r = evaluate(sheet.thickness, values), evaluate(sheet.inside_radius, values)
         self.value = lambda formula: evaluate(formula, {**values, "t": self.t, "R": self.r})
         self.panels: dict[str, _Placed] = {}
+        way = -1.0 if sheet.turned else 1.0       # every other panel hangs on these, so turning them turns the part
+        placed = lambda at: tuple(self.value(item) * side for item, side in zip(at, (way, way, 1.0)))
         self.bends: dict[str, _Bend] = {}         # panel -> the bend at its start
         for name, item in sheet.panels.items():
             if item.stands_at is not None:        # its thickness goes towards -Y and its left edge is the upper one
                 self.panels[name] = _Placed(name, self.value(item.length), self.value(item.width),
-                                            tuple(map(self.value, item.stands_at)), (1.0, 0.0, 0.0), (0.0, -1.0, 0.0),
+                                            placed(item.stands_at), (way, 0.0, 0.0), (0.0, -way, 0.0),
                                             self._corner_cuts(item))
             elif item.joins is None:
                 self.panels[name] = _Placed(name, self.value(item.length), self.value(item.width),
-                                            tuple(map(self.value, sheet.at)), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0),
+                                            placed(sheet.at), (way, 0.0, 0.0), (0.0, 0.0, 1.0),
                                             self._corner_cuts(item))
             else:
                 self._hang(name, item)

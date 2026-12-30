@@ -69,6 +69,10 @@ not_from_document:
   m13.locating: "The RFQ gives the hole position tolerance, not how well a die station locates the part."
   m13.piercing: "The RFQ gives the hole position tolerance, not the piercing error."
   deviation.hole_to_bend.C10_folded_box_3p2: "The RFQ asks for holes near bends to be pierced before bending (SRB-MFG-004). Piercing after bending is ours, and so is the 7.3 mm floor."
+  deviation.hole_to_bend.C10r_folded_box_3p2: "The same three holes of the same sheet as C10. Piercing after bending is ours, and so is the 7.3 mm floor (SRB-MFG-004)."
+  assumption.turned.C10r_folded_box_3p2: "The RFQ does not say which way the foot faces, and gives no floor-bolt position in the car."
+  assumption.belt_angle.C10r_folded_box_3p2: "The RFQ gives 13 kN along the belt line, without an angle."
+  assumption.floor_washer.C10r_folded_box_3p2: "The RFQ names the M10 bolt but no washer, and gives no floor stiffness."
   rule.weld_nut_to_edge: "The RFQ gives no distance from the weld nut to an edge, and no nut size. 3 mm and 17 mm across flats are ours."
   rule.weld_length: "The RFQ allows welding only for the nuts (SRB-MFG-001). This rule applies only to C8."
   screen.weight_order: "The RFQ sets no weights. They change the ranking, not a pass or fail."
@@ -106,6 +110,10 @@ items:
   # M4: a forming rule of the pack, with this project's approval
   rule.hole_to_bend: {fit: direct, sources: [epocrafter, atlas_holes, hlh_bending], says: "Guides give 2t + R as the minimum and 2.5t + R as preferred. Most measure from the bend tangent line.", approved: {value: "2.5t + R, measured from the start of the bend, which is the strict reading.", by: Jack Farrell, date: 29 December 2026}, gap: "The owner of the rule must still confirm where it is measured from."}
   deviation.hole_to_bend.C10_folded_box_3p2: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the two bolt positions of C10 are pierced after bending. It departs from SRB-MFG-004, and SRB-MFG-003 accepts it only when the toolmaker agrees. Nobody has asked the toolmaker yet."}
+  deviation.hole_to_bend.C10r_folded_box_3p2: {gap: "The same sheet and holes as C10, so the same open deviation is carried over with the foot. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the two bolt positions are pierced after bending. It departs from SRB-MFG-004, and SRB-MFG-003 accepts it only when the toolmaker agrees. Nobody has asked the toolmaker yet."}
+  assumption.turned.C10r_folded_box_3p2: {gap: "ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ: the car's floor bolts allow the foot to be turned round, which moves the floor bolt 71 mm relative to the track bolt. Reason: the belt then tips the foot less. No source was found. The fit in the car is not confirmed, and the front and rear feet must not be swapped or fitted the wrong way round (SRB-ASM-002)."}
+  assumption.belt_angle.C10r_folded_box_3p2: {fit: similar, sources: [ais015, un_r14], says: "The rules ask for a belt angle of 60 +/- 10 degrees when the anchorage moves with the seat.", gap: "ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ: the belt pulls at 60 degrees. What-if runs in 2.85 mm sheet, screening only and never a pass: at 70 degrees the steel data ran out at about 0.8 times the load, and at 60 degrees at 1.18 times, so 1.2 times is not shown. The weakest spot at 60 degrees is the edge of the track-bolt clamp. SRB-SAF-007 is not closed."}
+  assumption.floor_washer.C10r_folded_box_3p2: {gap: "ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ: a stiff 24 mm washer at the floor bolt, with the car floor supporting the foot over the same 24 mm. Reason: a wider clamp carries the belt load better. No washer has been picked and no floor stiffness is known. A softer one gives less stiffness and a lower first mode."}
   production.one_sheet: {gap: "The RFQ names only the welding of nuts. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: welded side plates are not allowed, so C8 and C9 stay flagged. The customer must confirm it."}
   # M4 and M5: limits
   limit.thickness: {fit: similar, sources: [song_2021], says: "Real seat frame brackets were 2.3 to 3.0 mm thick. Our range is 2.0 to 3.2 mm.", assumptions: [A19]}

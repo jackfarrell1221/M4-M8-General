@@ -115,6 +115,16 @@ dfm:
         ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: this hole is pierced after bending, so
         the bend does not pull it out of shape. SRB-MFG-004 asks for holes near bends to be pierced before.
       needs: SRB-MFG-003 accepts this only as a documented deviation agreed with the toolmaker, who has not agreed yet.
+    # C10r is the same sheet as C10 with the same holes, only turned round in the car. Same wording, same open status.
+    - rule: hole_to_bend
+      concept: C10r_folded_box_3p2
+      features: [track_mount_hole, floor_mount_hole, floor_tab_hole]
+      least_mm: 7.3
+      optimisation_variants: true
+      reason: >-
+        ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: this hole is pierced after bending, so
+        the bend does not pull it out of shape. SRB-MFG-004 asks for holes near bends to be pierced before.
+      needs: SRB-MFG-003 accepts this only as a documented deviation agreed with the toolmaker, who has not agreed yet.
 
 cad_review:
   locating_features: [locating_hole_B, locating_slot_C]
@@ -204,7 +214,45 @@ workbench:
   assembly_confirmation: I reviewed the lower-gauge geometry, coupon material, bolt and weld-nut joints, fixture, retained clamp and seated measurement reference.
   assistant_facts: [assumptions.A4, assumptions.A17, assumptions.A19, assumptions.A23]
 
-reference_concept: C10_folded_box_3p2   # Jack Farrell chose it on 29 December 2026, in place of C7b. C8 is the fallback
+reference_concept: C10r_folded_box_3p2   # Jack Farrell, 30 December 2026: C10 turned round, in place of C10. C8 is the fallback
+# Taken as true for C10r only. Each one is shown with the concept in M4 and on the Sources page.
+concept_assumptions:
+  - concept: C10r_folded_box_3p2
+    id: turned
+    module: M4
+    name: The foot is turned round
+    value: the track bolt is 35.5 mm ahead of the floor bolt, not behind it
+    chosen_by: &chosen "chosen by Jack Farrell 30 December 2026"
+    reason: >-
+      The belt pulls forward and up. Turned round, the two parts of the pull work against each other and tip the foot less.
+      The car's floor bolts are taken to allow it. The floor bolt then moves 71 mm along the car, measured from the track bolt.
+    open_risks: >-
+      The fit on the car's floor bolts, rail and nearby parts is not confirmed. The front and rear feet must not be swapped
+      or fitted the wrong way round (SRB-ASM-002).
+  - concept: C10r_folded_box_3p2
+    id: belt_angle
+    module: M7
+    name: Belt pull direction in LC4
+    value: 60 degrees above horizontal
+    chosen_by: *chosen
+    reason: The belt rules ask for 60 +/- 10 degrees. LC4 already used 60 degrees, and this foot depends on it.
+    open_risks: >-
+      What-if runs in 2.85 mm sheet with published steel data, screening only and never a pass: at 70 degrees the steel data
+      ran out at about 0.8 times the belt load. At 60 degrees it lasted to 1.18 times, so 1.2 times is not shown. The weakest
+      spot there is the edge of the clamp at the track bolt. SRB-SAF-007 is not closed.
+  - concept: C10r_folded_box_3p2
+    id: floor_washer
+    module: M8
+    name: Floor-bolt washer
+    value: stiff, 24 mm wide, so the rigid clamp at the floor bolt has a radius of 12 mm
+    chosen_by: *chosen
+    reason: >-
+      A wider clamp carries the belt load better. The washer is taken as perfectly stiff, and the car floor as holding the
+      foot over the same 24 mm. The track bolt keeps its 10 mm.
+    open_risks: >-
+      No washer has been picked and the floor is not known. A softer washer or floor gives less stiffness, a lower first mode
+      and more stress. The 12 mm ring has 0.2 mm of flat sheet to spare on the folded tab.
+    clamp_radius_mm: {floor: 12.0}
 # baseline/c5, baseline/c6 and baseline/general were saved on 22 December 2026 with these inputs.
 # A rebuild with them checks the software. It is not a result for the present design.
 saved_reference:
@@ -213,7 +261,7 @@ saved_reference:
   leave_out_rules: [weld_nut_to_edge, relief_width, relief_depth]
   leave_out_modes: [DFMEA-11, DFMEA-12, DFMEA-13, DFMEA-14, DFMEA-15]
   leave_out_concepts: [C7_located_L_3p2, C7b_sloped_L_3p2, C8_side_plates_3p2, C9_side_plates_roomy_3p2,
-                       C10_folded_box_3p2]
+                       C10_folded_box_3p2, C10r_folded_box_3p2]
   load_cases:
     PER_STIFF_Z: {modeling_limitations: []}
     PER_STIFF_X: {modeling_limitations: []}
@@ -359,7 +407,7 @@ concepts:
     locator_from_web_mm: 37.0
     locator_spacing_mm: 14.0
     slot_length_mm: 10.0
-  # The main concept. One sheet folded into a box, with no structural weld. Two layers of the sheet lie under the floor bolt.
+  # The main concept until C10r replaced it, which is the same sheet turned round. One sheet folded into a box, with no structural weld. Two layers of the sheet lie under the floor bolt.
   # Its bolt holes are too close to the side bends to be pierced before forming, so they are an open deviation (dfm.deviations).
   # At the width that the rule asks for, it misses the limits.
   # Drawing and joint note: the seat of the floor bolt (washer or flange) is 20 mm wide nominal, an M10 washer to ISO 7089 or an
@@ -367,6 +415,25 @@ concepts:
   # under 20 mm, so this is not a hard minimum. The reason is in basis.yaml under cae.bolt_clamp and in HANDOFF section 25.
   - concept_id: C10_folded_box_3p2
     template_name: folded_box
+    thickness_mm: 3.2
+    height_mm: 55.0
+    base_length_mm: 124.7
+    base_width_mm: 32.5
+    top_flange_length_mm: 46.5
+    inside_bend_radius_mm: 3.45
+    bolt_step_mm: 35.5
+    bolt_to_layer_mm: 16.25
+    pad_bend_ahead_mm: 24.0
+    wall_edge_flat_mm: 13.1
+    locator_from_bolt_mm: 36.2
+    locator_spacing_mm: 14.0
+    locator_offset_mm: 2.1
+    slot_length_mm: 10.0
+  # The main concept since 30 December 2026, chosen by Jack Farrell. The sheet, sizes and holes of C10, turned half round about the
+  # floor bolt, so that the track bolt is 35.5 mm ahead of it (+X is forward) and the locators are behind. It rests on the three
+  # assumptions under concept_assumptions, and on the same open deviation as C10.
+  - concept_id: C10r_folded_box_3p2
+    template_name: folded_box_turned
     thickness_mm: 3.2
     height_mm: 55.0
     base_length_mm: 124.7

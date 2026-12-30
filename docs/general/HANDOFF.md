@@ -939,3 +939,39 @@ Values at the same loads:
 
 - Everything open in section 31 that is not solved here, above all whether the turned foot fits the car.
 - The belt angle decides the result. It needs a source, not an assumption.
+
+## 33. C10r, the turned foot, is the main concept, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack chose to assume the missing answers, so the turned foot of sections 31 and 32 is now a concept of its own, `C10r_folded_box_3p2`, and the reference concept. It is the same sheet as C10 with the same sizes and holes, turned half round about the floor bolt. The track bolt sits 35.5 mm ahead of the floor bolt. The part is turned in the model, the load is not. C10 and its saved runs are unchanged.
+
+**Assumptions, chosen by Jack Farrell 30 December 2026, not from the RFQ**
+
+| Assumption | Open risk |
+|---|---|
+| The car's floor bolts allow the foot to be turned round. The floor bolt moves 71 mm relative to the track bolt | The fit in the car is not confirmed. Front and rear feet must not be swapped or fitted the wrong way round (`SRB-ASM-002`) |
+| The belt pulls at 60 degrees | In the what-if runs at 2.85 mm, the steel data ran out at about 0.8x at 70 degrees, and at 1.18x at 60 degrees, so 1.2x is not shown. The weakest spot is the edge of the track-bolt clamp. `SRB-SAF-007` is not closed |
+| A stiff 24 mm washer at the floor bolt, with the car floor holding the foot over the same 24 mm. The clamp radius is 12 mm there and stays 10 mm at the track bolt | No washer is picked and no floor stiffness is known |
+
+They are in `concept_assumptions` in `project.yaml`, and are shown in M4's notes and on Sources. The open hole-to-bend deviation of C10 is carried over with the same wording, because the holes are the same. Jack was not asked about that separately, and the toolmaker has not agreed.
+
+**M5 quick screen, no CalculiX.** Everything passes, on the open deviation.
+
+| | C10r, 2.85 mm | C10r, 3.2 mm | C10r, 2.85 mm, 10 mm clamp | C10 as drawn, 2.85 mm | Limit |
+|---|---|---|---|---|---|
+| Mass | 233.1 g | 260.8 g | 233.1 g | 233.1 g | at most 300 |
+| Vertical stiffness | 10.03 kN/mm | 13.03 kN/mm | 6.60 kN/mm | 7.07 kN/mm | at least 5 |
+| Fore-aft stiffness | 6.04 kN/mm | 7.96 kN/mm | 3.85 kN/mm | 4.14 kN/mm | at least 2 |
+| First mode, one foot | 23.72 Hz | 27.21 Hz | 20.88 Hz | 21.41 Hz | at least 20 |
+| Working stress | 19.5 MPa | 15.9 MPa | 25.5 MPa | 24.7 MPa | below 355 |
+
+**The gain in stiffness comes from the washer, not from the turn.** With the 10 mm clamp, the turned foot is slightly less stiff than C10 as drawn.
+
+**M9 to M13, no solves** (`runs/c10r-main` at 3.2 mm, `runs/c10r-main-thin` at 2.85 mm)
+
+- M9 shows all 8 cases as not run. No result of C10 was carried over.
+- M11: 31 rule checks pass and 3 fail. The 3 are the open deviation.
+- M12: the 32 mm tool does not fit at the floor bolt, where 26.8 mm is clear (`SRB-ASM-003`). A 24 mm washer leaves 1.4 mm on each side. The locator pattern does not fit turned or mirrored.
+- M13: the floor hole passes. The track hole fails if it is pierced before bending. Piercing after bending is proposed, and not validated.
+- M10: all 40 trial shapes were built. The lightest checked shape is 227.1 g at 2.85 mm sheet, and passes the quick screen also 0.35 mm thinner. It is a proposal on the same assumptions, not solved, and C10r stays as drawn.
+
+**How it is built.** `turned: true` in a sheet description turns the whole part. `Project.for_concept` gives one concept its own clamp radius, in M5, M7, M8, M9 and the later pages. No shared schema changed.

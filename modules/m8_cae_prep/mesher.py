@@ -160,7 +160,7 @@ def mesh_step_for_calculix(
     if holes is None:
         holes = {region.tag: "slot" if "slot" in region.tag else "hole" for region in tagged_regions
                  if "hole" in region.tag or "slot" in region.tag}
-    project = project or load_project()
+    project = (project or load_project()).for_concept(concept_id)
     sop, recipe = project.sop, project.family.recipe
     couplings = project.interfaces("fixed", "loaded")
     regions = {region.tag: region for region in tagged_regions}

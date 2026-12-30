@@ -156,6 +156,7 @@ def run_coarse_c3d10_fea(
     artifact: ConceptArtifact, project: Project, *, mesh_size_mm: float = 4.0,
 ) -> tuple[float, float | None, float, float, str]:
     """Screen stress, first mode, Z stiffness and X stiffness at the loaded interface."""
+    project = project.for_concept(artifact.parameters.concept_id)
     material = project.material
     case = project.load_case(project.spec.screening.stress_case)
     # The screen loads one interface: the one that holds the carried mass, or the first loaded one.

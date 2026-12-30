@@ -133,8 +133,8 @@ class TestProjectLoader(unittest.TestCase):
         self.assertIn("ASSUMPTION until the OEM specification is known: push-out at least 6.0 kN", nut(now))
         self.assertEqual((clamp(now), now.saved_inputs, old.saved_inputs), ({10.0}, False, True))
         self.assertEqual([item.concept_id for item in now.concepts()][-5:],
-                         ["C7_located_L_3p2", "C7b_sloped_L_3p2", "C8_side_plates_3p2", "C9_side_plates_roomy_3p2",
-                          "C10_folded_box_3p2"])
+                         ["C7b_sloped_L_3p2", "C8_side_plates_3p2", "C9_side_plates_roomy_3p2", "C10_folded_box_3p2",
+                          "C10r_folded_box_3p2"])
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "run_manifest.json").write_text(json.dumps({"project": {"id": "seat_riser", "saved_inputs": True}}), encoding="utf-8")
             self.assertEqual(clamp(run_project(Path(folder))), {12.0})

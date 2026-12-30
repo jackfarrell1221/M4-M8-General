@@ -103,8 +103,8 @@ class LocatedFootTests(unittest.TestCase):
         # 3.55 mm is above the allowed nominal range, so its mass is the same step up from nominal.
         self.assertLess(2 * nominal.mass_g - thin[0].mass_g, 300.0)
 
-    def test_c10_is_the_main_concept_and_the_saved_checks_keep_c5(self):
-        self.assertEqual(self.project.reference_concept().concept_id, "C10_folded_box_3p2")
+    def test_c10r_is_the_main_concept_and_the_saved_checks_keep_c5(self):
+        self.assertEqual(self.project.reference_concept().concept_id, "C10r_folded_box_3p2")
         self.assertEqual(self.project.with_saved_inputs().reference_concept().concept_id, "C5_gusseted_L_2p8")
 
     def test_the_welded_plate_foot_is_three_pieces_inside_the_limits(self):

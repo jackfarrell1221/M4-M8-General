@@ -102,15 +102,16 @@ class TestM4ToM8Pipeline(unittest.TestCase):
             self.assertTrue(by_id["C7_located_L_3p2"][1].passed)
             self.assertTrue(by_id["C7b_sloped_L_3p2"][1].passed)
 
-            # Only C10 can be made by the stated route, and M5 says that it rests on an open deviation.
+            # Only C10 and C10r, the same sheet turned round, can be made by the stated route, and M5 says that it rests on an open deviation.
             scr = screen_concepts(results, out_dir=tmp_dir / "m5")
-            self.assertEqual([item.concept_id for item in scr.scores if item.gate_status == "ELIGIBLE"], ["C10_folded_box_3p2"])
-            self.assertEqual(scr.recommended_concept_id, "C10_folded_box_3p2")
-            c10 = next(item for item in scr.scores if item.concept_id == "C10_folded_box_3p2")
-            self.assertEqual(len(c10.gate_notes), 3)
-            self.assertTrue(all(note.startswith("OPEN DEVIATION from SRB-MFG-003") for note in c10.gate_notes))
-            self.assertIn("DFM: pass with an open deviation", c10.ai_rationale)
-            others = [item for item in results if item[0].parameters.concept_id != "C10_folded_box_3p2"]
+            self.assertEqual([item.concept_id for item in scr.scores if item.gate_status == "ELIGIBLE"],
+                             ["C10r_folded_box_3p2", "C10_folded_box_3p2"])
+            self.assertEqual(scr.recommended_concept_id, "C10r_folded_box_3p2")
+            for folded in (item for item in scr.scores if "folded_box" in item.concept_id):
+                self.assertEqual(len(folded.gate_notes), 3)
+                self.assertTrue(all(note.startswith("OPEN DEVIATION from SRB-MFG-003") for note in folded.gate_notes))
+                self.assertIn("DFM: pass with an open deviation", folded.ai_rationale)
+            others = [item for item in results if "folded_box" not in item[0].parameters.concept_id]
             self.assertIsNone(screen_concepts(others, out_dir=tmp_dir / "m5").recommended_concept_id)
 
     def test_nl_parameter_editor(self) -> None:

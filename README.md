@@ -4,7 +4,7 @@ VAIPER takes a stamped or sheet-metal bracket from its requirements to 3D concep
 
 The part is the rear-inboard foot of a driver-seat riser. Its requirements come only from the received RFQ, `SRB-REQ-001` Rev B. Where the RFQ gives no value, **Sources** marks ours "Not from the RFQ".
 
-![C10, the main concept, folded from one sheet](docs/general/c10-folded-box.png)
+![C10, folded from one sheet](docs/general/c10-folded-box.png)
 
 ## Set up
 
@@ -35,7 +35,9 @@ The bar under the header opens each stage from M4 to M8, and **Sources** lists w
 
 ## Where the project stands
 
-**The main concept is C10, a foot folded from one sheet, since 29 December 2026.** Its stiffness, first mode and working load are solved in CalculiX and are inside the limits. Its crash screening cases are not run. Two things are open: its bolt holes have to be pierced after bending, which the toolmaker has not agreed to, and the floor bolt has to clamp two layers of sheet. If it does not, the first mode falls to 4.5 Hz.
+**The main concept is C10r since 30 December 2026: C10, the foot folded from one sheet, turned round.** It rests on three assumptions that are not from the RFQ: the car's floor bolts allow the turn, the belt pulls at 60 degrees, and a stiff 24 mm washer sits at the floor bolt. It passes the quick M5 screen, but none of its CalculiX cases are solved. See section 33 of the [handoff](docs/general/HANDOFF.md). The results below are for C10 as drawn, not for C10r.
+
+**C10 as drawn** was the main concept before. Its stiffness, first mode and working load are solved in CalculiX and are inside the limits. Its crash screening cases are not run. Two things are open: its bolt holes have to be pierced after bending, which the toolmaker has not agreed to, and the floor bolt has to clamp two layers of sheet. If it does not, the first mode falls to 4.5 Hz.
 
 | Check | C10, 2.85 mm sheet | C10, 3.2 mm sheet | C7b, 2.85 mm | C7b, 3.2 mm | C8, 2.85 mm | C8, 3.2 mm | Limit |
 |---|---|---|---|---|---|---|---|
@@ -57,7 +59,7 @@ The bar under the header opens each stage from M4 to M8, and **Sources** lists w
 |---|---|
 | [Handoff](docs/general/HANDOFF.md) | Everything verified, open and decided, in date order |
 | [Add a bracket](docs/general/ADD_A_BRACKET.md) | Describing a new bracket without code |
-| [Engineering basis](docs/general/ENGINEERING_BASIS_SEAT_RISER.md) | The source of each of the seat riser's 94 inputs |
+| [Engineering basis](docs/general/ENGINEERING_BASIS_SEAT_RISER.md) | The source of each of the seat riser's 108 inputs |
 | [Requirements check](docs/general/REQUIREMENTS_CHECK.md) | The requirements document against the pipeline |
 | [M9 to M13 handover note](docs/m9-m13-handover-note.md) | One page: every output file, its version and what changed since C5 |
 | [M9 to M13 in this repository](docs/m9-m13-local-implementation.md) | How to run the M9 to M13 modules, and what still needs review |
@@ -264,7 +266,7 @@ Minimum SICN and inverse gamma are the mesh quality measures used here. The repo
 
 ## Read a baseline run
 
-1. **M4** generates the concepts for the same rear-inboard foot. A default run uses only the main concept, C10. Add `--all-concepts` to `scripts.run_project` to compare all eleven.
+1. **M4** generates the concepts for the same rear-inboard foot. A default run uses only the main concept, C10r. Add `--all-concepts` to `scripts.run_project` to compare all twelve.
 2. **M5** ranks the concepts using DFM, mass and structural estimates.
 3. **M6 → M7** produces the selected bracket’s risk draft and traces the verification plan back to requirements such as `SRB-SAF-003`.
 4. **M8** produces eight solver decks. The workbench displays the mesh report and provides the two include files used by the decks.

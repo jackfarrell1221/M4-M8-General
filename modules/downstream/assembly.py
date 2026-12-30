@@ -11,6 +11,7 @@ def generate(run, settings):
     from modules.m4_concepts.templates import generate_concept
     from modules.m12_dfa.check import top_layer
     project, original = source(run)
+    project = project.for_concept(original.parameters.concept_id)
     target = folder(run, 'M12')
     target.mkdir(parents=True, exist_ok=True)
     files, dependencies, open_items = [], [], []

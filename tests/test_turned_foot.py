@@ -1,0 +1,110 @@
+"""C10r: the sheet of C10 turned half round, with a wider clamp at the floor bolt that is assumed for this concept only."""
+
+import json
+import tempfile
+import unittest
+from copy import copy
+from pathlib import Path
+
+import numpy as np
+from build123d import Axis
+
+from core.basis import basis_report
+from core.project import ProjectFile, load_project
+from core.sheet import SheetPart
+from modules.m10_optimisation.study import with_variant
+from modules.m4_concepts.dfm_check import run_rules
+from modules.m4_concepts.templates import generate_concept
+from modules.m5_screening.coarse_fea import run_coarse_c3d10_fea
+from scripts.run_project import at_thickness
+
+DRAWN, TURNED = "C10_folded_box_3p2", "C10r_folded_box_3p2"
+HALF_TURN = np.array([-1.0, -1.0, 1.0])
+
+
+class TurnedFootTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.project = load_project("seat_riser")
+        cls.feet = {item.concept_id: item for item in cls.project.concepts() if item.concept_id in (DRAWN, TURNED)}
+        cls.parts = {name: SheetPart(cls.project.family.sheets[foot.template_name], foot) for name, foot in cls.feet.items()}
+
+    def clamps(self, project, concept_id):
+        return {item.id: item.clamp_radius_mm for item in project.for_concept(concept_id).coupled}
+
+    def test_it_is_the_same_sheet(self):
+        ours, drawn = (self.feet[name].model_dump() for name in (TURNED, DRAWN))
+        for values in (ours, drawn):
+            values.pop("concept_id"), values.pop("template_name")
+        self.assertEqual(ours, drawn)
+        self.assertEqual(self.parts[TURNED].flat(0.4)["blank_mm"], self.parts[DRAWN].flat(0.4)["blank_mm"])
+
+    def test_the_whole_part_is_turned_not_mirrored(self):
+        turned = self.parts[DRAWN].solid().part.rotate(Axis.Z, 180)
+        solid = self.parts[TURNED].solid().part
+        self.assertAlmostEqual((turned & solid).volume, solid.volume, places=3)
+        for old, new in zip(self.parts[DRAWN].features(), self.parts[TURNED].features(), strict=True):
+            self.assertEqual((old.tag, old.kind, old.size_mm), (new.tag, new.kind, new.size_mm))
+            np.testing.assert_allclose(np.array(old.position_mm) * HALF_TURN, new.position_mm, atol=1e-9)
+            for name, value in old.measures.items():
+                self.assertAlmostEqual(value, new.measures[name], places=9)
+        for old, new in zip(self.parts[DRAWN].regions(), self.parts[TURNED].regions(), strict=True):
+            self.assertEqual(old.tag, new.tag)
+            np.testing.assert_allclose(np.array(old.centroid_mm) * HALF_TURN, new.centroid_mm, atol=1e-6)
+
+    def test_the_track_bolt_is_ahead_and_the_locators_behind(self):
+        places = {item.tag: item.position_mm[0] for item in self.parts[TURNED].features()}
+        self.assertAlmostEqual(places["track_mount_hole"] - places["floor_mount_hole"], 35.5)
+        self.assertLess(places["locating_slot_C"], places["locating_hole_B"])
+        self.assertLess(places["locating_hole_B"], places["floor_mount_hole"])
+        self.assertGreater(self.project.load_case("LC4")["force_vector_N"][0], 0.0)     # the load is not turned
+
+    def test_only_this_concept_has_the_wider_floor_clamp(self):
+        for name in (TURNED, TURNED + "_at_2p85", TURNED + "_m10_03"):
+            self.assertEqual(self.clamps(self.project, name), {"track": 10.0, "floor": 12.0}, name)
+        for name in (DRAWN, DRAWN + "_at_2p85", "C5_gusseted_L_2p8", ""):
+            self.assertIs(self.project.for_concept(name), self.project, name)
+        self.assertEqual(self.clamps(self.project.with_saved_inputs(), "C5_gusseted_L_2p8"), {"track": 12.0, "floor": 12.0})
+        self.assertEqual(self.project.with_saved_inputs().spec.concept_assumptions, ())
+
+    def test_m5_uses_the_wider_clamp(self):
+        plain = copy(self.project)
+        plain.spec = self.project.spec.model_copy(update={"concept_assumptions": ()})
+        with tempfile.TemporaryDirectory() as directory:
+            thin, dfm = generate_concept(at_thickness(self.project, self.feet[TURNED], 2.85), Path(directory), project=self.project)
+            wide, narrow = (run_coarse_c3d10_fea(thin, project)[1] for project in (self.project, plain))
+        self.assertGreater(wide, narrow + 1.0)
+        assumed = [text for text in dfm.warnings if text.startswith("ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ")]
+        self.assertEqual(len(assumed), 3)
+        self.assertTrue(all("Open: " in text for text in assumed))
+
+    def test_the_deviation_stays_open_also_for_its_m10_shapes(self):
+        foot = self.feet[TURNED]
+        variant = self.project.concept({**foot.model_dump(), "concept_id": TURNED + "_m10_00", "thickness_mm": 2.6})
+        for params, project in ((foot, self.project), (variant, with_variant(self.project, foot, variant))):
+            _, features, _ = project.family.builder(params.template_name)(params)
+            rule = next(item for item in run_rules(params, features, project) if item.rule == "hole_to_bend")
+            self.assertEqual(rule.status, "DEVIATION")
+            self.assertEqual(sorted(rule.not_checked), ["floor_mount_hole", "floor_tab_hole", "track_mount_hole"])
+
+    def test_the_sources_page_says_what_is_assumed(self):
+        rows = {row["id"]: row for row in basis_report(self.project)["items"]}
+        for name in ("turned", "belt_angle", "floor_washer"):
+            row = rows[f"assumption.{name}.{TURNED}"]
+            self.assertNotEqual(row["level"], "BACKED")
+            self.assertTrue(row["not_from_document"])
+            self.assertIn("ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ", row["gap"])
+        self.assertIn(f"12 mm at floor for {TURNED}", rows["cae.bolt_clamp"]["value"])
+
+    def test_a_wrong_assumption_is_refused(self):
+        data = json.loads(self.project.spec.model_dump_json(by_alias=True, exclude_unset=True))
+        for change, message in (({"concept": "no_such_foot"}, "not in the concept list"), ({"clamp_radius_mm": {"floor_pad": 12.0}}, "clamped interface"),
+                                ({"clamp_radius_mm": {"floor": 0.0}}, "above 0"), ({"id": "turned"}, "two assumptions")):
+            items = [dict(item) for item in data["concept_assumptions"]]
+            items[-1].update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
+                ProjectFile.model_validate({**data, "concept_assumptions": items})
+
+
+if __name__ == "__main__":
+    unittest.main()

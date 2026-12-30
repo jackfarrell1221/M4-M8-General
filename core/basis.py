@@ -128,6 +128,8 @@ def project_items(project: Project) -> list[Item]:
             f"{', '.join(item.features)}, down to {item.least_mm:g} mm")
     if spec.production:
         add("M4", "production.one_sheet", "One sheet, no structural welds", spec.production.one_sheet)
+    for item in spec.concept_assumptions:
+        add(item.module, item.item_id, f"Only for {item.concept}: {item.name}", item.value)
     low, high = project.material["thickness_range_mm"]
     add("M4", "limit.thickness", "Sheet thickness range", f"{low:g} to {high:g} mm")
     add("M4", "limit.envelope", "Largest size", " x ".join(_number(value) for value in project.lookup(spec.dfm.envelope.limit)) + " mm")
@@ -180,7 +182,9 @@ def project_items(project: Project) -> list[Item]:
     add("M8", "cae.quality", "Element quality limits",
         f"Jacobian {mesh['quality_limits']['min_jacobian_ratio']:g}, aspect ratio {mesh['quality_limits']['max_aspect_ratio']:g}")
     radii = sorted({item.clamp_radius_mm for item in spec.interfaces if item.clamp_radius_mm})
-    add("M8", "cae.bolt_clamp", "Rigid clamp at each bolt", ", ".join(f"{radius:g} mm radius" for radius in radii))
+    own = [f"{radius:g} mm at {name} for {item.concept}" for item in spec.concept_assumptions
+           for name, radius in item.clamp_radius_mm.items()]
+    add("M8", "cae.bolt_clamp", "Rigid clamp at each bolt", ", ".join([*(f"{radius:g} mm radius" for radius in radii), *own]))
     add("M8", "cae.material", "Steel data", spec.material.deck_name)
     add("M8", "cae.thickness", "Thickness used in the decks")
     if margin := (sop.get("safety_factors") or {}).get("strength_analysis_margin"):

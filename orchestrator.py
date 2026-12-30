@@ -255,7 +255,7 @@ def _run_m4_to_m8_pipeline(
     # --- M7: Requirements to Test Cases (DVP & RTM v1) ---
     print("\n=== [M7] Generating DVP & RTM v1 ===")
     m7_dir = run_dir / "m7_dvp"
-    dvp_pkg = generate_dvp_from_spec(project, dfmea_rows=dfmea_rows, out_dir=m7_dir, feature_kinds=kinds)
+    dvp_pkg = generate_dvp_from_spec(project.for_concept(selected_id), dfmea_rows=dfmea_rows, out_dir=m7_dir, feature_kinds=kinds)
     generated_paths.extend([m7_dir / "dvp_package.json", m7_dir / "rtm_v1.sdoc"])
     print(
         f"  CAE cases={len(dvp_pkg.cae_load_cases)} | Physical tests={len(dvp_pkg.physical_tests)} | "

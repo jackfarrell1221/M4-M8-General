@@ -53,10 +53,10 @@ class PostFormingTests(unittest.TestCase):
     def test_drilling_still_says_drilling(self):
         self.assertIn('drill final hole from solid',evaluate(self.spec(),.5,1000,11,.9973)['route'])
 
-    def test_the_study_proposes_piercing_for_one_concept_only(self):
+    def test_the_study_proposes_piercing_for_the_folded_sheet_only(self):
         study=yaml.safe_load((ROOT/'studies/seat_riser_tolerancing.yaml').read_text(encoding='utf-8'))
         holes=study['post_forming_holes']
-        self.assertEqual({item['concept'] for item in holes},{'C10_folded_box_3p2'})
+        self.assertEqual({item['concept'] for item in holes},{'C10_folded_box_3p2','C10r_folded_box_3p2'})
         self.assertEqual({item['operation'] for item in holes},{'pierce_after_forming'})
         self.assertEqual({(item['tag'],item['machining_sigma_mm']) for item in holes},
                          {(tag,sigma) for tag in study['positioned_holes'] for sigma in (.025,.0625)})

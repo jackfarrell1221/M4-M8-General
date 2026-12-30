@@ -38,7 +38,8 @@ def diagnose(mesh, values, clamps, proximity_mm):
 
 def for_run(run, files, mesh, values):
     from core.project import run_project
-    project = run_project(run)
+    from modules.downstream.common import read
+    project = run_project(run).for_concept(read(run / 'm8_cae' / 'mesh_report.json', {}).get('concept_id') or '')
     nodes, sets, rigid = {}, {}, {}
     for path, item in files:
         nodes.update(item['nodes']); sets.update(item['sets'])
