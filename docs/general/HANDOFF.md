@@ -1009,3 +1009,29 @@ M9's force balance is inside its 1% limit for the six static cases.
 **Reports.** M9 to M13 of `c10r-main` are made again from its own results and are current. M10 to M13 give the results of section 33. M9 is made for all three runs.
 
 **Open:** the three assumptions, the belt at 70 degrees, 1.2x at 60 degrees, a finer mesh of C10r, our own coupon test, the tool space at the floor bolt, and the toolmaker's agreement on the holes.
+
+## 35. Room for the tool at C10r's floor bolt, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack asked for the tight tool space at the floor bolt to be solved. The assumed 24 mm washer now has a thickness: 4 mm, in hardened steel. **ASSUMPTION, 30 December 2026, from the tool space fix Jack asked for, not from the RFQ.** The shape of the foot and the 32 mm limit of `SRB-ASM-003` did not change.
+
+The 32 mm tool touches the bend beside the bolt only in the lowest 2.2 mm above the tab. A washer lifts the tool over it. The numbers are the same in 3.2 mm and 2.85 mm sheet:
+
+| Washer under the bolt head | Widest tool that fits | 32 mm tool |
+|---|---|---|
+| None | 26.8 mm | Fails |
+| 1 mm | 30.6 mm | Fails |
+| 2 mm | 31.9 mm | Fails |
+| 2.5 mm | 32.3 mm | Fits |
+| 4 mm | 32.5 mm | Fits, with 0.25 mm to each wall when centred |
+
+- M12 starts the tool on top of the washer, and checks that the washer itself does not touch the part beside the bolt. A concept without a washer is checked as before, so C10 as drawn still fails.
+- `SRB-ASM-003` now passes for C10r in M12. **That pass rests on the assumed washer**, and the report and the page say so. It is a check of the shape only.
+- The solver files of all three C10r runs were built again and are identical, so the solves of section 34 stay valid. They clamp 24 mm and do not hold the washer itself.
+- The washer is in `concept_assumptions` in `project.yaml`. No shared schema changed.
+
+**Open**
+
+- No stock washer of this size was found. DIN 7349 for M10 is 25 x 4 mm, which is slightly wider than the flat sheet on the tab (12.2 mm from the bolt axis). The 24 mm BS 4320 Form C washer is 2.2 mm thick or less, which is too thin.
+- The bolt has to be 4 mm longer.
+- 0.25 mm to each wall leaves almost nothing for a tool that is off centre or for scatter in the bends.
+- The real nutrunner, and whether the washer is stiff enough for the clamp that is assumed.

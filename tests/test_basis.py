@@ -333,7 +333,9 @@ class ReportTests(unittest.TestCase):
         self.assertIn("ASSUMPTION: every stress is multiplied by 355/379.12", rows["m9.published_steel"]["gap"])
         for item_id in (name for name in rows if rows[name]["module"] not in MODULES):
             self.assertTrue(rows[item_id]["not_from_document"], item_id)
-            if item_id != "m9.published_steel":
+            if item_id.startswith("assumption."):      # taken for one concept, with its own date
+                self.assertIn("ASSUMPTION, 30 December 2026", rows[item_id]["gap"], item_id)
+            elif item_id != "m9.published_steel":
                 self.assertIn("ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026", rows[item_id]["gap"], item_id)
             self.assertNotEqual(rows[item_id]["level"], "BACKED")
 

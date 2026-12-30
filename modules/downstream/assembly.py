@@ -49,13 +49,22 @@ def generate(run, settings):
         axis /= np.linalg.norm(axis)
         layers = [f['position_mm'] for f in features.values() if f['kind']=='bolt_hole']
         start = top_layer(layers,feature['position_mm'],axis,artifact.parameters.thickness_mm) + axis*(artifact.parameters.thickness_mm/2+0.02)
+        washer = project.washer_at(artifact.parameters.concept_id,interface.region_tag)
+        shapes = []
+        if washer:
+            shapes.append(('washer',Plane(origin=tuple(start),z_dir=tuple(axis))*Cylinder(washer.width_mm/2,washer.thickness_mm,
+                                    align=(Align.CENTER,Align.CENTER,Align.MIN))))
+            start = start+axis*washer.thickness_mm
+            check['washer'] = f'Rests on an assumed {washer.text}, not from the RFQ.'
         envelope = Plane(origin=tuple(start),z_dir=tuple(axis))*Cylinder(fastener.tool_radius_mm,fastener.tool_reach_mm,
                                 align=(Align.CENTER,Align.CENTER,Align.MIN))
+        shapes.append(('tool',envelope))
         for name,part in [('bracket',solid),*mates]:
-            intersection = part.intersect(envelope)
-            volume = sum(abs(piece.volume) for piece in intersection.solids()) if intersection else 0
-            if volume>1e-3:
-                check['collisions'].append({'part':name,'intersection_mm3':volume})
+            for what,shape in shapes:
+                intersection = part.intersect(shape)
+                volume = sum(abs(piece.volume) for piece in intersection.solids()) if intersection else 0
+                if volume>1e-3:
+                    check['collisions'].append({'part':name,'intersection_mm3':volume,**({'by':'washer'} if what=='washer' else {})})
         check['axial_status'] = 'FAIL' if check['collisions'] else 'PASS' if mates else 'NOT_EVALUATED'
         check['status'] = 'FAIL' if 'FAIL' in {radial_status,check['axial_status']} else 'PASS' if radial_status==check['axial_status']=='PASS' else 'NOT_EVALUATED'
         checks.append(check)

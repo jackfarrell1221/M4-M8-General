@@ -46,15 +46,19 @@ def top_layer(positions, position, axis, thickness: float):
 
 
 def tool_access(solid, feature, approach, thickness: float, diameter: float, length: float,
-                stacked=()) -> dict:
-    """Interference of the tool cylinder with the part, and the largest cylinder that would fit."""
+                stacked=(), washer=None) -> dict:
+    """Interference of the tool cylinder with the part, and the largest cylinder that would fit.
+
+    With a washer, the tool starts on top of it, and the washer itself must not touch the part beside the bolt.
+    """
     from build123d import Axis, Cylinder, Location, Plane, Vector
 
     axis = Vector(*approach).normalized()
     centre = top_layer(stacked, feature.position_mm, approach, thickness)
-    start = Vector(*centre) + axis * (thickness / 2 + 0.05)
+    base = Vector(*centre) + axis * (thickness / 2 + 0.05)
+    start = base + axis * washer.thickness_mm if washer else base
 
-    def overlap(radius: float) -> float:
+    def overlap(radius: float, start=start, length: float = length) -> float:
         plane = Plane(origin=start, z_dir=axis)
         tool = plane.location * Cylinder(radius, length, align=None)
         common = solid & tool
@@ -69,9 +73,27 @@ def tool_access(solid, feature, approach, thickness: float, diameter: float, len
         fits = low
     else:
         fits = diameter / 2
-    return {"hole": feature.tag, "approach": list(approach), "tool_diameter_mm": diameter, "tool_length_mm": length,
-            "interference_mm3": round(blocked, 3), "largest_clear_diameter_mm": round(2 * fits, 2),
-            "status": "PASS" if blocked <= 1e-6 else "FAIL"}
+    found = {"hole": feature.tag, "approach": list(approach), "tool_diameter_mm": diameter, "tool_length_mm": length,
+             "interference_mm3": round(blocked, 3), "largest_clear_diameter_mm": round(2 * fits, 2),
+             "status": "PASS" if blocked <= 1e-6 else "FAIL"}
+    if washer:
+        body = overlap(washer.width_mm / 2, base, washer.thickness_mm)
+        found["washer"] = {"width_mm": washer.width_mm, "thickness_mm": washer.thickness_mm,
+                           "interference_mm3": round(body, 3), "status": "PASS" if body <= 1e-6 else "FAIL",
+                           "note": f"Rests on an assumed {washer.text}, not from the RFQ. The tool starts on top of it."}
+        if body > 1e-6:
+            found["status"] = "FAIL"
+    return found
+
+
+def tool_text(access: dict) -> str:
+    """The status of one tool check, with the washer it rests on."""
+    washer = access.get("washer")
+    if not washer:
+        return access["status"]
+    size = f"{washer['width_mm']:g} x {washer['thickness_mm']:g} mm washer"
+    return (f"{access['status']} with an assumed {size}" if washer["status"] == "PASS"
+            else f"{access['status']}, the assumed {size} runs into the part")
 
 
 def socket_information(sizes: list[dict], access: list[dict]) -> list[dict]:
@@ -157,7 +179,7 @@ def instruction_sheet(concept: str, steps: list[dict], torque: tuple[float, floa
         acc = next(a for a in access if a["hole"] == s["hole"])
         lines.append(f"| {s['step']} | {s['by']} | Foot `{s['hole']}` to {s['into']} | {bolt}"
                      f"{' into the projection-welded nut' if s['joint'] == 'weld_nut' else ''} | Nutrunner and socket, "
-                     f"one straight approach (envelope Ø{tool[0]:g} × {tool[1]:g} mm: {acc['status']}) | "
+                     f"one straight approach (envelope Ø{tool[0]:g} × {tool[1]:g} mm: {tool_text(acc)}) | "
                      f"{torque[0]:g} ± {torque[1]:g} N·m | {notes.get('check', 'Torque audit after installation')} |")
     if notes.get("before"):
         lines += ["", "## Before fitting", "", *[f"- {item}" for item in notes["before"]]]
@@ -182,7 +204,7 @@ def check_run(run: Path, assembly_path: Path, *, concept_id: str | None = None, 
     bolt = str(_value(project, spec["bolt"]))
     by_tag = {f.tag: f for f in features}
     access = [tool_access(solid, by_tag[item["hole"]], item["approach"], params.thickness_mm, diameter, length,
-                          [f.position_mm for f in features if f.kind == "bolt_hole"])
+                          [f.position_mm for f in features if f.kind == "bolt_hole"], project.washer_at(cid, item["hole"]))
               for item in spec["fasteners"]]
     rows = rule_rows(params, features, project)
     nuts = weld_nuts(rows, project, spec["fasteners"])
@@ -191,7 +213,7 @@ def check_run(run: Path, assembly_path: Path, *, concept_id: str | None = None, 
              + (" into the weld nut" if st["joint"] == "weld_nut" else "") + "." for st in sorted(spec["fasteners"], key=lambda x: x["step"])]
     facts += [f"Tightening torque {float(_value(project, spec['torque']['nominal_Nm'])):g} ± "
               f"{float(_value(project, spec['torque']['tolerance_Nm'])):g} N·m.",
-              *[f"Tool access at {a['hole']}: {a['status']}." for a in access], *proofing.get("findings", [])]
+              *[f"Tool access at {a['hole']}: {tool_text(a)}." for a in access], *proofing.get("findings", [])]
     operator_note = draft("Write a short note for the assembly operator on the order of work, the torque and what to "
                           "watch for.", facts, "", module="M12", step="operator_note", run=run, project=project)
     if proofing.get("findings"):
@@ -210,7 +232,7 @@ def check_run(run: Path, assembly_path: Path, *, concept_id: str | None = None, 
         return "FAIL" if "FAIL" in states else "NOT_EVALUATED" if "NOT_EVALUATED" in states or not items else "PASS"
     requirements = (
         [{"req_id": r, "module": "M12", "status": worst(access),
-          "evidence": "; ".join(f"{a['hole']}: Ø{diameter:g} tool {a['status']}" for a in access)} for r in reqs["tool_access"]]
+          "evidence": "; ".join(f"{a['hole']}: Ø{diameter:g} tool {tool_text(a)}" for a in access)} for r in reqs["tool_access"]]
         + [{"req_id": r, "module": "M12", "status": worst(nuts), "evidence": "M4 weld-nut rules"} for r in reqs["weld_nut"]]
         + [{"req_id": r, "module": "M12", "status": proofing["status"],
             "evidence": " ".join(proofing.get("findings") or ["Locating pattern does not fit turned or mirrored."])}

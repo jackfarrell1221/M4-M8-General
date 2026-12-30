@@ -68,7 +68,7 @@ The results below are for C10 as drawn, not for C10r.
 |---|---|
 | [Handoff](docs/general/HANDOFF.md) | Everything verified, open and decided, in date order |
 | [Add a bracket](docs/general/ADD_A_BRACKET.md) | Describing a new bracket without code |
-| [Engineering basis](docs/general/ENGINEERING_BASIS_SEAT_RISER.md) | The source of each of the seat riser's 108 inputs |
+| [Engineering basis](docs/general/ENGINEERING_BASIS_SEAT_RISER.md) | The source of each of the seat riser's 109 inputs |
 | [Requirements check](docs/general/REQUIREMENTS_CHECK.md) | The requirements document against the pipeline |
 | [M9 to M13 handover note](docs/m9-m13-handover-note.md) | One page: every output file, its version and what changed since C5 |
 | [M9 to M13 in this repository](docs/m9-m13-local-implementation.md) | How to run the M9 to M13 modules, and what still needs review |

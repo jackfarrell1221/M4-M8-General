@@ -64,7 +64,9 @@ def m11_facts(report: dict) -> list[str]:
 
 
 def m12_facts(report: dict) -> list[str]:
-    facts = [f"Tool access at {a['hole']}: {a['status']}, interference {a['interference_mm3']} mm3." for a in report["tool_access"]]
+    from modules.m12_dfa.check import tool_text
+
+    facts = [f"Tool access at {a['hole']}: {tool_text(a)}, interference {a['interference_mm3']} mm3." for a in report["tool_access"]]
     facts.append(f"Mistake-proofing: {report['mistake_proofing']['status']}.")
     facts += report["mistake_proofing"].get("findings", [])
     facts += [f"Weld nut at {n['hole']}: {n['status']}." for n in report["weld_nuts"]]

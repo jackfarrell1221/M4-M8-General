@@ -253,6 +253,19 @@ concept_assumptions:
       No washer has been picked and the floor is not known. A softer washer or floor gives less stiffness, a lower first mode
       and more stress. The 12 mm ring has 0.2 mm of flat sheet to spare on the folded tab.
     clamp_radius_mm: {floor: 12.0}
+  - concept: C10r_folded_box_3p2
+    id: floor_washer_thickness
+    module: M12
+    name: Floor-bolt washer thickness
+    value: 4 mm, in hardened steel, 24 mm wide
+    chosen_by: from the tool space fix Jack Farrell asked for, 30 December 2026
+    reason: >-
+      The 32 mm tool touches the bend beside the bolt only in the lowest 2.2 mm above the tab. The washer lifts the tool
+      over it. A washer of 2.5 mm or more is enough.
+    open_risks: >-
+      No stock washer of this size was found, so it may have to be made. The bolt has to be 4 mm longer. The tool has only
+      0.25 mm to each wall when it is centred. The decks clamp the same 24 mm and do not hold the washer itself.
+    washer: {floor: {width_mm: 24.0, thickness_mm: 4.0}}
 # baseline/c5, baseline/c6 and baseline/general were saved on 22 December 2026 with these inputs.
 # A rebuild with them checks the software. It is not a result for the present design.
 saved_reference:

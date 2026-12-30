@@ -234,17 +234,28 @@ class DeckText(Strict):
     print_reactions: bool = False
 
 
+class Washer(Strict):
+    """A plain round washer under a bolt head. The tool for that bolt starts on top of it."""
+    width_mm: float = Field(gt=0.0)
+    thickness_mm: float = Field(gt=0.0)
+
+    @property
+    def text(self) -> str:
+        return f"{self.width_mm:g} x {self.thickness_mm:g} mm washer"
+
+
 class ConceptAssumption(Strict):
     """Something that is taken as true for one concept only. It is shown with the concept and on the Sources page."""
     concept: str
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
-    module: Literal["M4", "M5", "M6", "M7", "M8"]
+    module: Literal["M4", "M5", "M6", "M7", "M8", "M12"]
     name: str
     value: str
     chosen_by: str
     reason: str
     open_risks: str
     clamp_radius_mm: dict[str, float] = {}      # by interface: replaces the project's clamp radius for this concept
+    washer: dict[str, Washer] = {}              # by interface: only M12 reads it, and no simulation does
 
     @property
     def item_id(self) -> str:
@@ -357,6 +368,14 @@ class ProjectFile(Strict):
         for item in self.concept_assumptions:
             if unknown := sorted(name for name, radius in item.clamp_radius_mm.items() if name not in clamped or radius <= 0.0):
                 raise ValueError(f"{item.item_id}: '{unknown[0]}' is not a clamped interface with a radius above 0")
+        for item in self.concept_assumptions:
+            radii = {name: radius for other in self.concept_assumptions if other.concept == item.concept
+                     for name, radius in other.clamp_radius_mm.items()}
+            for name, washer in item.washer.items():
+                if name not in clamped:
+                    raise ValueError(f"{item.item_id}: '{name}' is not a clamped interface")
+                if washer.width_mm < 2.0 * radii.get(name, 0.0):
+                    raise ValueError(f"{item.item_id}: the washer at '{name}' is narrower than its assumed clamp")
         if self.reference_concept not in ids:
             raise ValueError(f"reference_concept '{self.reference_concept}' is not in the concept list")
         return self
@@ -593,6 +612,12 @@ class Project:
         base = concept_id if concept_id in names else max(
             (name for name in names if concept_id.startswith(name + "_")), key=len, default=None)
         return [item for item in self.spec.concept_assumptions if item.concept == base]
+
+    def washer_at(self, concept_id: str, hole: str) -> Washer | None:
+        """The washer that is assumed for this concept at the bolt through ``hole``."""
+        names = {item.id for item in self.spec.interfaces if item.region_tag == hole}
+        return next((washer for item in self.assumptions_of(concept_id) for name, washer in item.washer.items()
+                     if name in names), None)
 
     def for_concept(self, concept_id: str) -> Project:
         """This project with the clamp radii that are assumed for one concept. Call it on the project as loaded."""

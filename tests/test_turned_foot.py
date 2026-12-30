@@ -10,9 +10,10 @@ import numpy as np
 from build123d import Axis
 
 from core.basis import basis_report
-from core.project import ProjectFile, load_project
+from core.project import ProjectFile, Washer, load_project
 from core.sheet import SheetPart
 from modules.m10_optimisation.study import with_variant
+from modules.m12_dfa.check import tool_access, tool_text
 from modules.m4_concepts.dfm_check import run_rules
 from modules.m4_concepts.templates import generate_concept
 from modules.m5_screening.coarse_fea import run_coarse_c3d10_fea
@@ -89,6 +90,7 @@ class TurnedFootTests(unittest.TestCase):
 
     def test_the_sources_page_says_what_is_assumed(self):
         rows = {row["id"]: row for row in basis_report(self.project)["items"]}
+        self.assertIn("ASSUMPTION, 30 December 2026", rows[f"assumption.floor_washer_thickness.{TURNED}"]["gap"])
         for name in ("turned", "belt_angle", "floor_washer"):
             row = rows[f"assumption.{name}.{TURNED}"]
             self.assertNotEqual(row["level"], "BACKED")
@@ -96,12 +98,52 @@ class TurnedFootTests(unittest.TestCase):
             self.assertIn("ASSUMPTION, chosen by Jack Farrell 30 December 2026, not from the RFQ", row["gap"])
         self.assertIn(f"12 mm at floor for {TURNED}", rows["cae.bolt_clamp"]["value"])
 
+    def tool(self, thickness=None, width=24.0, name=TURNED, sheet=3.2):
+        foot = self.feet[name] if sheet == 3.2 else at_thickness(self.project, self.feet[name], sheet)
+        part = SheetPart(self.project.family.sheets[foot.template_name], foot)
+        holes = [item for item in part.features() if item.kind == "bolt_hole"]
+        hole = next(item for item in holes if item.tag == "floor_mount_hole")
+        washer = Washer(width_mm=width, thickness_mm=thickness) if thickness else None
+        return tool_access(part.solid().part, hole, (0, 0, 1), sheet, 32.0, 100.0, [item.position_mm for item in holes], washer)
+
+    def test_a_washer_lifts_the_tool_over_the_bend(self):
+        for sheet in (3.2, 2.85):
+            for thickness, status, clear in ((None, "FAIL", 26.77), (2.0, "FAIL", 31.91), (2.5, "PASS", 32.0), (4.0, "PASS", 32.0)):
+                with self.subTest(sheet=sheet, thickness=thickness):
+                    found = self.tool(thickness, sheet=sheet)
+                    self.assertEqual(found["status"], status)
+                    self.assertAlmostEqual(found["largest_clear_diameter_mm"], clear, delta=0.03)
+                    self.assertEqual("washer" in found, thickness is not None)
+
+    def test_a_washer_that_is_too_wide_fails_although_the_tool_fits(self):
+        found = self.tool(4.0, width=30.0)
+        self.assertEqual((found["interference_mm3"], found["washer"]["status"], found["status"]), (0.0, "FAIL", "FAIL"))
+        self.assertIn("runs into the part", tool_text(found))
+
+    def test_only_this_foot_has_the_washer(self):
+        washer = self.project.washer_at(TURNED + "_at_2p85", "floor_mount_hole")
+        self.assertEqual((washer.width_mm, washer.thickness_mm), (24.0, 4.0))
+        self.assertIn("with an assumed 24 x 4 mm washer", tool_text(self.tool(4.0)))
+        self.assertIsNone(self.project.washer_at(TURNED, "track_mount_hole"))
+        self.assertIsNone(self.project.washer_at(DRAWN, "floor_mount_hole"))
+        self.assertIsNone(self.project.with_saved_inputs().washer_at(TURNED, "floor_mount_hole"))
+        drawn = self.tool(name=DRAWN)
+        self.assertEqual((drawn["status"], tool_text(drawn), "washer" in drawn), ("FAIL", "FAIL", False))
+
+    def test_a_washer_narrower_than_the_clamp_is_refused(self):
+        data = json.loads(self.project.spec.model_dump_json(by_alias=True, exclude_unset=True))
+        for washer, message in (({"floor": {"width_mm": 20.0, "thickness_mm": 4.0}}, "narrower"),
+                                ({"floor_pad": {"width_mm": 24.0, "thickness_mm": 4.0}}, "clamped interface")):
+            data["concept_assumptions"][-1]["washer"] = washer
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                ProjectFile.model_validate(data)
+
     def test_a_wrong_assumption_is_refused(self):
         data = json.loads(self.project.spec.model_dump_json(by_alias=True, exclude_unset=True))
         for change, message in (({"concept": "no_such_foot"}, "not in the concept list"), ({"clamp_radius_mm": {"floor_pad": 12.0}}, "clamped interface"),
                                 ({"clamp_radius_mm": {"floor": 0.0}}, "above 0"), ({"id": "turned"}, "two assumptions")):
             items = [dict(item) for item in data["concept_assumptions"]]
-            items[-1].update(change)
+            items[2].update(change)
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 ProjectFile.model_validate({**data, "concept_assumptions": items})
 

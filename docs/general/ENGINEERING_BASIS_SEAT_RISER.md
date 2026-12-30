@@ -2,7 +2,7 @@
 
 This lists where each input comes from. It is not an approval, and it changes no result.
 
-**Not from the RFQ** marks a value that the received requirements document does not give (37 items).
+**Not from the RFQ** marks a value that the received requirements document does not give (38 items).
 
 | Module | Differs from source | No record | No source | Partly backed | Backed |
 |---|---|---|---|---|---|
@@ -14,7 +14,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 | M9 Reading the results | 0 | 0 | 1 | 2 | 0 |
 | M10 Shape study | 0 | 0 | 0 | 1 | 0 |
 | M11 Sheet-metal checks | 0 | 0 | 0 | 2 | 0 |
-| M12 Assembly | 0 | 0 | 0 | 2 | 0 |
+| M12 Assembly | 0 | 0 | 1 | 2 | 0 |
 | M13 Tolerances | 0 | 0 | 1 | 1 | 0 |
 
 ## M4 Concepts and forming rules
@@ -182,6 +182,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 
 | Item | Value | Level | What the sources say | What is assumed or missing | Sources |
 |---|---|---|---|---|---|
+| Only for C10r_folded_box_3p2: Floor-bolt washer thickness | 4 mm, in hardened steel, 24 mm wide | No source |  | **Not from the RFQ.** The RFQ names no washer. Its 32 mm tool space (SRB-ASM-003) is not changed. ASSUMPTION, 30 December 2026, from the tool space fix Jack Farrell asked for, not from the RFQ: the 24 mm washer is 4 mm thick, in hardened steel. Reason: it lifts the 32 mm tool over the bend beside the floor bolt, and 2.5 mm is enough for that. No stock washer of this size was found: DIN 7349 for M10 is 25 x 4 mm, and the 24 mm BS 4320 Form C is 2.2 mm thick. The bolt has to be 4 mm longer. The tool has only 0.25 mm to each wall when centred. |  |
 | Widest M10 flange bolt head, for information | 21.8 mm | Partly backed | The table gives 21.8 mm for M10. | **Not from the RFQ.** The RFQ gives a 32 mm tool envelope and no socket. This value changes no result. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the bolt has a DIN 6921 flange. The columns of the saved table are out of line, so check it against the standard. | [DIN 6921 flange bolt sizes, supplier table](https://www.aspenfasteners.com/content/pdf/Metric_DIN_6921_spec.pdf) |
 | One 15 mm deep impact socket, for information | 21.4 mm | Partly backed | The product page gave 21.4 mm. | **Not from the RFQ.** The RFQ gives a 32 mm tool envelope and no socket. This value changes no result. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: one catalogue socket. It says nothing about the body of the nutrunner. The real tool has to be checked. | [15 mm deep impact socket, 3/8 inch drive, supplier page. It could not be opened again on 30 December 2026](https://www.lawsonproducts.com/products/3-8-drive-deep-impact-socket-15mm-19139) |
 
