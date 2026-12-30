@@ -827,3 +827,36 @@ The floor bolt hole gives the same two figures for piercing after bending. No so
 - The force balance does not cover large-movement cases, and the `.dat` files are not tied to their records by hash. M9 only checks that both hold the same peak stress.
 - The springback formula was read only in a search summary. The two MIT documents that carry it could not be read.
 - Two supplier values were not read again by us: the socket page and NASA CR-4675 could not be opened on 30 December 2026.
+
+## 30. C10's crash cases with a published steel test, 30 December 2026 (branch `combined-m4-m13`)
+
+Jack approved one published tensile test of S355MC for C10's crash cases, labelled, on 30 December 2026. It shows where C10 bends for good. **It can never give a pass**, and SRB-MAT-003 stays open until our own coupon is tested. C10's shape, the limits and the ratings did not change, and nothing was pushed.
+
+**The steel curve.** Tekyalcin, Bogrekci and Demircioglu 2025, Eng 6(2) 40, Table 5, 2.5 mm sheet. It is scaled from the measured yield of 379 MPa down to the 355 MPa minimum, and runs from 355 MPa to 493.8 MPa at a plastic strain of 0.1211. What was assumed is in `published_curve` in `project.yaml`. Beyond the last point CalculiX holds the stress flat, which is not test data.
+
+**How it is kept apart.** The curve is off unless a run is made with `--published-steel`. Every such deck, record and M9 case carries "Published test data, not our coupon". A value inside its limit reads `INDICATIVE`, never `PASS`. M9 has a "Steel yielding" table for these cases.
+
+**Results**, run `c10-published-steel`, 3.2 mm sheet, the same mesh as `c10-main`. Values are at full load, except for LC4.
+
+| Case | Load solved | Highest stress | Largest plastic strain | Part yielded | Movement | Stays bent | Time |
+|---|---|---|---|---|---|---|---|
+| Working load | 100% | 95.2 MPa | 0 | 0% | 0.019 mm | 0 mm | 70 s |
+| LC1 | 100% | 357.8 MPa | 0.0066 | 0.065% | 0.362 mm | 0.009 mm | 300 s |
+| LC2 | 100% | 357.8 MPa | 0.0066 | 0.066% | 0.364 mm | 0.009 mm | 278 s |
+| LC7 | 100% | 370.9 MPa | 0.0165 | 0.57% | 0.582 mm | 0.048 mm | 306 s |
+| LC4 (belt), at 40% | 61%, then stopped | 493.8 MPa, end of the curve | 0.66 | 32.5% | 16.3 mm | No value | 90 min |
+
+- LC1, LC2 and LC7 yield only in a small area at the edge of the floor-bolt clamp, about 10.3 mm from the bolt axis. The clamp is modelled as rigid, so the exact strain there depends on that and on the mesh.
+- **LC4 is not shown to carry the belt load.** The plastic strain passes the end of the curve between 26% and 28% of the load (about 3.7 to 4.0 kN of 14.3 kN). At 26% the loaded point has moved 2.9 mm, at 40% it has moved 16.3 mm. At 40% 845 elements are past the end of the curve.
+- The 90-minute limit stopped LC4 while it was still finding answers in small steps. It was not run again: everything above 28% rests on the assumed flat stress, so more time would not show that C10 holds.
+- Passing the end of the curve is not proof of a fracture. It means the test data no longer covers what the steel would do.
+
+**Also changed.** A case that is stopped by its time limit now keeps the load it reached, and M9 reads its last complete load level. In a worktree the workbench finds CalculiX in the main folder's `.tools`, and its queue uses the fast equation solver.
+
+**Open**
+
+- Our own coupon test (SRB-MAT-003). Until then no crash case can pass.
+- LC4 needs a design or load decision from Jack: the belt share, the belt angle and the clamp are all assumptions.
+- The force balance is `NOT_CHECKED` for LC1, LC2, LC4 and LC7, because the part moves too much for that check.
+- Not run: 2.85 mm sheet and a finer mesh with this steel. Strain at the bolt edge has not been shown to settle.
+- No fracture, weld, bolt preload or loading-speed effect is in these cases.

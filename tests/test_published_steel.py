@@ -19,7 +19,7 @@ from modules.m8_cae_prep.ccx_runner import CcxRunResult, load_fraction, run_calc
 from modules.m8_cae_prep.deck_builder import build_calculix_deck
 from modules.m8_cae_prep.deck_manifest import read_deck_manifest, write_deck_manifest
 from modules.m9_results.assess import assess_run, format_report
-from modules.m9_results.checks import plastic_table
+from modules.m9_results.checks import NotCheckable, last_displacement, plastic_tables, stress_table
 from schemas.pipeline import MeshQualityReport, TaggedRegion
 from tests.test_m8_preflight import write_preflight_deck
 
@@ -183,9 +183,34 @@ class TestPublishedSteel(unittest.TestCase):
         head = " equivalent plastic strain (elem, integ.pnt.,pe) for set EALL and time  "
         dat.write_text("\n S T E P       1\n\n" + head + "0.5000000E+00\n\n 7 1 0.0\n 7 2 0.0\n 7 3 0.0\n 7 4 0.0\n\n"
                        + head + "0.1000000E+01\n\n 7 1 0.0\n 7 2 0.2\n 7 3 0.01\n 7 4 0.0\n\n S T E P       2\n\n", encoding="utf-8")
-        values, elements, time = plastic_table(dat)
+        values, elements, time = plastic_tables(dat)[-1]
         np.testing.assert_allclose(values, [[0.0, 0.2, 0.01, 0.0]])
         self.assertEqual((list(elements), time), ([7], 1.0))
+
+    def test_a_table_cut_short_by_the_time_limit_is_left_out(self):
+        dat = self.run / "cut.dat"
+        strain = " equivalent plastic strain (elem, integ.pnt.,pe) for set EALL and time  "
+        stress = " stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set EALL and time  "
+        rows = "".join(f" 7 {point} {{0}} 0 0 0 0 0\n" for point in (1, 2, 3, 4))
+        whole = (" S T E P       1\n\n" + stress + "0.4000000E+00\n\n" + rows.format(400) + "\n"
+                 + strain + "0.4000000E+00\n\n 7 1 0.1\n 7 2 0.1\n 7 3 0.1\n 7 4 0.1\n\n"
+                 + stress + "0.5000000E+00\n\n" + rows.format(490) + "\n")
+        dat.write_text(whole + strain + "0.5000000E+00\n\n 7 1 0.3\n 7 2 0.", encoding="utf-8")
+        self.assertEqual([level[2] for level in plastic_tables(dat)], [0.4])
+        self.assertEqual(stress_table(dat, at=0.4)[0][0, 0, 0], 400)
+        dat.write_text(whole.replace(" 7 3 0.1\n", ""), encoding="utf-8")      # a gap that is not the end is refused
+        with self.assertRaises(NotCheckable):
+            plastic_tables(dat)
+
+    def test_movement_is_read_from_the_load_step_not_from_the_unloading(self):
+        dat = self.run / "u.dat"
+        head = " displacements (vx,vy,vz) for set NSET_TRACK_REF and time  "
+        dat.write_text("\n S T E P       1\n\n" + head + "0.5000000E+00\n\n 900002 0.1 0.0 0.1\n\n"
+                       + head + "0.1000000E+01\n\n 900002 0.3 0.0 0.4\n\n S T E P       2\n\n"
+                       + head + "0.2000000E+01\n\n 900002 0.01 0.0 0.0\n", encoding="utf-8")
+        self.assertEqual(last_displacement(dat), [0.3, 0.0, 0.4])
+        dat.write_text("\n S T E P       1\n", encoding="utf-8")
+        self.assertIsNone(last_displacement(dat))
 
     def test_the_manifest_names_the_steel_only_when_it_is_used(self):
         mesh = self.run / "m8_cae"

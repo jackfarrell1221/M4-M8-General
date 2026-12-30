@@ -349,6 +349,11 @@ class M9Plasticity(BaseModel):
     curve_ends_at: float | None = None                   # plastic strain beyond this is not shown to survive
     beyond_curve_volume_mm3: float | None = None
     beyond_curve_elements: int | None = None
+    max_von_mises_MPa: float | None = None
+    displacement_mm: list[float] | None = None           # of the loaded point, at the same load level
+    permanent_set_mm: float | None = None                # left after the load is taken off
+    within_curve_up_to: float | None = None              # last saved share of the load before the strain passes the curve's end
+    beyond_curve_from: float | None = None               # first saved share of the load where it has passed it
 
 
 class M9MeshChange(BaseModel):

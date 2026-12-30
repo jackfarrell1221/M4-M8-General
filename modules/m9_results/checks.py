@@ -132,8 +132,8 @@ class Mesh:
         return np.stack([np.einsum("n,enj->ej", shape(point)[0], corners) for point in POINTS], axis=1)
 
 
-def stress_table(path: Path) -> tuple[np.ndarray, np.ndarray, float]:
-    """The last stress table of step 1: stresses as (element, point, component), the element numbers and the step time."""
+def stress_table(path: Path, at: float | None = None) -> tuple[np.ndarray, np.ndarray, float]:
+    """The last stress table of step 1, or the one saved at the step time ``at``: stresses as (element, point, component), the element numbers and the step time."""
     with path.open("rb") as stream:
         if not path.stat().st_size:
             raise NotCheckable("The solver output file is empty.")
@@ -151,6 +151,8 @@ def stress_table(path: Path) -> tuple[np.ndarray, np.ndarray, float]:
                 raise NotCheckable("The solver output has no first load step.")
             end = len(text) if end is None else end
             start = text.rfind(b"stresses (", first, end)
+            while at is not None and start >= 0 and float(text[start:text.find(b"\n", start)].split()[-1]) != at:
+                start = text.rfind(b"stresses (", first, start)
             if start < 0:
                 raise NotCheckable("The solver output has no stresses for the loaded step.")
             line_end = text.find(b"\n", start, end)
@@ -168,19 +170,41 @@ def stress_table(path: Path) -> tuple[np.ndarray, np.ndarray, float]:
     return table[:, 2:].reshape(-1, 4, 6), elements[:, 0].astype(np.int64), time
 
 
-def plastic_table(path: Path) -> tuple[np.ndarray, np.ndarray, float]:
-    """The last table of plastic strain in step 1: values as (element, point), the element numbers and the step time."""
+def plastic_tables(path: Path) -> list[tuple[np.ndarray, np.ndarray, float]]:
+    """Every table of plastic strain in step 1: values as (element, point), the element numbers and the step time.
+
+    A solver that is stopped leaves its last table cut short. That one table is left out, so the level before it is the last.
+    """
     data = path.read_bytes().replace(b"\r", b"")
     steps = [place.start() for place in re.finditer(rb"S T E P +\d+", data)]
     end = steps[1] if len(steps) > 1 else len(data)
-    start = data.rfind(b"equivalent plastic strain (", 0, end)
-    if not steps or start < 0:
+    heads = [place.start() for place in re.finditer(rb"equivalent plastic strain \(", data[:end])]
+    if not steps or not heads:
         raise NotCheckable("The solver output has no plastic strain for the loaded step.")
-    head, _, body = data[start:end].partition(b"\n")
-    table = _numbers(body.lstrip().partition(b"\n\n")[0].decode("ascii", "replace"), 3)
-    if not len(table) or len(table) % 4 or not np.isfinite(table).all() or (table[:, 1].reshape(-1, 4) != [1, 2, 3, 4]).any():
-        raise NotCheckable("The saved plastic strains are incomplete.")
-    return table[:, 2].reshape(-1, 4), table[::4, 0].astype(np.int64), float(head.split()[-1])
+    found = []
+    for start in heads:
+        head, _, body = data[start:end].partition(b"\n")
+        rows, blank, _ = body.lstrip().partition(b"\n\n")
+        if not blank and len(steps) == 1:
+            break
+        table = _numbers(rows.decode("ascii", "replace"), 3)
+        if not len(table) or len(table) % 4 or not np.isfinite(table).all() or (table[:, 1].reshape(-1, 4) != [1, 2, 3, 4]).any():
+            raise NotCheckable("The saved plastic strains are incomplete.")
+        found.append((table[:, 2].reshape(-1, 4), table[::4, 0].astype(np.int64), float(head.split()[-1])))
+    if not found:
+        raise NotCheckable("The solver was stopped before it saved one complete table of plastic strain.")
+    return found
+
+
+def last_displacement(path: Path, at: float | None = None) -> list[float] | None:
+    """The last printed movement of a reference point in step 1, or the one at the step time ``at``."""
+    data = path.read_bytes().replace(b"\r", b"")
+    steps = [place.start() for place in re.finditer(rb"S T E P +\d+", data)]
+    start = data.rfind(b"displacements (", 0, steps[1] if len(steps) > 1 else len(data))
+    while at is not None and start >= 0 and float(data[start:data.find(b"\n", start)].split()[-1]) != at:
+        start = data.rfind(b"displacements (", 0, start)
+    row = data[start:].partition(b"\n")[2].split(maxsplit=4)[1:4] if start >= 0 else []
+    return [float(value) for value in row] if len(row) == 3 else None
 
 
 def plasticity(mesh_file: Path, dat_path: Path | None, curve_ends_at: float | None, meshes: dict) -> M9Plasticity:
@@ -191,9 +215,11 @@ def plasticity(mesh_file: Path, dat_path: Path | None, curve_ends_at: float | No
         if mesh_file not in meshes:
             meshes[mesh_file] = Mesh.read(mesh_file)
         mesh = meshes[mesh_file]
-        strain, elements, time = plastic_table(dat_path)
+        levels = plastic_tables(dat_path)
+        strain, elements, time = levels[-1]
         if len(elements) != len(mesh.element_ids) or (elements != mesh.element_ids).any():
             raise NotCheckable("The saved plastic strains do not cover every element of the mesh.")
+        stresses, _, _ = stress_table(dat_path, at=time)
     except NotCheckable as error:
         return M9Plasticity(status="NOT_AVAILABLE", reason=str(error))
     corners = mesh.xyz[mesh.elements]
@@ -201,13 +227,17 @@ def plasticity(mesh_file: Path, dat_path: Path | None, curve_ends_at: float | No
     place = np.unravel_index(int(strain.argmax()), strain.shape)
     beyond = strain > curve_ends_at if curve_ends_at is not None else None
     peak = float(strain[place])
+    first = next((number for number, level in enumerate(levels) if curve_ends_at is not None and level[0].max() > curve_ends_at), None)
     return M9Plasticity(
         status="LOCATED", load_fraction=round(time, 6), max_plastic_strain=peak, curve_ends_at=curve_ends_at,
         element=int(mesh.element_ids[place[0]]) if peak > 0 else None,
         position_mm=[round(float(value), 2) for value in mesh.points[place]] if peak > 0 else None,
         yielded_volume_percent=round(100.0 * float(volume[strain > 0].sum() / volume.sum()), 4),
         beyond_curve_volume_mm3=None if beyond is None else round(float(volume[beyond].sum()), 4),
-        beyond_curve_elements=None if beyond is None else int(beyond.any(axis=1).sum()))
+        beyond_curve_elements=None if beyond is None else int(beyond.any(axis=1).sum()),
+        max_von_mises_MPa=round(float(von_mises(stresses).max()), 3), displacement_mm=last_displacement(dat_path, at=time),
+        beyond_curve_from=None if first is None else round(levels[first][2], 6),
+        within_curve_up_to=None if first is None else round(levels[first - 1][2], 6) if first else 0.0)
 
 
 def _matching(mesh: Mesh, stresses: np.ndarray, elements: np.ndarray) -> None:

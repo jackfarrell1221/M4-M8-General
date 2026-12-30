@@ -362,6 +362,7 @@ def run_calculix_deck(
             material_status=material_status,
             engineering_validity=engineering_validity,
             execution_status="TIMED_OUT",
+            load_fraction_reached=(load_fraction(inp_path.with_suffix(".sta")) if material_status == PUBLISHED_TEST else None),
             message=f"CalculiX timed out after {timeout_s} seconds; outputs may be incomplete.",
         )
     frd_path = inp_path.parent / f"{job_name}.frd"

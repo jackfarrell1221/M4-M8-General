@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from core.probes import loaded_set, probes_of, read_probe
 from core.project import run_project
 from modules.m7_dvp.evidence import apply_working_load_acceptance, case_model_inputs, read_plan, withhold_passes
 from modules.m8_cae_prep.ccx_runner import (
-    LOADED_REF, UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance,
+    LOADED_REF, UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance, load_fraction,
 )
 from modules.m8_cae_prep.deck_builder import PUBLISHED_LABEL, PUBLISHED_TEST
 from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, is_screening_case, read_deck_manifest
@@ -113,12 +114,17 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
     if published:
         notes.append(f"{PUBLISHED_LABEL}. Every number of this case is indicative and can never be a pass.")
         if solver_status not in {"COMPLETED", "CANCELLED"} and reached is not None:
-            notes.append(f"The solver found an answer up to {100 * reached:.4g}% of the load and none beyond it. "
+            ending = ("The time limit stopped it there." if solver_status == "TIMED_OUT" else "It found none beyond that.")
+            notes.append(f"The solver found an answer up to {100 * reached:.4g}% of the load. {ending} "
                          "Not shown to carry the load." if reached < 1 else
                          "The solver found an answer for the full load, but none for the unloading.")
+        if plastic and plastic.status == "LOCATED" and solver_status == "COMPLETED":
+            plastic.permanent_set_mm = solver.get("residual_displacement_mm")
         if plastic and plastic.beyond_curve_elements:
             notes.append(f"Plastic strain passes the end of the steel curve ({plastic.curve_ends_at:g}) in "
-                         f"{plastic.beyond_curve_elements} elements. Not shown to survive there.")
+                         f"{plastic.beyond_curve_elements} elements at {100 * plastic.load_fraction:g}% of the load, and first between "
+                         f"{100 * plastic.within_curve_up_to:g}% and {100 * plastic.beyond_curve_from:g}%. "
+                         "Not shown to survive there. The stress is held flat beyond that end, which is an assumption.")
     captured = {item["metric"]: item for item in record["solver_result"].get("acceptance_results", [])}
     completed = solver_status == "COMPLETED"
     empty = completed and _no_response(activity, solver)
@@ -296,6 +302,8 @@ def assess_run(run: Path, *, write: bool = True, check_output: bool = True) -> M
         balance = peak = plastic = None
         if (check_output and concept and currency == "CURRENT"
                 and (record.get("solver_result") or {}).get("material_status") == PUBLISHED_TEST):
+            if record["solver_result"].get("load_fraction_reached") is None and output_file(run, record):
+                record["solver_result"]["load_fraction_reached"] = load_fraction(output_file(run, record).with_suffix(".sta"))
             plastic = plasticity(run / "m8_cae" / f"{concept}_mesh.inp", output_file(run, record), curve_end, meshes)
         if check_output and concept and _solver_status(record) == "COMPLETED":
             balance, peak = _output_checks(run, concept, activity, record, currency, is_screening_case(activity), interfaces, meshes)
@@ -356,6 +364,11 @@ def plasticity_text(case: M9CaseReport) -> str:
     place = "" if not found.position_mm else " at x {:g}, y {:g}, z {:g} mm".format(*found.position_mm)
     text = (f"largest plastic strain {found.max_plastic_strain:.4g}{place}, at {100 * found.load_fraction:g}% of the load; "
             f"{found.yielded_volume_percent:.3g}% of the part yielded")
+    text += f"; highest stress {found.max_von_mises_MPa:.1f} MPa"
+    if found.displacement_mm:
+        text += f"; moves {math.dist(found.displacement_mm, (0, 0, 0)):.3f} mm"
+    if found.permanent_set_mm is not None:
+        text += f", {found.permanent_set_mm:.3f} mm of it stays"
     if found.beyond_curve_elements:
         text += f"; {found.beyond_curve_elements} elements past the end of the curve ({found.curve_ends_at:g})"
     return text

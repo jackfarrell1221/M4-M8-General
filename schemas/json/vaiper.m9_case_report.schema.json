@@ -647,6 +647,18 @@
           "default": null,
           "title": "Beyond Curve Elements"
         },
+        "beyond_curve_from": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Beyond Curve From"
+        },
         "beyond_curve_volume_mm3": {
           "anyOf": [
             {
@@ -670,6 +682,21 @@
           ],
           "default": null,
           "title": "Curve Ends At"
+        },
+        "displacement_mm": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Displacement Mm"
         },
         "element": {
           "anyOf": [
@@ -707,6 +734,30 @@
           "default": null,
           "title": "Max Plastic Strain"
         },
+        "max_von_mises_MPa": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Von Mises Mpa"
+        },
+        "permanent_set_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Permanent Set Mm"
+        },
         "position_mm": {
           "anyOf": [
             {
@@ -734,6 +785,18 @@
           ],
           "title": "Status",
           "type": "string"
+        },
+        "within_curve_up_to": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Within Curve Up To"
         },
         "yielded_volume_percent": {
           "anyOf": [
