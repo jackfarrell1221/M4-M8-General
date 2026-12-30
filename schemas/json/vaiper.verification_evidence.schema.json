@@ -20,7 +20,7 @@
       "type": "object"
     }
   },
-  "$id": "vaiper.verification_evidence/1.0.0",
+  "$id": "vaiper.verification_evidence/1.1.0",
   "additionalProperties": true,
   "description": "Core fields of verification_evidence/<id>.json. Solver and review records add more.",
   "properties": {
@@ -110,7 +110,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.0.0",
+      "default": "1.1.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -143,6 +143,6 @@
     "recorded_at",
     "file"
   ],
-  "title": "vaiper.verification_evidence 1.0.0",
+  "title": "vaiper.verification_evidence 1.1.0",
   "type": "object"
 }

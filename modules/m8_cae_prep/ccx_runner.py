@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import Event
 from pydantic import BaseModel, Field
 
+from modules.m8_cae_prep.deck_builder import PUBLISHED_LABEL, PUBLISHED_TEST
 from core.compat_1_0 import legacy_probes
 from core.probes import loaded_set, read_probe
 from schemas.pipeline import AcceptanceCheck, Probe
@@ -33,14 +34,27 @@ class CcxRunResult(BaseModel):
     residual_displacement_mm: float | None = None
     max_von_mises_MPa: float | None = None
     max_plastic_strain: float | None = None
+    load_fraction_reached: float | None = None    # largest share of the load with a converged answer
     acceptance_status: str = "NOT_EVALUATED"
     acceptance_results: list[dict] = Field(default_factory=list)
     message: str = ""
 
 
-LOCAL_TOOLS = Path(__file__).resolve().parents[2] / ".tools"
+ROOT = Path(__file__).resolve().parents[2]
 THREAD_VARIABLES = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "CCX_NPROC_STIFFNESS",
                     "CCX_NPROC_EQUATION_SOLVER", "CCX_NPROC_RESULTS")
+
+
+def tool_folders(root: Path) -> list[Path]:
+    """The .tools folder here and, in a linked Git worktree, the one in the main folder, which is not copied."""
+    folders = [root / ".tools"]
+    link = root / ".git"
+    if link.is_file():
+        text = link.read_text(encoding="utf-8", errors="ignore").strip()
+        target = root / text.removeprefix("gitdir:").strip()    # an absolute path replaces the root
+        if text.startswith("gitdir:") and target.parent.name == "worktrees" and target.parent.parent.name == ".git":
+            folders.append(target.parents[2] / ".tools")
+    return folders
 
 
 def find_ccx_binary() -> str | None:
@@ -48,8 +62,10 @@ def find_ccx_binary() -> str | None:
     found = os.environ.get("CCX_BIN") or shutil.which("ccx")
     if found:
         return found
-    local = sorted(LOCAL_TOOLS.glob("calculix-*/ccx_i4.exe"))
-    return str(local[-1]) if local else None
+    for folder in tool_folders(ROOT):
+        if local := sorted(folder.glob("calculix-*/ccx_i4.exe")):
+            return str(local[-1])
+    return None
 
 
 @functools.cache
@@ -165,7 +181,8 @@ def _parse_ccx_text(text: str, loaded_ref: str = LOADED_REF) -> tuple[list[float
     peeq_pattern = re.compile(rf"^\s*\d+\s+\d+\s+({number})\s*$", re.MULTILINE)
     peeq: float | None = None
     for section in re.split(r"(?i)equivalent plastic strain", text)[1:]:
-        section = re.split(r"\n\s*\n", section, maxsplit=1)[0]
+        # A blank line follows the heading, and the next one ends the table.
+        section = re.split(r"\n\s*\n", section.partition("\n")[2].lstrip(), maxsplit=1)[0]
         for row in peeq_pattern.finditer(section):
             value = float(row.group(1).replace("D", "E").replace("d", "e"))
             peeq = value if peeq is None else max(peeq, value)
@@ -226,6 +243,22 @@ def evaluate_acceptance(
     return status, results
 
 
+def without_passes(results: list[dict]) -> list[dict]:
+    """The checks of a case solved with a published steel test. A value inside its limit only indicates; one outside still fails."""
+    return [{**item, "status": "INDICATIVE" if item["status"] in {"PASS", "INDICATIVE"} else item["status"],
+             "reason": PUBLISHED_LABEL + "."} for item in results]
+
+
+def load_fraction(sta_path: Path) -> float | None:
+    """Largest converged share of the load in step 1, from the increment table. An attempt marked U did not converge."""
+    try:
+        rows = [line.split() for line in sta_path.read_text(encoding="utf-8", errors="ignore").splitlines()]
+    except OSError:
+        return None
+    reached = [float(row[5]) for row in rows if len(row) == 7 and row[0] == "1" and row[2].isdigit()]
+    return max(reached) if reached else None
+
+
 def _run_logged(command: list[str], cwd: Path, timeout_s: int, cancel: Event, log_path: Path) -> int:
     """Stream solver output to disk and reap the child on cancel or timeout."""
     if cancel.is_set():
@@ -273,12 +306,15 @@ def run_calculix_deck(
     fixture_is_idealized = "FIXTURE_MODEL_STATUS: IDEALIZED_RIGID_COUPLINGS" in deck_text
     if reviewed_working_load or "MATERIAL_MODEL_STATUS: VALIDATED" in deck_text:
         material_status = "VALIDATED"
+    elif f"MATERIAL_MODEL_STATUS: {PUBLISHED_TEST}" in deck_text:
+        material_status = PUBLISHED_TEST
     elif "MATERIAL_MODEL_STATUS: UNVALIDATED" in deck_text:
         material_status = "UNVALIDATED"
     else:
         material_status = "UNKNOWN"
     engineering_validity = (
         "REVIEWED_WORKING_LOAD_ASSEMBLY" if reviewed_working_load
+        else "EXPLORATORY_PUBLISHED_TEST_MATERIAL" if material_status == PUBLISHED_TEST
         else "EXPLORATORY_UNVALIDATED_MATERIAL" if material_status != "VALIDATED"
         else "IDEALIZED_FIXTURE_MODEL" if fixture_is_idealized
         else "REQUIRES_ENGINEERING_VALIDATION"
@@ -368,6 +404,8 @@ def run_calculix_deck(
         max_plastic_strain=max_peeq,
         probes=probes,
     )
+    if material_status == PUBLISHED_TEST:
+        acceptance_results = without_passes(acceptance_results)
     if completed and acceptance_status in {"PASS", "FAIL"} and engineering_validity != "RELEASE_VALIDATED":
         acceptance_status = (
             "EXPLORATORY_ONLY" if material_status != "VALIDATED"
@@ -389,6 +427,7 @@ def run_calculix_deck(
         residual_displacement_mm=residual,
         max_von_mises_MPa=round(max_vm, 3) if max_vm is not None else None,
         max_plastic_strain=max_peeq,
+        load_fraction_reached=(load_fraction(inp_path.with_suffix(".sta")) if material_status == PUBLISHED_TEST else None),
         acceptance_status=acceptance_status,
         acceptance_results=acceptance_results,
         message=output_tail,

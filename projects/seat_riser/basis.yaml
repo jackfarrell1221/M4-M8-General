@@ -27,6 +27,7 @@ sources:
   din25201: {title: "DIN 25201-4, retained preload after vibration", kind: standard, read: extract}
   din6921: {title: "DIN 6921, M10 flange bolt sizes", kind: standard, read: extract, link: "https://fasten.it/norms/norm/din_6921"}
   seat_example_fmea: {title: Seat-frame bracket FMEA example with an under-formed bend, kind: guide, read: full, link: "https://www.orbitaljump.com/fmea-analysis/blog/calculating-rpn-in-fmea"}
+  s355mc_table: {title: "Tekyalcin, Bogrekci and Demircioglu 2025, tensile test table for 2.5 mm S355MC sheet, Eng 6(2) 40", kind: measured_study, read: full, link: "https://www.mdpi.com/2673-4117/6/2/40"}
   curve_formula: {title: "Paper restating the Yun and Gardner model for hot-rolled steel. The 2017 original could not be opened", kind: design_study, read: part, link: "https://spiral.imperial.ac.uk/server/api/core/bitstreams/30602ca7-988d-475f-9a02-f94b15aede92/content"}
   tr_preload: {title: "TR Fastenings, preload and tightening torque, fine metric threads", kind: guide, read: part, link: "https://www.trfastenings.com/knowledge-base/metric-screws/pre-load-and-tightening-torques-fine-metric-threads"}
   friction_3m: {title: "3M white paper on friction shims, with joint friction values", kind: guide, read: part, link: "https://multimedia.3m.com/mws/media/2429929O/3m-friction-shims-for-ev-battery-fixation-white-paper.pdf"}
@@ -46,6 +47,7 @@ sources:
 later:
   - {id: m9.force_balance, module: M9, name: "Largest difference in the force balance", value: "1% of the applied force"}
   - {id: m9.clamp_edge, module: M9, name: "Zone left out around a bolt for the second stress value", value: "2 mm beyond the clamp"}
+  - {id: m9.published_steel, module: M9, name: "Published steel test for C10's crash cases", value: "355 MPa at first yield, 493.8 MPa at 0.1211 plastic strain. Never gives a pass"}
   - {id: m10.deviation_variants, module: M10, name: "Hole-to-bend deviation of C10 also used by its M10 shapes", value: "same bolt positions, 7.3 mm or more"}
   - {id: m11.k_factor, module: M11, name: "K-factor for the flat pattern", value: "0.273 to 0.500, both ends unfolded"}
   - {id: m11.springback, module: M11, name: "Springback of each bend", value: "formula at the least yield strength, 355 MPa"}
@@ -58,6 +60,7 @@ later:
 not_from_document:
   m9.force_balance: "The RFQ sets no check of the solver output."
   m9.clamp_edge: "The RFQ asks for one stress value and names no zone. The second value is information only."
+  m9.published_steel: "The RFQ asks for coupon tests of the actual steel (SRB-MAT-003). This is someone else's test, so it stays open."
   m10.deviation_variants: "The RFQ accepts only a documented deviation agreed with the toolmaker (SRB-MFG-003). It has not been agreed."
   m11.k_factor: "The RFQ states no K-factor. The flat size is a range until a test bend gives one."
   m11.springback: "The RFQ asks for springback to be compensated in the tool (SRB-MFG-005) and gives no method."
@@ -92,6 +95,7 @@ not_from_document:
 items:
   m9.force_balance: {fit: similar, sources: [ecss_fem, nasa_cr4675], says: "ECSS clause 5.5 asks to show that the load resultant equals the constraint load resultant. The NASA report covers the same check, from the search summary only.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 1% is ours. Clause 5.5 gives no percentage. A case that misses it is not evaluated."}
   m9.clamp_edge: {gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 2 mm is ours, and no source was found. It leaves out the peak where the rigid clamp ends. No limit judges the value."}
+  m9.published_steel: {fit: similar, sources: [s355mc_table], says: "2.5 mm S355MC sheet, mean of at least 3 tests: 379 MPa yield, 466 MPa tensile strength, 34% elongation, with a table of true stress and strain.", approved: {value: "Use it for C10's crash cases, labelled as published test data and not our coupon.", by: Jack Farrell, date: 30 December 2026}, gap: "It gives indicative results only. ASSUMPTION: every stress is multiplied by 355/379.12, down to the guaranteed yield. ASSUMPTION: the flat part after yield, which the authors left out, is put back. ASSUMPTION: one row that looks like a misprint is left out. ASSUMPTION: loading speed has no effect. The paper names no test standard, laboratory, test speed or direction. Plastic strain above 0.1211 is not shown to survive."}
   m10.deviation_variants: {fit: similar, sources: [ssg_stamping, msf_stamping], says: "Both suppliers say that a hole close to a bend distorts. One allows it when the hole is pierced after forming, in a later station.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the reason holds for any width of C10, so its M10 shapes may use the same open deviation. These are supplier guides, not standards. The toolmaker still has to agree."}
   m11.k_factor: {fit: similar, sources: [fabricator_k], says: "The guide gives (4 - pi) / pi, 0.273, as the least value for air bending and 0.50 as the most.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the guide is about press brakes and mild steel, not a stamping die. It says that only a test bend gives the real value."}
   m11.springback: {fit: similar, sources: [icces_springback], says: "The paper gives the same formula, from the search summary only.", gap: "ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: the formula puts the neutral line in the middle of the sheet. The paper says that this holds for an inside radius above 2t, and C10 bends at 1t. More yield strength springs back more. The tool angle has to come from first articles."}

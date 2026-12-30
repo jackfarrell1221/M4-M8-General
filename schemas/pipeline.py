@@ -254,12 +254,13 @@ class DeckManifestEntry(BaseModel):
     files: list[DeckFile]
     preflight_status: Literal["PASS", "FAIL", "NOT_CHECKED"] = "NOT_CHECKED"
     screening_only: bool = False
+    material_status: Literal["PUBLISHED_TEST"] | None = None    # added in 1.1.0; such a deck can never give a pass
 
 
 class DeckManifest(BaseModel):
     """M8 output contract: every deck written for the run and its input hashes."""
     schema_name: Literal["vaiper.deck_manifest"] = "vaiper.deck_manifest"
-    schema_version: str = "1.0.0"
+    schema_version: str = "1.1.0"
     run_id: str
     concept_id: str
     created_at: datetime
@@ -275,7 +276,7 @@ class VerificationEvidenceRecord(BaseModel):
     """Core fields of verification_evidence/<id>.json. Solver and review records add more."""
     model_config = {"extra": "allow"}
     schema_name: Literal["vaiper.verification_evidence"] = "vaiper.verification_evidence"
-    schema_version: str = "1.0.0"
+    schema_version: str = "1.1.0"                        # 1.1.0: INDICATIVE checks, load_fraction_reached in solver_result
     id: str
     run_id: str
     activity_id: str
@@ -302,7 +303,7 @@ class M9CriterionResult(BaseModel):
     limit: float
     unit: str
     value: float | None = None
-    status: Literal["PASS", "FAIL", "NOT_AVAILABLE", "NOT_EVALUATED"]
+    status: Literal["PASS", "FAIL", "INDICATIVE", "NOT_AVAILABLE", "NOT_EVALUATED"]    # INDICATIVE added in 1.3.0, never a pass
     reason: str = ""
 
 
@@ -334,6 +335,20 @@ class M9PeakStress(BaseModel):
     anywhere: M9StressPoint | None = None
     away_from_bolts: M9StressPoint | None = None
     left_out_radius_mm: dict[str, float] = Field(default_factory=dict)
+
+
+class M9Plasticity(BaseModel):
+    """Where a case solved with a steel curve yields, at the last saved load level. Added in 1.3.0. Reported only."""
+    status: Literal["LOCATED", "NOT_AVAILABLE"]
+    reason: str = ""
+    load_fraction: float | None = None
+    max_plastic_strain: float | None = None
+    element: int | None = None
+    position_mm: list[float] | None = None
+    yielded_volume_percent: float | None = None
+    curve_ends_at: float | None = None                   # plastic strain beyond this is not shown to survive
+    beyond_curve_volume_mm3: float | None = None
+    beyond_curve_elements: int | None = None
 
 
 class M9MeshChange(BaseModel):
@@ -386,17 +401,20 @@ class M9CaseReport(BaseModel):
     numeric_results: dict[str, float | None] = Field(default_factory=dict)
     numeric_units: dict[str, str] = Field(default_factory=dict)
     criteria: list[M9CriterionResult] = Field(default_factory=list)
-    acceptance_outcome: Literal["PASS", "FAIL", "INCOMPLETE", "NOT_EVALUATED", "NOT_CONFIGURED"]
+    acceptance_outcome: Literal["PASS", "FAIL", "INDICATIVE", "INCOMPLETE", "NOT_EVALUATED", "NOT_CONFIGURED"]
     engineering_validity: str = "NOT_ASSESSED"
     notes: list[str] = Field(default_factory=list)
     force_balance: M9ForceBalance | None = None          # added in 1.1.0
     peak_stress: M9PeakStress | None = None              # added in 1.1.0
+    material_status: str | None = None                   # added in 1.3.0; PUBLISHED_TEST can never give a pass
+    load_fraction_reached: float | None = None           # added in 1.3.0
+    plasticity: M9Plasticity | None = None               # added in 1.3.0
 
 
 class M9Report(BaseModel):
     """M9 output contract: criterion-level status for every planned CAE case."""
     schema_name: Literal["vaiper.m9_case_report"] = "vaiper.m9_case_report"
-    schema_version: str = "1.2.0"
+    schema_version: str = "1.3.0"
     run_id: str
     concept_id: str | None
     created_at: datetime

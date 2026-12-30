@@ -19,6 +19,25 @@ material:
     source: Yun and Gardner formula for hot-rolled steel, with the least strengths SSAB guarantees for S355MC, 355 and 430 MPa
     true_stress_MPa_plastic_strain: [[355.6, 0.0], [364.8, 0.0254], [420.7, 0.0438], [475.0, 0.0973]]
     beyond_last_point: Not shown to survive
+  # Used only by a run made with --published-steel. Then those results are indicative and never a pass. SRB-MAT-003 stays open.
+  published_curve:
+    status: PUBLISHED_TEST
+    approved_by: Jack Farrell, 30 December 2026, for C10's crash cases, labelled
+    source: Tekyalcin, Bogrekci and Demircioglu 2025, Eng 6(2) 40, Table 5, S355MC 2.5 mm sheet, mean of at least 3 tests, CC BY 4.0
+    processing:
+      - The paper names no test standard, laboratory, test speed or specimen direction.
+      - Every true stress is multiplied by 355/379.12, from the measured yield down to the guaranteed least yield.
+      - Plastic strain is the true strain less the unscaled true stress over 210,000 MPa.
+      - The flat part after yield, which the authors left out, is put back from zero plastic strain.
+      - The row 442.15 MPa at 0.0398 is left out. The paper's own formula gives 0.0368 there, so it looks like a misprint.
+      - No effect of loading speed.
+    true_stress_MPa_plastic_strain: [[355.0, 0.0], [360.8, 0.0136], [373.0, 0.0171], [378.2, 0.0189], [391.8, 0.0241],
+      [403.9, 0.0294], [408.9, 0.032], [423.3, 0.0399], [430.8, 0.045], [437.4, 0.05], [443.7, 0.0549], [448.6, 0.06],
+      [453.6, 0.0649], [458.3, 0.07], [462.4, 0.075], [466.9, 0.0801], [470.7, 0.0852], [474.2, 0.0905], [477.8, 0.0957],
+      [479.4, 0.0983], [481.4, 0.1011], [484.8, 0.1064], [487.9, 0.1114], [491.4, 0.117], [493.8, 0.1211]]
+    beyond_last_point: Not shown to survive
+    # The belt case gives way early, so its stresses are saved in small steps there.
+    saved_load_levels: {LC4: [0.1, 0.2, 0.22, 0.24, 0.26, 0.28, 0.3, 0.32, 0.35, 0.4, 0.5, 0.75, 1.0]}
 
 parameters:
   foot_position:

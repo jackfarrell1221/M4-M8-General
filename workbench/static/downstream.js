@@ -157,7 +157,7 @@
 
   function pill(value, kind) {
     const text=String(value??'Pending');
-    const color=kind || (/^(PASS|ELIGIBLE|COMPLETED|APPROVED|CURRENT|CALCULATED|LOCATED)$/.test(text)?'green':/FAIL|FAILED|ERROR|INTERRUPTED/.test(text)?'red':/OPEN|PENDING|DRAFT|NOT_|REQUIRED|STALE|FLAGGED|INCOMPLETE|CAD_ONLY|SCREENING/.test(text)?'amber':'neutral');
+    const color=kind || (/^(PASS|ELIGIBLE|COMPLETED|APPROVED|CURRENT|CALCULATED|LOCATED)$/.test(text)?'green':/FAIL|FAILED|ERROR|INTERRUPTED/.test(text)?'red':/OPEN|PENDING|DRAFT|NOT_|REQUIRED|STALE|FLAGGED|INCOMPLETE|CAD_ONLY|SCREENING|INDICATIVE/.test(text)?'amber':'neutral');
     return '<span class="pill '+color+'">'+esc(text.replaceAll('_',' '))+'</span>';
   }
   function metric(value,label,detail='') { return '<div class="metric"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</div>'; }
@@ -242,6 +242,11 @@
       html+='<h4>Highest stress</h4><p class="small-note">For information. No limit judges these two values. The peak at a bolt sits where the rigid clamp ends and depends on the mesh.</p>';
       html+=table([{label:'Activity',key:'dvp_id'},{label:'Anywhere',render:r=>megapascal(r.peak_stress.anywhere)},{label:'Away from the bolts',render:r=>megapascal(r.peak_stress.away_from_bolts)},{label:'Left out around each bolt',render:r=>esc(Object.entries(r.peak_stress.left_out_radius_mm||{}).map(([name,radius])=>name+' '+radius+' mm').join(', '))},{label:'Note',render:r=>esc(r.peak_stress.status!=='LOCATED'?r.peak_stress.reason:(r.criteria||[]).some(c=>c.unit==='MPa')?'':'No stress limit here, so not a strength result.'),long:true}],peaks);
     }
+    const published=cases.filter(c=>c.material_status);
+    if(published.length) {
+      html+='<h4>Steel yielding</h4><p class="small-note"><strong>Published test data, not our coupon.</strong> Indicative only, never a pass.</p>';
+      html+=table([{label:'Activity',key:'dvp_id'},{label:'Load reached',render:r=>r.load_fraction_reached==null?'':esc((100*r.load_fraction_reached).toFixed(1))+'%'},{label:'Largest plastic strain',render:r=>r.plasticity?.max_plastic_strain==null?'':esc(r.plasticity.max_plastic_strain.toFixed(4))+' <span class="muted">at '+esc(+(100*r.plasticity.load_fraction).toFixed(1))+'% of the load</span>'},{label:'Where',render:r=>r.plasticity?.position_mm?'x, y, z '+r.plasticity.position_mm.map(esc).join(', ')+' mm':''},{label:'Part yielded',render:r=>r.plasticity?.yielded_volume_percent==null?'':esc(r.plasticity.yielded_volume_percent.toFixed(2))+'%'},{label:'Past the curve end',render:r=>r.plasticity?.beyond_curve_elements==null?'':esc(r.plasticity.beyond_curve_elements)+' elements'},{label:'Note',render:r=>esc((r.notes||[]).filter(n=>!n.startsWith('Published test data')).join(' ')||r.plasticity?.reason||''),long:true}],published);
+    }
     const worst=report.worst_thickness;
     if(worst) {
       const finerSizes=[...new Set((worst.criteria||[]).map(r=>r.finer_mesh?.size_mm).filter(Boolean))];
@@ -267,7 +272,7 @@
       html+=table([{label:'Activity',key:'dvp_id'},{label:'Solver',render:r=>pill(r.solver_status)},{label:'Currency',render:r=>pill(r.model_currency)},{label:'Acceptance',render:r=>pill(r.acceptance_outcome)},{label:'Engineering validity',key:'engineering_validity',long:true}],cases);
       html+='<h4>Criterion measurements</h4>';
       const criteria=cases.flatMap(c=>(c.criteria||[]).map(item=>({...item,activity:c.dvp_id})));
-      html+=table([{label:'Activity',key:'activity'},{label:'Metric',key:'metric'},{label:'Value',render:r=>esc(formatNumber(r.value))+' '+esc(r.unit||'')},{label:'Limit',render:r=>esc(r.operator)+' '+esc(formatNumber(r.limit))+' '+esc(r.unit||'')},{label:'Outcome',render:r=>pill(r.status)}],criteria);
+      html+=table([{label:'Activity',key:'activity'},{label:'Metric',key:'metric'},{label:'Value',render:r=>esc(formatNumber(r.value))+' '+esc(r.unit||'')},{label:'Limit',render:r=>esc(r.operator)+' '+esc(formatNumber(r.limit))+' '+esc(r.unit||'')},{label:'Outcome',render:r=>pill(r.status)+(r.status==='INDICATIVE'?' <span class="muted">Published test data, not our coupon</span>':'')}],criteria);
       html+=m9Extra(report,cases);
       html+=details('Requirement traceability ('+(report.rtm?.length||0)+' requirements)',report.rtm||[]);
       html+=details('Hotspot inspection',report.hotspots||[]);

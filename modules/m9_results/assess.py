@@ -21,14 +21,15 @@ from pathlib import Path
 
 from core.probes import loaded_set, probes_of, read_probe
 from core.project import run_project
-from modules.m7_dvp.evidence import apply_working_load_acceptance, case_model_inputs, read_plan
+from modules.m7_dvp.evidence import apply_working_load_acceptance, case_model_inputs, read_plan, withhold_passes
 from modules.m8_cae_prep.ccx_runner import (
     LOADED_REF, UNLOAD_REF, _parse_ccx_text, _reference_displacements, evaluate_acceptance,
 )
+from modules.m8_cae_prep.deck_builder import PUBLISHED_LABEL, PUBLISHED_TEST
 from modules.m8_cae_prep.deck_manifest import MANIFEST_NAME, is_screening_case, read_deck_manifest
 from modules.m8_cae_prep.working_load import reviewed_assembly
-from modules.m9_results.checks import CaseOutput, mesh_check
-from schemas.pipeline import AcceptanceCheck, M9CaseReport, M9CriterionResult, M9ForceBalance, M9PeakStress, M9Report
+from modules.m9_results.checks import CaseOutput, mesh_check, plasticity
+from schemas.pipeline import AcceptanceCheck, M9CaseReport, M9CriterionResult, M9ForceBalance, M9PeakStress, M9Plasticity, M9Report
 from schemas.versions import M9_CASE_REPORT, VERIFICATION_EVIDENCE, check_schema, schema_tag
 
 REPORT_PATH = Path("m9_results") / "m9_report.json"
@@ -98,13 +99,26 @@ def _no_response(activity: dict, solver: dict) -> bool:
 
 def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
           evidence_id: str | None = None, notes: list[str] | None = None,
-          balance: M9ForceBalance | None = None, peak_stress: M9PeakStress | None = None) -> M9CaseReport:
+          balance: M9ForceBalance | None = None, peak_stress: M9PeakStress | None = None,
+          plastic: M9Plasticity | None = None) -> M9CaseReport:
     notes = list(notes or [])
     checks = activity.get("acceptance_checks", [])
     screening = is_screening_case(activity)
     record = {"activity_id": activity["dvp_id"], "solver_result": copy.deepcopy(solver)}
     if activity.get("unload_after_load") and solver.get("completed"):
         apply_working_load_acceptance(record, activity)
+    withhold_passes(record)
+    published = solver.get("material_status") == PUBLISHED_TEST
+    reached = solver.get("load_fraction_reached")
+    if published:
+        notes.append(f"{PUBLISHED_LABEL}. Every number of this case is indicative and can never be a pass.")
+        if solver_status not in {"COMPLETED", "CANCELLED"} and reached is not None:
+            notes.append(f"The solver found an answer up to {100 * reached:.4g}% of the load and none beyond it. "
+                         "Not shown to carry the load." if reached < 1 else
+                         "The solver found an answer for the full load, but none for the unloading.")
+        if plastic and plastic.beyond_curve_elements:
+            notes.append(f"Plastic strain passes the end of the steel curve ({plastic.curve_ends_at:g}) in "
+                         f"{plastic.beyond_curve_elements} elements. Not shown to survive there.")
     captured = {item["metric"]: item for item in record["solver_result"].get("acceptance_results", [])}
     completed = solver_status == "COMPLETED"
     empty = completed and _no_response(activity, solver)
@@ -144,6 +158,8 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
         outcome = "FAIL"
     elif all(item.status == "PASS" for item in criteria):
         outcome = "PASS"
+    elif all(item.status in {"PASS", "INDICATIVE"} for item in criteria):
+        outcome = "INDICATIVE"
     else:
         outcome = "INCOMPLETE"
     if screening:
@@ -170,7 +186,8 @@ def _case(activity: dict, *, solver_status: str, currency: str, solver: dict,
         solver_status=solver_status, model_currency=currency, numeric_results=numeric,
         numeric_units=units, criteria=criteria, acceptance_outcome=outcome,
         engineering_validity=solver.get("engineering_validity", "NOT_ASSESSED"), notes=notes,
-        force_balance=balance, peak_stress=peak_stress,
+        force_balance=balance, peak_stress=peak_stress, plasticity=plastic,
+        material_status=PUBLISHED_TEST if published else None, load_fraction_reached=reached if published else None,
     )
 
 
@@ -242,10 +259,15 @@ def assess_run(run: Path, *, write: bool = True, check_output: bool = True) -> M
     for record in _load_records(run):
         by_activity.setdefault(record["activity_id"], []).append(record)
 
+    interfaces, curve_end = [], None
     try:
-        interfaces = run_project(run).coupled if check_output else []
+        if check_output:
+            project = run_project(run)
+            interfaces = project.coupled
+            curve = project.spec.material.published_curve
+            curve_end = curve.largest_plastic_strain if curve else None
     except (OSError, ValueError, KeyError):
-        interfaces = []
+        pass
     meshes: dict = {}
     cases = []
     for activity in plan.get("cae_load_cases", []):
@@ -271,12 +293,15 @@ def assess_run(run: Path, *, write: bool = True, check_output: bool = True) -> M
         notes = []
         if record["outcome"] == "BLOCKED" and not (record.get("solver_result") or {}).get("completed"):
             notes.append(record.get("observed_result", "")[:500])
-        balance = peak = None
+        balance = peak = plastic = None
+        if (check_output and concept and currency == "CURRENT"
+                and (record.get("solver_result") or {}).get("material_status") == PUBLISHED_TEST):
+            plastic = plasticity(run / "m8_cae" / f"{concept}_mesh.inp", output_file(run, record), curve_end, meshes)
         if check_output and concept and _solver_status(record) == "COMPLETED":
             balance, peak = _output_checks(run, concept, activity, record, currency, is_screening_case(activity), interfaces, meshes)
         cases.append(_case(activity, solver_status=_solver_status(record), currency=currency,
                            solver=record.get("solver_result") or {}, evidence_id=record["id"], notes=notes,
-                           balance=balance, peak_stress=peak))
+                           balance=balance, peak_stress=peak, plastic=plastic))
 
     summary: dict[str, int] = {"cases": len(cases)}
     for case in cases:
@@ -323,6 +348,19 @@ def peak_text(peak: M9PeakStress | None) -> str:
     return f"{peak.anywhere.von_mises_MPa:.1f} MPa anywhere, {away} away from the bolts (outside {apart} of the bolt axis)"
 
 
+def plasticity_text(case: M9CaseReport) -> str:
+    """Where a case with a published steel curve yields, in one line."""
+    found = case.plasticity
+    if not found or found.status != "LOCATED":
+        return found.reason if found else ""
+    place = "" if not found.position_mm else " at x {:g}, y {:g}, z {:g} mm".format(*found.position_mm)
+    text = (f"largest plastic strain {found.max_plastic_strain:.4g}{place}, at {100 * found.load_fraction:g}% of the load; "
+            f"{found.yielded_volume_percent:.3g}% of the part yielded")
+    if found.beyond_curve_elements:
+        text += f"; {found.beyond_curve_elements} elements past the end of the curve ({found.curve_ends_at:g})"
+    return text
+
+
 def format_report(report: M9Report) -> str:
     lines = [f"M9 report for {report.run_id} ({report.concept_id})"]
     for case in report.cases:
@@ -334,6 +372,10 @@ def format_report(report: M9Report) -> str:
                      f"acceptance={case.acceptance_outcome:<14}{flag} | {checks}")
         if case.force_balance:
             lines.append(f"  {'':<15} force balance {balance_text(case.force_balance)}")
+        if case.material_status:
+            lines.append(f"  {'':<15} {PUBLISHED_LABEL}: indicative only, never a pass")
+        if text := plasticity_text(case):
+            lines.append(f"  {'':<15} {text}")
         if case.peak_stress:
             lines.append(f"  {'':<15} highest stress {peak_text(case.peak_stress)}")
     if report.mesh_check:

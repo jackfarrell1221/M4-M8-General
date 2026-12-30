@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime, timezone
+from itertools import islice
 from pathlib import Path
 
+from modules.m8_cae_prep.deck_builder import PUBLISHED_TEST
 from schemas.pipeline import DeckFile, DeckManifest, DeckManifestEntry
 from schemas.versions import DECK_MANIFEST, check_schema
 
@@ -21,6 +23,13 @@ def _sha256(path: Path) -> str:
 def is_screening_case(case: dict) -> bool:
     """Single-foot CAE cases without a fully defined acceptance basis are screening evidence."""
     return case.get("acceptance_status") in {"PARTIAL", "INCOMPLETE"}
+
+
+def _published(deck: Path) -> dict[str, str]:
+    """The steel of a deck, named only when it is a published test. Then no result of that deck may pass."""
+    with deck.open(encoding="utf-8", errors="ignore") as lines:
+        found = any(line.startswith(f"** MATERIAL_MODEL_STATUS: {PUBLISHED_TEST}") for line in islice(lines, 40))
+    return {"material_status": PUBLISHED_TEST} if found else {}
 
 
 def write_deck_manifest(run_dir: Path, concept_id: str, cases: list[dict], preflight: dict | None = None) -> DeckManifest:
@@ -43,6 +52,7 @@ def write_deck_manifest(run_dir: Path, concept_id: str, cases: list[dict], prefl
             files=[DeckFile(file=f"m8_cae/{name}", sha256=_sha256(m8_dir / name)) for name in [deck, *shared]],
             preflight_status=status.get(case["dvp_id"], "NOT_CHECKED"),
             screening_only=is_screening_case(case),
+            **_published(m8_dir / deck),
         ))
     manifest = DeckManifest(
         run_id=run_dir.name,
@@ -52,7 +62,7 @@ def write_deck_manifest(run_dir: Path, concept_id: str, cases: list[dict], prefl
         mesh_report_sha256=_sha256(m8_dir / "mesh_report.json"),
         decks=entries,
     )
-    (m8_dir / MANIFEST_NAME).write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+    (m8_dir / MANIFEST_NAME).write_text(manifest.model_dump_json(indent=2, exclude_none=True), encoding="utf-8")
     return manifest
 
 

@@ -13,7 +13,7 @@ General version of the M4 to M8 bracket pipeline. Part data lives in `projects/<
 - New shapes are described as sheets in `family.yaml`, not coded: `docs/general/ADD_A_BRACKET.md`. C1 to C5 keep their own code.
 - C5 must keep giving the results in `baseline/c5`, and C1 to C5 those in `baseline/general`, when built with the saved inputs (`run_c5_example`, or `run_project ... --saved-inputs`). Today's inputs give other results (HANDOFF section 14). Do not edit the saved results. Approved changes go in `baseline/dvp_1_1_0.json` and `baseline/general/decisions.json`.
 - AI never supplies a result, a limit or an approval. A missing result is never a pass.
-- LC1, LC2, LC4 and LC7 are screening only until there is approved plasticity data.
+- LC1, LC2, LC4 and LC7 are screening only until there is approved plasticity data. A run made with `--published-steel` uses someone else's tensile test (HANDOFF section 30). Its results are `INDICATIVE` and never a pass.
 - Do not start CalculiX solves without asking.
 - Look in the research library before searching the web: `python -m scripts.library find "<words>"`. Add what you find. A source there is never an approved limit.
 - A changed shared schema needs a version bump in `schemas/versions.py` and `python -m scripts.export_schemas`.

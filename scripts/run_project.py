@@ -73,6 +73,14 @@ def run(parser: argparse.ArgumentParser, args: argparse.Namespace, project: Proj
         text = text.replace("{rule}", project.spec.dfm.rules["hole_to_bend"].requirement)
         request_data["assumption"] = " ".join(filter(None, (request_data.get("assumption"), text)))
         print(f"ASSUMPTION: {text}")
+    if getattr(args, "published_steel", False):
+        try:
+            project = project.with_published_steel()
+        except ValueError as error:
+            parser.error(str(error))
+        text = "Crash cases and the working load use a published tensile test, not our coupon. Their results are indicative and never a pass."
+        request_data["assumption"] = " ".join(filter(None, (request_data.get("assumption"), text)))
+        print(f"ASSUMPTION: {text}")
     if lines := getattr(args, "with_approved", None):
         try:
             project = project.with_approved(lines)
@@ -117,6 +125,9 @@ def main() -> int:
                         help="Model the concept in this sheet thickness, as a recorded assumption")
     parser.add_argument("--assume-pierced-after-forming", action="store_true",
                         help="Set the hole-to-bend rule aside, as a recorded assumption that the holes are pierced last")
+    parser.add_argument("--published-steel", action="store_true",
+                        help="Put the project's published tensile test in the decks that can yield. Their results are "
+                             "indicative and never a pass")
     parser.add_argument("--with-approved", type=Path, metavar="FILE",
                         help="Add the drafted failure modes and tests that an engineer approved, from projects/<id>/approved/")
     parser.add_argument("--solve", metavar="CASE",

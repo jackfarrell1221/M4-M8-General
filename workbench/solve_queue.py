@@ -163,7 +163,7 @@ class SolveQueue:
                     ):
                         raise ValueError("The plan or model inputs changed after queuing this case.")
                     record = self.solve(run, row["activity_id"], allow_exploratory=report["allow_exploratory"],
-                                        timeout_s=QUEUE_TIMEOUT_S, cancel=self.cancel, log_path=log_path,
+                                        timeout_s=QUEUE_TIMEOUT_S, fast=True, cancel=self.cancel, log_path=log_path,
                                         expected_inputs=row["model_inputs"])
                     status = _case_status(record, cases[row["activity_id"]])
                     detail = "" if status == "CONVERGED" else record.get("observed_result", "")

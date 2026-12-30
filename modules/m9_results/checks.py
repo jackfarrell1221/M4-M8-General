@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from core.probes import probes_of, read_probe
-from schemas.pipeline import Interface, M9ForceBalance, M9MeshCase, M9MeshChange, M9MeshCheck, M9MeshSize, M9PeakStress, M9StressPoint
+from schemas.pipeline import Interface, M9ForceBalance, M9MeshCase, M9MeshChange, M9MeshCheck, M9MeshSize, M9PeakStress, M9Plasticity, M9StressPoint
 
 # ECSS-E-ST-32-03C clause 5.5 and NASA CR-4675 section 3.4.3 ask that loads and reactions agree, and give no percentage.
 # This limit is ours. It is on the Sources page as m9.force_balance.
@@ -34,7 +34,7 @@ MIDSIDES = ((0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3))
 # Cards that neither add a force nor tie nodes together in another way than the rigid clamps do.
 KNOWN_CARDS = {"HEADING", "INCLUDE", "NODE", "ELEMENT", "NSET", "ELSET", "RIGID BODY", "MATERIAL", "ELASTIC", "PLASTIC",
                "DENSITY", "SOLID SECTION", "BOUNDARY", "STEP", "STATIC", "CLOAD", "NODE PRINT", "EL PRINT", "NODE FILE",
-               "EL FILE", "END STEP"}
+               "EL FILE", "END STEP", "TIME POINTS", "CONTROLS"}
 
 
 class NotCheckable(ValueError):
@@ -166,6 +166,48 @@ def stress_table(path: Path) -> tuple[np.ndarray, np.ndarray, float]:
     if (elements != elements[:, :1]).any() or (table[:, 1].reshape(-1, 4) != [1, 2, 3, 4]).any():
         raise NotCheckable("The saved stresses do not have four points for every element.")
     return table[:, 2:].reshape(-1, 4, 6), elements[:, 0].astype(np.int64), time
+
+
+def plastic_table(path: Path) -> tuple[np.ndarray, np.ndarray, float]:
+    """The last table of plastic strain in step 1: values as (element, point), the element numbers and the step time."""
+    data = path.read_bytes().replace(b"\r", b"")
+    steps = [place.start() for place in re.finditer(rb"S T E P +\d+", data)]
+    end = steps[1] if len(steps) > 1 else len(data)
+    start = data.rfind(b"equivalent plastic strain (", 0, end)
+    if not steps or start < 0:
+        raise NotCheckable("The solver output has no plastic strain for the loaded step.")
+    head, _, body = data[start:end].partition(b"\n")
+    table = _numbers(body.lstrip().partition(b"\n\n")[0].decode("ascii", "replace"), 3)
+    if not len(table) or len(table) % 4 or not np.isfinite(table).all() or (table[:, 1].reshape(-1, 4) != [1, 2, 3, 4]).any():
+        raise NotCheckable("The saved plastic strains are incomplete.")
+    return table[:, 2].reshape(-1, 4), table[::4, 0].astype(np.int64), float(head.split()[-1])
+
+
+def plasticity(mesh_file: Path, dat_path: Path | None, curve_ends_at: float | None, meshes: dict) -> M9Plasticity:
+    """The largest plastic strain, its place, and how much of the part has yielded or gone past the end of the steel curve."""
+    try:
+        if dat_path is None or not mesh_file.is_file():
+            raise NotCheckable("The mesh or the solver output is not saved with this run.")
+        if mesh_file not in meshes:
+            meshes[mesh_file] = Mesh.read(mesh_file)
+        mesh = meshes[mesh_file]
+        strain, elements, time = plastic_table(dat_path)
+        if len(elements) != len(mesh.element_ids) or (elements != mesh.element_ids).any():
+            raise NotCheckable("The saved plastic strains do not cover every element of the mesh.")
+    except NotCheckable as error:
+        return M9Plasticity(status="NOT_AVAILABLE", reason=str(error))
+    corners = mesh.xyz[mesh.elements]
+    volume = np.stack([np.linalg.det(np.einsum("ni,enj->eij", shape(point)[1], corners)) / 24.0 for point in POINTS], axis=1)
+    place = np.unravel_index(int(strain.argmax()), strain.shape)
+    beyond = strain > curve_ends_at if curve_ends_at is not None else None
+    peak = float(strain[place])
+    return M9Plasticity(
+        status="LOCATED", load_fraction=round(time, 6), max_plastic_strain=peak, curve_ends_at=curve_ends_at,
+        element=int(mesh.element_ids[place[0]]) if peak > 0 else None,
+        position_mm=[round(float(value), 2) for value in mesh.points[place]] if peak > 0 else None,
+        yielded_volume_percent=round(100.0 * float(volume[strain > 0].sum() / volume.sum()), 4),
+        beyond_curve_volume_mm3=None if beyond is None else round(float(volume[beyond].sum()), 4),
+        beyond_curve_elements=None if beyond is None else int(beyond.any(axis=1).sum()))
 
 
 def _matching(mesh: Mesh, stresses: np.ndarray, elements: np.ndarray) -> None:

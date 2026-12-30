@@ -17,9 +17,9 @@ M9_WORST_THICKNESS = "vaiper.m9_worst_thickness"
 
 SCHEMA_VERSIONS: dict[str, str] = {
     DVP_PACKAGE: "1.1.0",
-    DECK_MANIFEST: "1.0.0",
-    VERIFICATION_EVIDENCE: "1.0.0",
-    M9_CASE_REPORT: "1.2.0",
+    DECK_MANIFEST: "1.1.0",
+    VERIFICATION_EVIDENCE: "1.1.0",
+    M9_CASE_REPORT: "1.3.0",
     M9_WORST_THICKNESS: "1.1.0",
 }
 

@@ -55,10 +55,25 @@ class AssumedCurve(Strict):
         return self.true_stress_MPa_plastic_strain[-1][1]
 
 
+class PublishedCurve(AssumedCurve):
+    """A curve from someone else's published tensile test. Decks use it only when a run asks for it, and it never gives a pass."""
+    status: Literal["PUBLISHED_TEST"]
+    processing: tuple[str, ...] = Field(min_length=1)    # what was changed or added to the published numbers
+    saved_load_levels: dict[str, tuple[float, ...]] = {}  # by load case: shares of the load at which stresses are saved
+
+    @model_validator(mode="after")
+    def levels_rise_to_the_full_load(self):
+        for case, levels in self.saved_load_levels.items():
+            if not levels or levels[0] <= 0 or levels[-1] != 1.0 or any(b <= a for a, b in zip(levels, levels[1:])):
+                raise ValueError(f"the saved load levels of {case} must rise and end at the full load, 1.0")
+        return self
+
+
 class Material(Strict):
     source: str       # path to the material block in the requirements file
     deck_name: str    # material name written in the solver decks
     assumed_curve: AssumedCurve | None = None
+    published_curve: PublishedCurve | None = None
 
 
 class Support(Strict):
@@ -366,6 +381,7 @@ class Project:
                 raise ConfigError(f"{path}: file not found: {file}")
         self.approved, self.approved_bytes, self.approved_source, self.approved_tests = None, b"", None, ()
         self.saved_inputs = False
+        self.published_steel = False
         self.wording = self._read_wording()
         self.failure_modes, self.load_cases, self.verification = (
             read_content(name, self.folder, self.family.folder) for name in FILES)
@@ -570,6 +586,14 @@ class Project:
             "modes": tuple(item for item in self.failure_modes.modes if item.item_id not in old.leave_out_modes)})
         return other
 
+    def with_published_steel(self) -> Project:
+        """This project with its published tensile test in the decks that can yield. Their results are indicative only."""
+        if self.spec.material.published_curve is None:
+            raise ConfigError(f"{self.spec.id} has no published steel curve.")
+        other = copy(self)
+        other.published_steel = True
+        return other
+
     def with_approved(self, path: Path, *, sha256: str | None = None) -> Project:
         """This project with the drafted lines an engineer approved, after its own rows.
 
@@ -619,6 +643,8 @@ def run_project(run: Path) -> Project:
     project = load_project(ROOT / saved["file"] if saved.get("file") else saved["id"])
     if saved.get("saved_inputs"):
         project = project.with_saved_inputs()
+    if saved.get("published_steel"):
+        project = project.with_published_steel()
     if lines := saved.get("approved_lines"):
         return project.with_approved(run / lines["file"], sha256=lines["sha256"])
     return project

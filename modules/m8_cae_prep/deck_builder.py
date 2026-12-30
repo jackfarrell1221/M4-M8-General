@@ -139,6 +139,13 @@ def _mass_lines(project: Project, interface_centre, node: int, element: int, ref
     ]
 
 
+PUBLISHED_TEST = "PUBLISHED_TEST"      # between UNVALIDATED (elastic, no curve) and VALIDATED (our own coupons)
+PUBLISHED_LABEL = "Published test data, not our coupon"
+# Lets CalculiX lengthen its load steps again after 8 iterations or fewer, not 4. The convergence tolerances stay as they are.
+STEP_GROWTH = ("*CONTROLS, PARAMETERS=TIME INCREMENTATION", "4, 8, 9, 16, 10, 8, , 5")
+LOAD_LEVELS = (0.25, 0.5, 0.75, 1.0)    # fractions of the load at which the stresses are saved
+
+
 def build_calculix_deck(
     dvp_case: DvpLoadCase,
     concept_id: str,
@@ -177,6 +184,12 @@ def build_calculix_deck(
             raise ValueError("Plastic curve strains must be strictly increasing")
         if any(parsed_curve[i][0] < parsed_curve[i - 1][0] for i in range(1, len(parsed_curve))):
             raise ValueError("Plastic curve stress must not decrease")
+    validated = bool(mat.get("plastic_curve_validated", False))
+    can_yield = dvp_case.analysis_type == "nonlinear_static" or dvp_case.unload_after_load
+    # A published test stands in for our own coupons only when the run asks for it. The deck says so, and M9 gives no pass on it.
+    published = project.spec.material.published_curve if project.published_steel and can_yield and not validated else None
+    # The published curve also needs an unloading step, to show what stays bent.
+    unload = dvp_case.unload_after_load or published is not None
     region_map = {r.tag: r for r in tagged_regions}
 
     # Refuse to silently reinterpret a tag as another interface.
@@ -222,8 +235,8 @@ def build_calculix_deck(
         f"** VAIPER M8 CalculiX Deck | Concept: {concept_id} | DVP: {dvp_case.dvp_id} ({dvp_case.load_case_id})",
         f"** Analysis type: {dvp_case.analysis_type} | Reqs: {', '.join(dvp_case.req_ids)}",
         f"** Material source: {spec['document_id']} Rev {spec.get('revision', 'unspecified')} / {mat.get('plastic_curve_source', 'not specified')}",
-        "** MATERIAL_MODEL_STATUS: VALIDATED" if mat.get("plastic_curve_validated", False)
-        else "** MATERIAL_MODEL_STATUS: UNVALIDATED",
+        f"** MATERIAL_MODEL_STATUS: {'VALIDATED' if validated else PUBLISHED_TEST if published else 'UNVALIDATED'}",
+        *([f"** {PUBLISHED_LABEL}: {published.source}"] if published else []),
         "** FIXTURE_MODEL_STATUS: IDEALIZED_RIGID_COUPLINGS; validate against bolt, weld, contact and test-fixture behavior",
         f"** THICKNESS_MODEL_STATUS: {text.thickness_note}",
         f"** DVP_ACCEPTANCE_STATUS: {dvp_case.acceptance_status}",
@@ -239,7 +252,7 @@ def build_calculix_deck(
         lines.append(f"{references[item.id]}, {cx:.4f}, {cy:.4f}, {cz:.4f}")
     lines.extend(f"{rotations[item.id]}, 0.0, 0.0, 0.0" for item in couplings)
     lines.extend([f"*NSET, NSET={ref_set}", str(ref_id)])
-    if dvp_case.unload_after_load:
+    if unload:
         lines.extend([f"*NSET, NSET={unload_set}", str(ref_id)])
     if reactions:
         lines.extend(line for item in fixed for line in (f"*NSET, NSET={item.set_name}_REF", str(references[item.id])))
@@ -262,8 +275,10 @@ def build_calculix_deck(
         f"{mat['density_tonne_mm3']:.4e}",
     ])
 
-    if dvp_case.analysis_type == "nonlinear_static" or dvp_case.unload_after_load:
-        if mat.get("plastic_curve_validated", False) and len(plastic_curve) >= 2:
+    if can_yield:
+        if published:
+            plastic_curve = published.true_stress_MPa_plastic_strain
+        if (validated or published) and len(plastic_curve) >= 2:
             lines.extend(["*PLASTIC"])
             lines.extend(f"{float(stress):.3f}, {float(strain):.6f}" for stress, strain in plastic_curve)
         else:
@@ -289,6 +304,11 @@ def build_calculix_deck(
     ])
     lines.extend(f"{item.set_name}_SUPPORT, {dof}, {dof}, 0.0" for item, dof, _ in supports)
     lines.append("**")
+    # Output only at these load levels, because the stresses of a fine mesh fill tens of megabytes each time.
+    levels = ", TIME POINTS=LOAD_LEVELS" if published and dvp_case.analysis_type == "nonlinear_static" else ""
+    if levels:
+        lines.extend(["*TIME POINTS, NAME=LOAD_LEVELS", *(
+            f"{level:g}" for level in published.saved_load_levels.get(dvp_case.load_case_id, LOAD_LEVELS))])
 
     if dvp_case.analysis_type == "modal":
         lines.extend([
@@ -304,6 +324,7 @@ def build_calculix_deck(
             "*STEP, NLGEOM, INC=100",
             nonlinear_static_card,
             "0.1, 1.0, 1e-4, 0.2",
+            *(STEP_GROWTH if published else []),
             "*CLOAD",
             f"{ref_id}, 1, {fx:.2f}",
             f"{ref_id}, 2, {fy:.2f}",
@@ -311,14 +332,14 @@ def build_calculix_deck(
             f"{rot_id}, 1, {mx:.2f}",
             f"{rot_id}, 2, {my:.2f}",
             f"{rot_id}, 3, {mz:.2f}",
-            f"*NODE PRINT, NSET={ref_set}",
+            f"*NODE PRINT, NSET={ref_set}{levels}",
             "U",
             *reactions,
-            "*EL PRINT, ELSET=EALL",
+            f"*EL PRINT, ELSET=EALL{levels}",
             "S, PEEQ",
-            "*NODE FILE",
+            f"*NODE FILE{levels}",
             "U",
-            "*EL FILE",
+            f"*EL FILE{levels}",
             "S, PEEQ",
             "*END STEP",
         ])
@@ -337,19 +358,19 @@ def build_calculix_deck(
             "U",
             *reactions,
             "*EL PRINT, ELSET=EALL",
-            "S",
+            "S, PEEQ" if published else "S",
             "*NODE FILE",
             "U",
             "*EL FILE",
-            "S",
+            "S, PEEQ" if published else "S",
             "*END STEP",
         ])
 
-    if dvp_case.unload_after_load:
+    if unload:
         lines.extend([
             "** Remove all applied point loads and keep the existing fixtures.",
-            "*STEP",
-            "*STATIC",
+            *(["*STEP, NLGEOM, INC=100", nonlinear_static_card, "0.5, 1.0, 1e-4, 1.0"]
+              if dvp_case.analysis_type == "nonlinear_static" else ["*STEP", "*STATIC"]),
             "*CLOAD, OP=NEW",
             f"{ref_id}, 3, 0.0",
             f"*NODE PRINT, NSET={unload_set}, FREQUENCY=99999",

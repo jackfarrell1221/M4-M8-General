@@ -121,10 +121,12 @@ class ProjectBasisTests(unittest.TestCase):
         self.assertEqual(set(labelled), {
             "rule.hole_to_bend", "mode.wrong_part", "mode.weld_crack", "mode.weld_fusion", "mode.weld_distortion", "mode.lap_slip", "load.LC3",
             "load.LC4", "load.PER_MISUSE", "test.DVP-09-WELDNUT", "test.weld_inspection", "plan.DVP-07-FATIGUE-ANALYSIS",
-            "plan.DVP-11-JOINT", "cae.bolt_clamp", "cae.material", "cae.thickness"})
+            "plan.DVP-11-JOINT", "cae.bolt_clamp", "cae.material", "cae.thickness",
+            "m9.published_steel"})
         for row in labelled.values():
             self.assertTrue(row["approved_assumption"].startswith(
-                "Not from the RFQ. ASSUMPTION, approved by Jack Farrell on 29 December 2026: "), row["id"])
+                "Not from the RFQ. ASSUMPTION, approved by Jack Farrell on "
+                f"{'30' if row['id'] == 'm9.published_steel' else '29'} December 2026: "), row["id"])
             self.assertNotEqual(row["level"], "BACKED")
             self.assertIn(row["approved_assumption"], format_basis(report))
 
@@ -324,9 +326,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((locating, piercing), ({"0.10"}, {"0.10", "0.25"}))
         self.assertEqual((rows["m13.locating"]["value"], rows["m13.piercing"]["value"]),
                          ("0.10 mm each way", "0.10 mm each way, cautious case 0.25 mm"))
+        curve = load_project("seat_riser").spec.material.published_curve
+        first, last = curve.true_stress_MPa_plastic_strain[0], curve.true_stress_MPa_plastic_strain[-1]
+        self.assertEqual(rows["m9.published_steel"]["value"],
+                         f"{first[0]:g} MPa at first yield, {last[0]} MPa at {last[1]} plastic strain. Never gives a pass")
+        self.assertIn("ASSUMPTION: every stress is multiplied by 355/379.12", rows["m9.published_steel"]["gap"])
         for item_id in (name for name in rows if rows[name]["module"] not in MODULES):
             self.assertTrue(rows[item_id]["not_from_document"], item_id)
-            self.assertIn("ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026", rows[item_id]["gap"], item_id)
+            if item_id != "m9.published_steel":
+                self.assertIn("ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026", rows[item_id]["gap"], item_id)
             self.assertNotEqual(rows[item_id]["level"], "BACKED")
 
     def test_later_values_stay_out_of_the_saved_references_and_of_other_projects(self):

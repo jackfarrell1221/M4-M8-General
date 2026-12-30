@@ -45,6 +45,19 @@
           "title": "Load Case Id",
           "type": "string"
         },
+        "material_status": {
+          "anyOf": [
+            {
+              "const": "PUBLISHED_TEST",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material Status"
+        },
         "preflight_status": {
           "default": "NOT_CHECKED",
           "enum": [
@@ -80,7 +93,7 @@
       "type": "object"
     }
   },
-  "$id": "vaiper.deck_manifest/1.0.0",
+  "$id": "vaiper.deck_manifest/1.1.0",
   "description": "M8 output contract: every deck written for the run and its input hashes.",
   "properties": {
     "concept_id": {
@@ -123,7 +136,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.0.0",
+      "default": "1.1.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -143,6 +156,6 @@
     "mesh_report_sha256",
     "decks"
   ],
-  "title": "vaiper.deck_manifest 1.0.0",
+  "title": "vaiper.deck_manifest 1.1.0",
   "type": "object"
 }

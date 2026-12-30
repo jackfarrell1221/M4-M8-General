@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from core.probes import probes_of, residual_names
 from core.project import run_project
-from modules.m8_cae_prep.ccx_runner import run_calculix_deck
+from modules.m8_cae_prep.ccx_runner import run_calculix_deck, without_passes
+from modules.m8_cae_prep.deck_builder import PUBLISHED_TEST
 from modules.m8_cae_prep.preflight import inspect_calculix_deck
 from modules.m8_cae_prep.working_load import (
     ASSEMBLY_DECK, ASSEMBLY_DIR, ASSEMBLY_REVIEW, reviewed_assembly, working_load_readiness,
@@ -157,6 +158,13 @@ def is_working_load(activity: dict | None) -> bool:
 
 def _working_load_ids(plan: dict) -> set[str]:
     return {item["dvp_id"] for item in plan.get("cae_load_cases", []) if is_working_load(item)}
+
+
+def withhold_passes(record: dict) -> None:
+    """A published steel test never gives a pass, whatever the saved record says."""
+    solver = record.get("solver_result") or {}
+    if solver.get("material_status") == PUBLISHED_TEST:
+        solver["acceptance_results"] = without_passes(solver.get("acceptance_results") or [])
 
 
 def apply_working_load_acceptance(record: dict, activity: dict | None) -> None:
@@ -399,6 +407,7 @@ def evidence_view(run: Path, plan: dict, digest: str) -> dict:
             record = json.loads(path.read_text(encoding="utf-8"))
             if record["run_id"] == run.name:
                 apply_working_load_acceptance(record, current_activities.get(record["activity_id"]))
+                withhold_passes(record)
                 reason = "Earlier plan" if is_stale(record) else ""
                 if not reason and record["source"] == "CALCULIX" and (record.get("solver_result") or {}).get("completed"):
                     activity = current_activities.get(record["activity_id"])
@@ -479,7 +488,7 @@ def evidence_view(run: Path, plan: dict, digest: str) -> dict:
                     result = solver_checks.get(cid)
                     source_record = solver_record
                     check_status = result["status"] if result else None
-                    outcome = "NOT_EVALUATED" if check_status == "NOT_EVALUATED" else (
+                    outcome = "NOT_EVALUATED" if check_status in {"NOT_EVALUATED", "INDICATIVE"} else (
                         "EVALUATED" if check_status in {"PASS", "FAIL"} or (
                             criterion.get("required") is False and (solver_record.get("solver_result") or {}).get("completed")
                         ) else

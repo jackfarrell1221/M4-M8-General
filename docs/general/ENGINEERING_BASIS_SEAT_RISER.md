@@ -2,7 +2,7 @@
 
 This lists where each input comes from. It is not an approval, and it changes no result.
 
-**Not from the RFQ** marks a value that the received requirements document does not give (32 items).
+**Not from the RFQ** marks a value that the received requirements document does not give (33 items).
 
 | Module | Differs from source | No record | No source | Partly backed | Backed |
 |---|---|---|---|---|---|
@@ -11,7 +11,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 | M6 DFMEA | 0 | 0 | 2 | 13 | 3 |
 | M7 Load cases and tests | 1 | 0 | 13 | 18 | 8 |
 | M8 Simulation set-up | 1 | 0 | 2 | 7 | 1 |
-| M9 Reading the results | 0 | 0 | 1 | 1 | 0 |
+| M9 Reading the results | 0 | 0 | 1 | 2 | 0 |
 | M10 Shape study | 0 | 0 | 0 | 1 | 0 |
 | M11 Sheet-metal checks | 0 | 0 | 0 | 2 | 0 |
 | M12 Assembly | 0 | 0 | 0 | 2 | 0 |
@@ -41,7 +41,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 
 **Is the ranking firm?**
 
-- Only C10_folded_box_3p2 passed every must-have check, and 10 other concepts did not. The scores compared nothing, so the weights played no part in the choice.
+- Only C10_folded_box_3p2 passed every must-have check. The scores compared nothing, so the weights played no part in the choice.
 
 | Item | Value | Level | What the sources say | What is assumed or missing | Sources |
 |---|---|---|---|---|---|
@@ -159,6 +159,7 @@ This lists where each input comes from. It is not an approval, and it changes no
 |---|---|---|---|---|---|
 | Zone left out around a bolt for the second stress value | 2 mm beyond the clamp | No source |  | **Not from the RFQ.** The RFQ asks for one stress value and names no zone. The second value is information only. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 2 mm is ours, and no source was found. It leaves out the peak where the rigid clamp ends. No limit judges the value. |  |
 | Largest difference in the force balance | 1% of the applied force | Partly backed | ECSS clause 5.5 asks to show that the load resultant equals the constraint load resultant. The NASA report covers the same check, from the search summary only. | **Not from the RFQ.** The RFQ sets no check of the solver output. ASSUMPTION, chosen from research at Jack Farrell's request, 29 December 2026: 1% is ours. Clause 5.5 gives no percentage. A case that misses it is not evaluated. | [ECSS-E-ST-32-03C, structural finite element models, clause 5.5](https://everyspec.com/ESA/download.php?spec=ECSS-E-ST-32-03C.048199.pdf), [NASA CR-4675, finite element model checks, section 3.4.3](https://ntrs.nasa.gov/api/citations/19950020950/downloads/19950020950.pdf) |
+| Published steel test for C10's crash cases | 355 MPa at first yield, 493.8 MPa at 0.1211 plastic strain. Never gives a pass | Partly backed | 2.5 mm S355MC sheet, mean of at least 3 tests: 379 MPa yield, 466 MPa tensile strength, 34% elongation, with a table of true stress and strain. | **Not from the RFQ.** The RFQ asks for coupon tests of the actual steel (SRB-MAT-003). This is someone else's test, so it stays open. Not from the RFQ. ASSUMPTION, approved by Jack Farrell on 30 December 2026: Use it for C10's crash cases, labelled as published test data and not our coupon. It gives indicative results only. ASSUMPTION: every stress is multiplied by 355/379.12, down to the guaranteed yield. ASSUMPTION: the flat part after yield, which the authors left out, is put back. ASSUMPTION: one row that looks like a misprint is left out. ASSUMPTION: loading speed has no effect. The paper names no test standard, laboratory, test speed or direction. Plastic strain above 0.1211 is not shown to survive. | [Tekyalcin, Bogrekci and Demircioglu 2025, tensile test table for 2.5 mm S355MC sheet, Eng 6(2) 40](https://www.mdpi.com/2673-4117/6/2/40) |
 
 ## M10 Shape study
 

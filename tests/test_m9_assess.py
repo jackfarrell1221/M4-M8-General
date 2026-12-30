@@ -51,7 +51,7 @@ class TestM9Assess(unittest.TestCase):
         self.assertTrue(all(case.solver_status == "NOT_RUN" for case in report.cases))
         self.assertNotIn("acceptance_pass", report.summary)
         saved = json.loads((self.run / REPORT_PATH).read_text(encoding="utf-8"))
-        self.assertEqual(check_schema(saved, M9_CASE_REPORT, allow_legacy=False), "1.2.0")
+        self.assertEqual(check_schema(saved, M9_CASE_REPORT, allow_legacy=False), "1.3.0")
 
     def test_completed_output_without_a_value_is_incomplete(self):
         result = CcxRunResult(job_name="C5_PER_WORK", ccx_available=True, completed=True,

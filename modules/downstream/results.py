@@ -5,7 +5,8 @@ from html import escape
 from pathlib import Path
 
 from modules.m7_dvp.evidence import read_plan, solve_and_record
-from modules.m9_results.assess import assess_run, balance_text, peak_text
+from modules.m9_results.assess import assess_run, balance_text, peak_text, plasticity_text
+from modules.m8_cae_prep.deck_builder import PUBLISHED_LABEL
 from modules.m9_results.thickness import finer_text, refresh
 from schemas.pipeline import M9WorstValue
 from .common import folder, read, save_report
@@ -98,6 +99,11 @@ def _extra_html(assessment, worst):
         html += '<h2>Highest stress</h2><p>For information. No limit judges these two values.</p>' + _rows(
             ('Case', 'Highest stress', 'Note'),
             [(case.dvp_id, peak_text(case.peak_stress), case.peak_stress.reason) for case in peaks])
+    if published := [case for case in assessment.cases if case.material_status]:
+        html += '<h2>Steel yielding</h2><p>' + escape(PUBLISHED_LABEL) + '. Indicative only, never a pass.</p>'
+        html += _rows(('Case', 'Share of the load reached', 'Plastic strain', 'Notes'), [
+            (case.dvp_id, '' if case.load_fraction_reached is None else f'{100 * case.load_fraction_reached:.4g}%',
+             plasticity_text(case), ' '.join(case.notes)) for case in published])
     html += '<h2>Worst thickness</h2>'
     if worst['status'] == 'COMPARED':
         names = [f"{part['run_id']} ({part['thickness_mm']:g} mm)" for part in worst['runs']]

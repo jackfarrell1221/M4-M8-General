@@ -7,6 +7,7 @@
           "enum": [
             "PASS",
             "FAIL",
+            "INDICATIVE",
             "INCOMPLETE",
             "NOT_EVALUATED",
             "NOT_CONFIGURED"
@@ -61,6 +62,30 @@
           "title": "Load Case Id",
           "type": "string"
         },
+        "load_fraction_reached": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Load Fraction Reached"
+        },
+        "material_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material Status"
+        },
         "model_currency": {
           "enum": [
             "CURRENT",
@@ -103,6 +128,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/M9PeakStress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plasticity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/M9Plasticity"
             },
             {
               "type": "null"
@@ -171,6 +207,7 @@
           "enum": [
             "PASS",
             "FAIL",
+            "INDICATIVE",
             "NOT_AVAILABLE",
             "NOT_EVALUATED"
           ],
@@ -595,6 +632,128 @@
       "title": "M9PeakStress",
       "type": "object"
     },
+    "M9Plasticity": {
+      "description": "Where a case solved with a steel curve yields, at the last saved load level. Added in 1.3.0. Reported only.",
+      "properties": {
+        "beyond_curve_elements": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Beyond Curve Elements"
+        },
+        "beyond_curve_volume_mm3": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Beyond Curve Volume Mm3"
+        },
+        "curve_ends_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Curve Ends At"
+        },
+        "element": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Element"
+        },
+        "load_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Load Fraction"
+        },
+        "max_plastic_strain": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Plastic Strain"
+        },
+        "position_mm": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position Mm"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "LOCATED",
+            "NOT_AVAILABLE"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "yielded_volume_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Yielded Volume Percent"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "M9Plasticity",
+      "type": "object"
+    },
     "M9StressPoint": {
       "properties": {
         "element": {
@@ -622,7 +781,7 @@
       "type": "object"
     }
   },
-  "$id": "vaiper.m9_case_report/1.2.0",
+  "$id": "vaiper.m9_case_report/1.3.0",
   "description": "M9 output contract: criterion-level status for every planned CAE case.",
   "properties": {
     "cases": {
@@ -686,7 +845,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.2.0",
+      "default": "1.3.0",
       "title": "Schema Version",
       "type": "string"
     },
@@ -706,6 +865,6 @@
     "summary",
     "cases"
   ],
-  "title": "vaiper.m9_case_report 1.2.0",
+  "title": "vaiper.m9_case_report 1.3.0",
   "type": "object"
 }
